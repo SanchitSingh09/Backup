@@ -669,3 +669,39 @@ The experimental code stays in `avatars._bake_scale()` behind
 `LMM_BAKE_RIG=1`; **off by default**.  The shipped path is unchanged and was
 re-verified after this work: avatar height 1.869 m, crowd spawns and idles, shot
 s03 renders clean.
+
+### Rig units — §16 (solved) and garment binding — §16b (still open)
+
+**§16 Units: solved.**  The import probe settled what the earlier guesses got
+wrong.  At import the armature sits at object scale **0.01** with centimetre bone
+data, and the mesh is a *plain* child (basis 1.0, parent-inverse 1.0) whose
+vertices are also centimetres — so it inherits the same 0.01 and lands at the
+correct 1.869 m.  There is no 100x parent-inverse; that assumption sent three
+bake attempts into the weeds.
+
+`avatars._metrise()` is the fix: scale the armature *data* and the mesh *data*
+by that 0.01 and clear the object scales.  Verified from a clean import —
+armature scale 1.000, mesh scale 1.000, height 1.869 m, no inverses anywhere.
+`bpy.ops.import_scene.fbx(global_scale=…)` is **not** the answer: `global_scale=100`
+gives a 186 m avatar.
+
+**§16b Garment binding: still open.**  Even with the rig in metres, bone-heat
+weighting produced 80 vertex groups that respond to a 14 deg spine bend with
+**14 mm** of movement instead of ~75 mm, and the coat sat 0.36 m off the body.
+Two candidate causes, both untested:
+
+1. the FBX import already puts an Armature modifier on the body mesh, so the
+   scene's evaluation may be baking the pose twice for anything bound the same
+   way;
+2. `_bone_parent()` placed the coat with
+   `Translation((0, bone.length, 0))` from the bone head — Blender's bone-parent
+   origin is the bone **tail**, and a 0.3 m bone length is almost exactly the
+   0.36 m offset observed.
+
+The second is a one-line test and is the recommended next step: rigid bone
+parenting per section, pivot at the bone head, with the coat split into
+body/sleeve sections.  Rigid sections are enough for idle motion; they will not
+survive a close-up on cloth folds.
+
+Shipped state unchanged and re-verified: `LMM_METRISE=0`, coats anchor-parented,
+avatar 1.869 m, crowd spawns and idles.

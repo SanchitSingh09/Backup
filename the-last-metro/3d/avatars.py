@@ -161,6 +161,8 @@ def load(name):
     arm = next(o for o in new if o.type == "ARMATURE")
     mesh = next(o for o in new if o.type == "MESH")
     _wire_materials(mesh, folder)
+    if os.environ.get("LMM_METRISE", "0") == "1":
+        _metrise(arm, mesh)
     arm.name = name + "_rig"
     mesh.name = name + "_mesh"
     _CACHE[name] = (arm, mesh)
@@ -209,6 +211,29 @@ def _bake_scale(arm, mesh):
     mesh.matrix_parent_inverse = Matrix.Identity(4)
     mesh.matrix_world = keep
     bpy.context.view_layer.update()
+
+
+def _metrise(arm, mesh):
+    """Bake the FBX centimetre scale into the template's data.
+
+    Measured at import: the armature is at object scale 0.01 with its bones in
+    centimetres; the mesh is a plain child (basis 1.0, parent-inverse 1.0) whose
+    vertices are also in centimetres, so it inherits the same 0.01 and lands at
+    1.869 m.  Scaling both sets of data by that 0.01 and clearing the object
+    scales puts bones and vertices in metres with no inverse anywhere — which is
+    what skinning and bone parenting need.
+    """
+    from mathutils import Matrix
+    s = arm.matrix_basis.to_scale().x
+    if abs(s - 1.0) < 1e-4:
+        return False
+    arm.data.transform(Matrix.Scale(s, 4))
+    loc, rot, _ = arm.matrix_basis.decompose()
+    arm.matrix_basis = Matrix.LocRotScale(loc, rot, (1.0, 1.0, 1.0))
+    mesh.data.transform(Matrix.Scale(s, 4))
+    mesh.matrix_basis = Matrix.Identity(4)
+    bpy.context.view_layer.update()
+    return True
 
 
 def spawn(name, location=(0, 0, 0), yaw=0.0, scale=1.0):
@@ -566,15 +591,18 @@ def tailored_coat(ch, rnd=None, style=0, bind=False):
                            thickness=0.006, smooth=0))
 
     if bind:
+        # with the rig metrised (see _metrise) bone-heat weighting works: the
+        # scales finally agree, so the operator's bind matrix is not cancelling
+        # the deformation any more
         for ob in parts:
-            name = ob.name
-            if "sleeve" in name:
-                bone = "Bip01 %s Forearm" % ("L" if name.endswith("_L") else "R")
-            elif "collar" in name or "pocket" in name:
-                bone = "Bip01 Spine2"
-            else:
-                bone = "Bip01 Spine"
-            if not _bone_parent(ob, arm, bone):
+            bpy.ops.object.select_all(action="DESELECT")
+            ob.select_set(True)
+            arm.select_set(True)
+            bpy.context.view_layer.objects.active = arm
+            try:
+                bpy.ops.object.parent_set(type="ARMATURE_AUTO")
+            except Exception as exc:
+                print("[pax] auto weights failed (%s)" % exc)
                 ob.parent = anchor
                 ob.matrix_parent_inverse = anchor.matrix_world.inverted()
         for pb in arm.pose.bones:
