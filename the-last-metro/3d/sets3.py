@@ -179,8 +179,9 @@ def crowd(n=20, length=50.0, seed=3, xr=(-1.2, 3.0), yr=(4.0, None),
     if use_real:
         try:
             import avatars
-            return avatars.crowd(n, seed=seed, length=length, xr=xr, yr=yr,
-                                 scale_r=scale_r)
+            return avatars.roots(avatars.crowd(n, seed=seed, length=length,
+                                               xr=xr, yr=yr,
+                                               scale_r=scale_r))
         except Exception as e:                      # avatars not fetched
             print("[pax] avatars unavailable (%s) — falling back" % e)
     return _crowd_silhouette(n, length, seed, xr, yr, scale_r)
@@ -250,6 +251,16 @@ def build_carriage(length=18.0, origin=(0.0, 0.0, 0.0), city_outside=None,
     city_outside: ('tunnel', color) or ('city', (r,g,b)) - what the windows
     show, as an emissive band outside the carriage.
     """
+    # LMM_CAR=blockout keeps the original block-out available for A/B frames;
+    # anything else (the default) uses the constructed carriage.
+    if os.environ.get("LMM_CAR", "detailed") == "detailed":
+        try:
+            import interior
+            return interior.build_carriage(length=length, origin=origin,
+                                           clear_glass=clear_glass,
+                                           city_outside=city_outside)
+        except Exception as exc:            # never lose a shot to the new set
+            print("[carriage] constructed build failed (%s) - block-out" % exc)
     init_materials()
     ox, oy, oz = origin
     W, H, L = 3.0, 2.55, length
@@ -504,8 +515,9 @@ def crowd_seated(count=8, length=18.0, origin=(0.0, 0.0, 0.0), seed=5):
     if os.environ.get("LMM_PAX", "avatars") != "silhouette":
         try:
             import avatars
-            return avatars.crowd_seated(count, seed=seed, length=length,
-                                        origin=origin)
+            return avatars.roots(avatars.crowd_seated(count, seed=seed,
+                                                      length=length,
+                                                      origin=origin))
         except Exception as e:
             print("[pax] seated avatars unavailable (%s)" % e)
     """seated passengers in the two seat rows of `build_carriage`"""

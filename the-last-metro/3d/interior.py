@@ -159,7 +159,7 @@ def build_carriage(length=18.0, origin=(0.0, 0.0, 0.0), clear_glass=False,
     for i in range(5):
         y = oy - half + 2.4 + i * 3.4
         o.append(box("ce_tube%d" % i, (ox, y, oz + H - 0.16), (1.35, 2.0, 0.05),
-                     M2.sign("ct_%d" % i, (0.86, 0.92, 1.0), 1.15, 0.30)))
+                     M2.sign("ct_%d" % i, (0.86, 0.92, 1.0), 1.65, 0.30)))
         for ey in (-1, 1):                  # frame strips, not a slab
             o.append(box("ce_bezy%d_%d" % (i, ey), (ox, y + ey * 1.05,
                                                     oz + H - 0.20),
@@ -359,6 +359,20 @@ def build_carriage(length=18.0, origin=(0.0, 0.0, 0.0), clear_glass=False,
             o.append(cyl("sv_spk%d%d" % (side, end),
                          (ox + side * 1.1, oy + end * (half - 2.4), oz + H - 0.10),
                          0.085, 0.02, P["steel_dark"], verts=14))
+
+    # ---------------------------------------------- practical light vocabulary
+    # The approved block-out carried two signature glows: a warm yellow line at
+    # waist height and a cool band above the windows.  They are what identifies
+    # this carriage on screen, so the constructed car keeps them.
+    for side in (-1, 1):
+        o.append(box("warm_line%d" % side,
+                     (ox + side * (W / 2 - 0.085), oy, oz + 0.72),
+                     (0.012, length - 0.1, 0.075),
+                     M2.sign("warm_line_m%d" % side, (0.85, 0.70, 0.15), 0.9, 0.3)))
+        o.append(box("ad_band%d" % side,
+                     (ox + side * (W / 2 - 0.075), oy, oz + 1.98),
+                     (0.010, length - 0.1, 0.13),
+                     M2.sign("ad_band_m%d" % side, (0.55, 0.68, 0.85), 0.55, 0.3)))
 
     # ------------------------------------------------------ outside the glass
     if city_outside:

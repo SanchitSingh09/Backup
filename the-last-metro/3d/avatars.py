@@ -97,6 +97,32 @@ def _wire_materials(mesh_obj, folder):
 
 
 # --------------------------------------------------------------------- load
+_BY_ROOT = {}
+
+
+def roots(chars):
+    """char dicts -> the Blender root empties the shot code expects to move,
+    while keeping the char records addressable for `update_crowd`."""
+    out = []
+    for c in chars:
+        _BY_ROOT[c["root"].name] = c
+        out.append(c["root"])
+    return out
+
+
+def resolve(items):
+    """accept chars, root empties, or a mix; return char dicts"""
+    out = []
+    for it in items:
+        if isinstance(it, dict):
+            out.append(it)
+        else:
+            c = _BY_ROOT.get(getattr(it, "name", ""))
+            if c:
+                out.append(c)
+    return out
+
+
 def reset():
     """drop cached templates — call after read_factory_settings/new scene,
     otherwise the cached armature pointers are dead StructRNA"""
@@ -308,5 +334,6 @@ def crowd_seated(n=8, seed=5, length=18.0, origin=(0, 0, 0), names=None, **kw):
 
 
 def update_crowd(chars, t):
+    chars = resolve(chars)
     for c in chars:
         idle(c, t)

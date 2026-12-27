@@ -410,3 +410,30 @@ exists because **site-packages and /tmp are wiped between sessions** while the
 workspace survives; every session now starts with:
 
     python3 3d/setup_bpy.py && export LD_LIBRARY_PATH=$PWD/3d/stublibs
+
+### Carriage cut in (default) — v4
+
+`sets3.build_carriage()` now dispatches to `interior.build_carriage()` unless
+`LMM_CAR=blockout`, and falls back to the block-out automatically if the new set
+raises (a shot is never lost to a set problem).  A/B in
+`creature_asset/REALISM_CARRIAGE_CUTIN.png` — s09 and s13 rendered from `film4`
+at 560x315 / 20 spp, block-out vs constructed.
+
+First cut-in attempt was **too dark**: the approved block-out carried two
+signature glows that the constructed car had dropped — a warm yellow line at
+0.72 m and a cool band above the windows.  With those restored (emissive 0.9 and
+0.55) and the ceiling tubes raised to the block-out's 1.65, mean frame luma now
+reads 40.1 vs 41.8 on s09 and 53.6 vs 63.3 on s13 — close enough to grade
+through, and the constructed car keeps the moquette seats, straps, stanchions,
+coves and ad frames the block-out never had.
+
+**Bug fixed on the way:** `sets3.crowd()` / `crowd_seated()` were returning
+avatar *char dicts* while every shot already written does `ob.location.z = 0.0`
+on them — s09 crashed with `'dict' object has no attribute 'location'`.  They now
+return the root empties (`avatars.roots()`) and keep the char records in a
+registry, so `avatars.update_crowd()` accepts either empties or chars.
+
+**Open wardrobe note:** the fetched Rocketbox adults include t-shirt/shorts
+variants.  In a night metro that reads wrong — the crowd should be in coats.
+Either fetch coat/hoodie variants or procedurally lengthen sleeves with a
+material swap; not yet done.
