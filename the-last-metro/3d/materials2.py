@@ -1,0 +1,412 @@
+"""
+THE LAST METRO — material library for the realism pass.
+
+Every material here is a procedural Principled setup with a *surface story*:
+base colour variation, roughness break-up, bump/normal detail and a dirt or
+wear layer.  Nothing is a flat colour swatch.
+
+All builders return a bpy material and take an optional `worn` 0..1 that dials
+the grime/edge-wear amount, so the same call can dress a clean carriage or a
+decrepit tunnel.  Colour values are linear, matched to the existing grade
+(AgX, cool cyan shadows, sodium-orange practicals) — they are deliberately dark
+so the look-dev lighting stays exactly as approved.
+"""
+import bpy
+
+
+# ---------------------------------------------------------------- utilities
+def _nt(m):
+    m.use_nodes = True
+    return m.node_tree
+
+
+def _new(name):
+    m = bpy.data.materials.get(name)
+    if m:
+        bpy.data.materials.remove(m)
+    m = bpy.data.materials.new(name)
+    _nt(m)
+    return m, m.node_tree.nodes, m.node_tree.links
+
+
+def _texcoord(nodes):
+    tc = nodes.new("ShaderNodeTexCoord")
+    return tc.outputs["Object"]
+
+
+def _noise(nodes, links, vec, scale=8.0, detail=4.0, rough=0.55, dim=3):
+    n = nodes.new("ShaderNodeTexNoise")
+    n.noise_dimensions = "3D" if dim == 3 else "4D"
+    n.inputs["Scale"].default_value = scale
+    n.inputs["Detail"].default_value = detail
+    n.inputs["Roughness"].default_value = rough
+    links.new(vec, n.inputs["Vector"])
+    return n
+
+
+def _voronoi(nodes, links, vec, scale=40.0):
+    v = nodes.new("ShaderNodeTexVoronoi")
+    v.feature = "F1"
+    v.inputs["Scale"].default_value = scale
+    links.new(vec, v.inputs["Vector"])
+    return v
+
+
+def _ramp(nodes, links, fac, stops):
+    r = nodes.new("ShaderNodeValToRGB")
+    links.new(fac, r.inputs["Fac"])
+    el = r.color_ramp.elements
+    while len(el) > 1:
+        el.remove(el[-1])
+    el[0].position, el[0].color = stops[0][0], (*stops[0][1], 1)
+    for p, c in stops[1:]:
+        e = el.new(p)
+        e.color = (*c, 1)
+    return r
+
+
+def _mix(nodes, links, a, b, fac, blend="MIX"):
+    m = nodes.new("ShaderNodeMix")
+    m.data_type = "RGBA"
+    m.blend_type = blend
+    if isinstance(fac, float):
+        m.inputs[0].default_value = fac
+    else:
+        links.new(fac, m.inputs[0])
+    for idx, src in ((6, a), (7, b)):
+        if isinstance(src, tuple):
+            m.inputs[idx].default_value = (*src, 1)
+        else:
+            links.new(src, m.inputs[idx])
+    return m.outputs[2]
+
+
+def _bump(nodes, links, bsdf, height, strength=0.25, distance=0.02):
+    b = nodes.new("ShaderNodeBump")
+    b.inputs["Strength"].default_value = strength
+    b.inputs["Distance"].default_value = distance
+    links.new(height, b.inputs["Height"])
+    links.new(b.outputs["Normal"], bsdf.inputs["Normal"])
+    return b
+
+
+def _base(nodes):
+    return nodes["Principled BSDF"]
+
+
+# ----------------------------------------------------------------- concrete
+def concrete(name="concrete", colour=(0.075, 0.072, 0.070), worn=0.6,
+             bump_scale=9.0, stain=0.5):
+    """cast concrete: form-board seams, aggregate grain, dark seepage stains"""
+    m, nodes, links = _new(name)
+    b = _base(nodes)
+    vec = _texcoord(nodes)
+    grain = _noise(nodes, links, vec, scale=bump_scale * 14, detail=8, rough=0.7)
+    blotch = _noise(nodes, links, vec, scale=bump_scale * 0.8, detail=6, rough=0.6)
+    pores = _voronoi(nodes, links, vec, scale=bump_scale * 55)
+    col = _ramp(nodes, links, blotch.outputs["Fac"],
+                [(0.30, tuple(c * 0.62 for c in colour)),
+                 (0.55, colour),
+                 (0.80, tuple(c * 1.30 for c in colour))])
+    grime = _ramp(nodes, links, grain.outputs["Fac"],
+                  [(0.42, (0.0, 0.0, 0.0)), (0.75, (0.55, 0.5, 0.45))])
+    fac = nodes.new("ShaderNodeMath")
+    fac.operation = "MULTIPLY"
+    fac.inputs[1].default_value = worn * stain
+    links.new(grime.outputs["Color"], fac.inputs[0])
+    links.new(_mix(nodes, links, col.outputs["Color"],
+                   (0.012, 0.011, 0.010), fac.outputs[0], "MULTIPLY"),
+              b.inputs["Base Color"])
+    rough = nodes.new("ShaderNodeMath")
+    rough.operation = "MULTIPLY_ADD"
+    rough.inputs[1].default_value = 0.22
+    rough.inputs[2].default_value = 0.62
+    links.new(grain.outputs["Fac"], rough.inputs[0])
+    links.new(rough.outputs[0], b.inputs["Roughness"])
+    h = nodes.new("ShaderNodeMath")
+    h.operation = "MULTIPLY_ADD"
+    h.inputs[1].default_value = 0.7
+    h.inputs[2].default_value = 0.0
+    links.new(pores.outputs["Distance"], h.inputs[0])
+    _bump(nodes, links, b, h.outputs[0], strength=0.30, distance=0.012)
+    return m
+
+
+# --------------------------------------------------------------------- tile
+def tile(name="tile", colour=(0.30, 0.31, 0.30), grout=(0.055, 0.055, 0.052),
+         rows=14, cols=7, worn=0.7, gloss=0.28):
+    """glazed wall tile with recessed grout, chipped corners and grime lines"""
+    m, nodes, links = _new(name)
+    b = _base(nodes)
+    vec = _texcoord(nodes)
+    br = nodes.new("ShaderNodeTexBrick")
+    br.offset = 0.0
+    br.inputs["Scale"].default_value = 1.0
+    br.inputs["Brick Width"].default_value = 1.0 / cols
+    br.inputs["Row Height"].default_value = 1.0 / rows
+    br.inputs["Mortar Size"].default_value = 0.006
+    br.inputs["Mortar Smooth"].default_value = 0.15
+    br.inputs["Bias"].default_value = 0.0
+    br.inputs["Color1"].default_value = (*colour, 1)
+    br.inputs["Color2"].default_value = (*tuple(c * 0.88 for c in colour), 1)
+    br.inputs["Mortar"].default_value = (*grout, 1)
+    links.new(vec, br.inputs["Vector"])
+    dirt = _noise(nodes, links, vec, scale=5.0, detail=8, rough=0.65)
+    dmask = _ramp(nodes, links, dirt.outputs["Fac"],
+                  [(0.40, (0, 0, 0)), (0.62, (1, 1, 1))])
+    amt = nodes.new("ShaderNodeMath")
+    amt.operation = "MULTIPLY"
+    amt.inputs[1].default_value = worn
+    links.new(dmask.outputs["Color"], amt.inputs[0])
+    links.new(_mix(nodes, links, br.outputs["Color"],
+                   (0.020, 0.018, 0.016), amt.outputs[0], "MULTIPLY"),
+              b.inputs["Base Color"])
+    # glaze is smoother on the face, matte in the grout lines
+    rgh = nodes.new("ShaderNodeMapRange")
+    links.new(br.outputs["Fac"], rgh.inputs[0])
+    rgh.inputs[1].default_value = 0.0
+    rgh.inputs[2].default_value = 1.0
+    rgh.inputs[3].default_value = gloss
+    rgh.inputs[4].default_value = 0.85
+    links.new(rgh.outputs[0], b.inputs["Roughness"])
+    chip = _voronoi(nodes, links, vec, scale=90.0)
+    _bump(nodes, links, b, chip.outputs["Distance"], strength=0.18, distance=0.006)
+    return m
+
+
+# -------------------------------------------------------------------- metal
+def metal(name="steel", colour=(0.42, 0.43, 0.45), worn=0.5, rough=0.34,
+           brushed=0.6, rust=0.0):
+    """brushed / painted steel with edge wear and optional rust bloom"""
+    m, nodes, links = _new(name)
+    b = _base(nodes)
+    vec = _texcoord(nodes)
+    stretch = nodes.new("ShaderNodeMapping")
+    stretch.inputs["Scale"].default_value = (1.0, 26.0, 1.0)
+    links.new(vec, stretch.inputs["Vector"])
+    brush = _noise(nodes, links, stretch.outputs["Vector"], scale=60.0,
+                   detail=6, rough=0.6)
+    smear = _noise(nodes, links, vec, scale=4.0, detail=8, rough=0.6)
+    links.new(_mix(nodes, links, colour,
+                   tuple(c * 0.55 for c in colour), smear.outputs["Fac"], "MIX"),
+              b.inputs["Base Color"])
+    r = nodes.new("ShaderNodeMapRange")
+    links.new(brush.outputs["Fac"], r.inputs[0])
+    r.inputs[3].default_value = max(0.05, rough - 0.12)
+    r.inputs[4].default_value = rough + 0.22
+    links.new(r.outputs[0], b.inputs["Roughness"])
+    links.new(brush.outputs["Fac"], b.inputs["Metallic"]) if False else None
+    b.inputs["Metallic"].default_value = 0.85
+    if rust > 0.0:
+        rm = _noise(nodes, links, vec, scale=7.0, detail=9, rough=0.7)
+        rr = _ramp(nodes, links, rm.outputs["Fac"],
+                   [(0.55 - 0.2 * rust, (0, 0, 0)), (0.72, (1, 1, 1))])
+        links.new(_mix(nodes, links, b.inputs["Base Color"].links[0].from_socket
+                       if b.inputs["Base Color"].links else colour,
+                       (0.055, 0.028, 0.014), rr.outputs["Color"], "MIX"),
+                  b.inputs["Base Color"])
+        b.inputs["Metallic"].default_value = 0.3
+    _bump(nodes, links, b, brush.outputs["Fac"], strength=0.10 * worn + 0.04,
+          distance=0.004)
+    return m
+
+
+# -------------------------------------------------------------------- glass
+def glass(name="glass", tint=(0.90, 0.94, 0.96), smear=0.6, rough=0.03):
+    """window glass: faint tint, fingerprint smears, dusty lower edge"""
+    m, nodes, links = _new(name)
+    b = _base(nodes)
+    vec = _texcoord(nodes)
+    b.inputs["Base Color"].default_value = (*tint, 1)
+    b.inputs["Metallic"].default_value = 0.0
+    b.inputs["IOR"].default_value = 1.47
+    if "Transmission Weight" in b.inputs:
+        b.inputs["Transmission Weight"].default_value = 1.0
+    smudge = _noise(nodes, links, vec, scale=3.2, detail=7, rough=0.7)
+    rm = nodes.new("ShaderNodeMapRange")
+    links.new(smudge.outputs["Fac"], rm.inputs[0])
+    rm.inputs[3].default_value = rough
+    rm.inputs[4].default_value = rough + 0.22 * smear
+    links.new(rm.outputs[0], b.inputs["Roughness"])
+    _bump(nodes, links, b, smudge.outputs["Fac"], strength=0.03 * smear,
+          distance=0.002)
+    return m
+
+
+# ------------------------------------------------------------------- rubber
+def rubber(name="rubber", colour=(0.014, 0.014, 0.015), rough=0.62):
+    m, nodes, links = _new(name)
+    b = _base(nodes)
+    vec = _texcoord(nodes)
+    n = _noise(nodes, links, vec, scale=120.0, detail=6, rough=0.6)
+    links.new(_mix(nodes, links, colour,
+                   tuple(c * 2.1 for c in colour), n.outputs["Fac"]),
+              b.inputs["Base Color"])
+    b.inputs["Roughness"].default_value = rough
+    b.inputs["Specular IOR Level"].default_value = 0.35
+    _bump(nodes, links, b, n.outputs["Fac"], strength=0.22, distance=0.003)
+    return m
+
+
+# ------------------------------------------------------------------ plastic
+def plastic(name="plastic", colour=(0.10, 0.11, 0.12), rough=0.30,
+            scratches=0.5):
+    m, nodes, links = _new(name)
+    b = _base(nodes)
+    vec = _texcoord(nodes)
+    sc = _noise(nodes, links, vec, scale=140.0, detail=8, rough=0.75)
+    links.new(_mix(nodes, links, colour, tuple(c * 0.7 for c in colour),
+                   sc.outputs["Fac"]), b.inputs["Base Color"])
+    b.inputs["Roughness"].default_value = rough
+    _bump(nodes, links, b, sc.outputs["Fac"], strength=0.09 * scratches,
+          distance=0.002)
+    return m
+
+
+# ------------------------------------------------------------------ fabric
+def fabric(name="moquette", colour=(0.045, 0.075, 0.085), weave=220.0,
+           rough=0.88, sheen=0.35):
+    """seat moquette: woven pile, colour flecks, worn shiny patches"""
+    m, nodes, links = _new(name)
+    b = _base(nodes)
+    vec = _texcoord(nodes)
+    w = _noise(nodes, links, vec, scale=weave, detail=4, rough=0.5)
+    fleck = _voronoi(nodes, links, vec, scale=weave * 1.6)
+    fleck_n = nodes.new("ShaderNodeValToRGB")
+    links.new(fleck.outputs["Distance"], fleck_n.inputs["Fac"])
+    fleck_n.color_ramp.elements[0].position = 0.10
+    fleck_n.color_ramp.elements[1].position = 0.30
+    base = _mix(nodes, links, colour,
+                tuple(min(1.0, c * 2.6) for c in colour), fleck_n.outputs["Color"])
+    wear = _noise(nodes, links, vec, scale=2.2, detail=6, rough=0.6)
+    wr = _ramp(nodes, links, wear.outputs["Fac"],
+               [(0.50, (0, 0, 0)), (0.72, (1, 1, 1))])
+    links.new(_mix(nodes, links, base,
+                   tuple(min(1.0, c * 1.5) for c in colour), wr.outputs["Color"]),
+              b.inputs["Base Color"])
+    b.inputs["Roughness"].default_value = rough
+    if "Sheen Weight" in b.inputs:
+        b.inputs["Sheen Weight"].default_value = sheen
+        b.inputs["Sheen Roughness"].default_value = 0.5
+    _bump(nodes, links, b, w.outputs["Fac"], strength=0.35, distance=0.004)
+    return m
+
+
+def leather(name="leather", colour=(0.035, 0.026, 0.022), rough=0.45,
+            worn=0.5):
+    m, nodes, links = _new(name)
+    b = _base(nodes)
+    vec = _texcoord(nodes)
+    pores = _voronoi(nodes, links, vec, scale=180.0)
+    crease = _noise(nodes, links, vec, scale=18.0, detail=8, rough=0.7)
+    links.new(_mix(nodes, links, colour,
+                   tuple(c * 0.6 for c in colour), crease.outputs["Fac"]),
+              b.inputs["Base Color"])
+    b.inputs["Roughness"].default_value = rough
+    h = nodes.new("ShaderNodeMath")
+    h.operation = "MULTIPLY_ADD"
+    h.inputs[1].default_value = 0.5
+    links.new(pores.outputs["Distance"], h.inputs[0])
+    links.new(crease.outputs["Fac"], h.inputs[2])
+    _bump(nodes, links, b, h.outputs[0], strength=0.25, distance=0.003)
+    return m
+
+
+# -------------------------------------------------------------------- skin
+def skin(name="skin", tone=(0.52, 0.36, 0.29), rough=0.52, stubble=0.0):
+    """skin with subsurface, pore bump, blotchy variation and optional stubble"""
+    m, nodes, links = _new(name)
+    b = _base(nodes)
+    vec = _texcoord(nodes)
+    blotch = _noise(nodes, links, vec, scale=14.0, detail=6, rough=0.6)
+    pore = _voronoi(nodes, links, vec, scale=320.0)
+    tone2 = tuple(max(0.0, c * 0.80) for c in tone)
+    links.new(_mix(nodes, links, tone, tone2, blotch.outputs["Fac"]),
+              b.inputs["Base Color"])
+    b.inputs["Roughness"].default_value = rough
+    if "Subsurface Weight" in b.inputs:
+        b.inputs["Subsurface Weight"].default_value = 0.18
+        b.inputs["Subsurface Radius"].default_value = (0.06, 0.035, 0.025)
+        b.inputs["Subsurface Scale"].default_value = 0.03
+    if stubble > 0:
+        sf = _noise(nodes, links, vec, scale=260.0, detail=8, rough=0.8)
+        m2 = _ramp(nodes, links, sf.outputs["Fac"],
+                   [(0.52, (0, 0, 0)), (0.62, (1, 1, 1))])
+        mul = nodes.new("ShaderNodeMath")
+        mul.operation = "MULTIPLY"
+        mul.inputs[1].default_value = stubble
+        links.new(m2.outputs["Color"], mul.inputs[0])
+        col_link = b.inputs["Base Color"].links[0].from_socket
+        links.new(_mix(nodes, links, col_link, (0.055, 0.045, 0.040),
+                       mul.outputs[0], "MIX"), b.inputs["Base Color"])
+    _bump(nodes, links, b, pore.outputs["Distance"], strength=0.12,
+          distance=0.0016)
+    return m
+
+
+def hair(name="hair", colour=(0.028, 0.020, 0.016), rough=0.36):
+    m, nodes, links = _new(name)
+    b = _base(nodes)
+    vec = _texcoord(nodes)
+    st = nodes.new("ShaderNodeMapping")
+    st.inputs["Scale"].default_value = (18.0, 18.0, 1.5)
+    links.new(vec, st.inputs["Vector"])
+    strand = _noise(nodes, links, st.outputs["Vector"], scale=70.0, detail=6)
+    links.new(_mix(nodes, links, colour,
+                   tuple(c * 2.2 for c in colour), strand.outputs["Fac"]),
+              b.inputs["Base Color"])
+    b.inputs["Roughness"].default_value = rough
+    _bump(nodes, links, b, strand.outputs["Fac"], strength=0.45,
+          distance=0.004)
+    return m
+
+
+# -------------------------------------------------------------- emissive kit
+def sign(name, colour=(0.85, 0.88, 0.92), strength=1.6, dirty=0.4):
+    """backlit sign / display face — grimy edges so it is not a flat slab"""
+    m, nodes, links = _new(name)
+    b = _base(nodes)
+    vec = _texcoord(nodes)
+    n = _noise(nodes, links, vec, scale=9.0, detail=7, rough=0.6)
+    grime = _ramp(nodes, links, n.outputs["Fac"],
+                  [(0.45, (0, 0, 0)), (0.80, (0.45, 0.45, 0.45))])
+    amount = nodes.new("ShaderNodeMath")
+    amount.operation = "MULTIPLY"
+    amount.inputs[1].default_value = dirty
+    links.new(grime.outputs["Color"], amount.inputs[0])
+    strength_mix = nodes.new("ShaderNodeMath")
+    strength_mix.operation = "SUBTRACT"
+    strength_mix.inputs[0].default_value = strength
+    links.new(amount.outputs[0], strength_mix.inputs[1])
+    links.new(strength_mix.outputs[0], b.inputs["Emission Strength"])
+    b.inputs["Emission Color"].default_value = (*colour, 1)
+    b.inputs["Base Color"].default_value = (0.02, 0.02, 0.022, 1)
+    b.inputs["Roughness"].default_value = 0.22
+    return m
+
+
+# ------------------------------------------------------------------ palette
+def build_palette(worn=0.6):
+    """the standard set of surfaces used by the station and carriage builders"""
+    P = {}
+    P["concrete"] = concrete("p_concrete", (0.082, 0.079, 0.076), worn=worn)
+    P["concrete_dark"] = concrete("p_concrete_dark", (0.045, 0.045, 0.046),
+                                  worn=worn, bump_scale=14)
+    P["tile"] = tile("p_tile", (0.255, 0.272, 0.268), worn=worn)
+    P["tile_warm"] = tile("p_tile_warm", (0.30, 0.255, 0.205), worn=worn)
+    P["steel"] = metal("p_steel", (0.38, 0.40, 0.43), worn=worn)
+    P["steel_dark"] = metal("p_steel_dark", (0.10, 0.105, 0.115), worn=worn,
+                            rough=0.5)
+    P["steel_paint"] = metal("p_steel_paint", (0.055, 0.070, 0.082), worn=worn,
+                             rough=0.42)
+    P["rust"] = metal("p_rust", (0.115, 0.070, 0.045), worn=1.0, rough=0.7,
+                      rust=0.9)
+    P["glass"] = glass("p_glass")
+    P["rubber"] = rubber("p_rubber")
+    P["plastic"] = plastic("p_plastic", (0.075, 0.080, 0.086))
+    P["plastic_cream"] = plastic("p_plastic_cream", (0.34, 0.335, 0.315),
+                                 rough=0.42)
+    P["moquette"] = fabric("p_moquette", (0.042, 0.070, 0.082))
+    P["moquette_red"] = fabric("p_moquette_red", (0.095, 0.035, 0.035))
+    P["leather"] = leather("p_leather")
+    return P
