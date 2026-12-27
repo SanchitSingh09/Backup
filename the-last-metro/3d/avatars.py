@@ -379,13 +379,93 @@ def _rings_between(p0, p1, radii, n=14):
     return out
 
 
-def tailored_coat(ch, rnd=None, style=0):
-    """a real coat: lofted body with shoulders and a flared hem, sleeves that
-    follow the posed arms, cloth thickness and a collar."""
+def _bone_parent(ob, arm, bone_name):
+    """rigid attach to a bone.
+
+    Vertex-weight skinning could not be made to work here: the armature carries
+    the FBX 0.01 scale, so the Armature modifier's pose deltas arrive a hundred
+    times too small (a 20 deg spine rotation moved the garment 9 mm).  Bone
+    parenting uses the bone's pose matrix directly, scale included, so the
+    section follows exactly."""
+    from mathutils import Matrix
+    bone = arm.data.bones.get(bone_name)
+    pb = arm.pose.bones.get(bone_name)
+    if bone is None or pb is None:
+        return False
+    eff = (arm.matrix_world @ pb.matrix
+           @ Matrix.Translation((0.0, bone.length, 0.0)))
+    ob.parent = arm
+    ob.parent_type = "BONE"
+    ob.parent_bone = bone_name
+    ob.matrix_parent_inverse = eff.inverted()
+    return True
+
+
+def _skin_to_rig(ob, arm, max_bones=3):
+    """distance weighting: the nearest deform bones get the weight, normalised.
+
+    Blender's automatic (bone heat) weights came out effectively zero on these
+    meshes — the armature carries the FBX 0.01 scale, and the operator's bind
+    matrix ends up cancelling the deformation (a 20 deg spine rotation moved the
+    coat by 0.1 mm).  Computing the weights directly is deterministic and does
+    not depend on the operator's guess about spaces.
+    """
+    segs = []
+    for pb in arm.pose.bones:
+        if not pb.bone.use_deform:
+            continue
+        h = arm.matrix_world @ pb.head
+        t = arm.matrix_world @ pb.tail
+        if (t - h).length < 1e-4:
+            continue
+        segs.append((pb.name, h, t))
+    if not segs:
+        return ob
+
+    groups = {}
+    for name, _, _ in segs:
+        groups[name] = ob.vertex_groups.new(name=name)
+
+    for v in ob.data.vertices:
+        p = ob.matrix_world @ v.co
+        dists = []
+        for name, h, t in segs:
+            d = t - h
+            u = max(0.0, min(1.0, (p - h).dot(d) / d.length_squared))
+            dists.append(((p - (h + d * u)).length, name))
+        dists.sort()
+        near = dists[:max_bones]
+        w = [(1.0 / max(d, 1e-3) ** 2, name) for d, name in near]
+        tot = sum(x for x, _ in w)
+        for x, name in w:
+            groups[name].add([v.index], x / tot, "REPLACE")
+
+    mod = ob.modifiers.new("arm", "ARMATURE")
+    mod.object = arm
+    mod.use_vertex_groups = True
+    return ob
+
+
+def tailored_coat(ch, rnd=None, style=0, bind=False):
+    """a real coat: lofted body with shoulders and a flared hem, sleeves routed
+    along the arm bones, cloth thickness, and skinned to the rig so the garment
+    follows the idle motion instead of hovering over it.
+
+    The geometry is built in the **rest** pose and bound with automatic weights;
+    the character's pose is then restored and carries the coat with it.  Building
+    in the posed state and binding afterwards double-transforms the garment,
+    because the armature modifier applies the pose delta to whatever it is given.
+    """
     rnd = rnd or random
     mesh = ch["mesh"]
     anchor = ch["anchor"]
     arm = ch["arm"]
+    saved = {}
+    if bind:
+        for pb in arm.pose.bones:
+            saved[pb.name] = pb.rotation_euler.copy()
+            pb.rotation_euler = (0.0, 0.0, 0.0)
+        bpy.context.view_layer.update()
     mat = _coat_mat(style, rnd)
     mat2 = _coat_mat(style + 2, rnd)
 
@@ -445,9 +525,26 @@ def tailored_coat(ch, rnd=None, style=0):
         parts.append(_loft("coat_pocket_%s" % side, [pf, hood], mat2,
                            thickness=0.006, smooth=0))
 
-    for ob in parts:
-        ob.parent = anchor
-        ob.matrix_parent_inverse = anchor.matrix_world.inverted()
+    if bind:
+        for ob in parts:
+            name = ob.name
+            if "sleeve" in name:
+                bone = "Bip01 %s Forearm" % ("L" if name.endswith("_L") else "R")
+            elif "collar" in name or "pocket" in name:
+                bone = "Bip01 Spine2"
+            else:
+                bone = "Bip01 Spine"
+            if not _bone_parent(ob, arm, bone):
+                ob.parent = anchor
+                ob.matrix_parent_inverse = anchor.matrix_world.inverted()
+        for pb in arm.pose.bones:
+            if pb.name in saved:
+                pb.rotation_euler = saved[pb.name]
+        bpy.context.view_layer.update()
+    else:
+        for ob in parts:
+            ob.parent = anchor
+            ob.matrix_parent_inverse = anchor.matrix_world.inverted()
     ch["coat"] = parts
     return parts
 

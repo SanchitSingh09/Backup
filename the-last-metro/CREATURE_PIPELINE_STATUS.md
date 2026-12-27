@@ -615,3 +615,29 @@ Honest limit: the coat is not skinned to the rig.  It follows placement and the
 posed arm bones at build time, but per-frame idle moves the body a few degrees
 under a static garment.  At film scale that is invisible; in a close-up it would
 not be.
+
+### Skinning the coats — §15 (attempted, blocked)
+
+Goal: make the garment follow the per-frame idle instead of hovering over it.
+**Not achieved.**  Three approaches were tried and measured, not eyeballed:
+
+| approach | result |
+|---|---|
+| `parent_set(ARMATURE_AUTO)` (bone heat) | 80 vertex groups created, but a 20° spine rotation moved the coat **0.1 mm** |
+| manual distance weights + Armature modifier | **9 mm** for the same 20° rotation (should be ~75 mm) |
+| rigid `parent_type='BONE'` with a computed `matrix_parent_inverse` | **8 mm**, and the coat sat 0.34 m off the body — placement wrong as well |
+
+Root cause, as far as the measurements go: the imported armature carries the
+FBX **0.01 scale**, so pose deltas reach the mesh a hundred times too small, and
+any parent-inverse computed from the wave-scale bone matrices lands in the wrong
+place.  Both symptoms point at the same thing — the rig's units.
+
+**The fix is upstream, not in the garment: bake the 0.01 scale into the armature
+and mesh at import (apply scale on both, keeping the mesh's world position),
+then skin normally.**  That is a change to `avatars.spawn()` and would need every
+shipped pose re-verified, so it is deliberately not attempted in the same pass as
+the coats.
+
+Shipped state: `bind=False` — coats are parented to the character's anchor empty,
+correctly placed, static.  At film scale (560–1280 px, figures 30–90 px tall) the
+garment does not visibly separate from the body.
