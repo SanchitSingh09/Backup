@@ -223,11 +223,19 @@ _COATS = [(0.045, 0.052, 0.062), (0.062, 0.048, 0.040), (0.038, 0.042, 0.038),
 
 
 def _coat_mat(i, rnd):
-    import materials2 as M2
+    """plain dark wool.  A textured fabric node brightened these coats to pale
+    grey under the platform fixtures, which is what made them read as plastic
+    blobs, so this is a bare Principled with a sheen-free rough surface."""
     c = _COATS[i % len(_COATS)]
-    j = rnd.uniform(0.85, 1.15)
-    return M2.fabric("coat_%d_%d" % (i, rnd.randint(0, 9999)),
-                     (c[0] * j, c[1] * j, c[2] * j), weave=180.0)
+    j = rnd.uniform(0.8, 1.2)
+    m = bpy.data.materials.new("coat_%d_%d" % (i, rnd.randint(0, 99999)))
+    m.use_nodes = True
+    bsdf = m.node_tree.nodes.get("Principled BSDF")
+    bsdf.inputs["Base Color"].default_value = (c[0] * j, c[1] * j, c[2] * j, 1)
+    bsdf.inputs["Roughness"].default_value = 0.82
+    if "Specular IOR Level" in bsdf.inputs:
+        bsdf.inputs["Specular IOR Level"].default_value = 0.25
+    return m
 
 
 def _tube(name, p0, p1, r0, r1, mat):
@@ -305,6 +313,138 @@ def dress(ch, rnd=None, style=0):
                            0.026 * H, mat))
         parts.append(_tube("sleeve_%d_b" % side, elbow, wrist, 0.027 * H,
                            0.023 * H, mat))
+    for ob in parts:
+        ob.parent = anchor
+        ob.matrix_parent_inverse = anchor.matrix_world.inverted()
+    ch["coat"] = parts
+    return parts
+
+
+# ------------------------------------------------------------- tailored coat
+def _loft(name, rings, mat, thickness=0.013, smooth=1):
+    """single surface lofted through closed rings, then given real cloth
+    thickness with a Solidify modifier.  This is the difference between cloth
+    and a pile of cones: one continuous surface, an inside and an outside."""
+    n = len(rings[0])
+    verts = []
+    for r in rings:
+        verts.extend(r)
+    faces = []
+    for i in range(len(rings) - 1):
+        for k in range(n):
+            a, b = i * n + k, i * n + (k + 1) % n
+            c, d = (i + 1) * n + (k + 1) % n, (i + 1) * n + k
+            faces.append((a, b, c, d))
+    faces.append(tuple(range(n))[::-1])
+    off = (len(rings) - 1) * n
+    faces.append(tuple(range(off, off + n)))
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(verts, [], faces)
+    me.update()
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(ob)
+    ob.data.materials.append(mat)
+    sol = ob.modifiers.new("sol", "SOLIDIFY")
+    sol.thickness = thickness
+    sol.offset = 0.0
+    if smooth:
+        sub = ob.modifiers.new("sub", "SUBSURF")
+        sub.levels = smooth
+        sub.render_levels = smooth
+    for poly in ob.data.polygons:
+        poly.use_smooth = True
+    return ob
+
+
+def _ring(cx, cy, z, rx, ry, n=18, y_off=0.0):
+    return [(cx + rx * math.cos(2 * math.pi * k / n),
+             cy + y_off + ry * math.sin(2 * math.pi * k / n), z)
+            for k in range(n)]
+
+
+def _rings_between(p0, p1, radii, n=14):
+    """rings perpendicular to the segment p0->p1, so a sleeve follows the arm"""
+    axis = (p1 - p0)
+    L = max(axis.length, 1e-4)
+    axis = axis / L
+    up = Vector((0, 0, 1)) if abs(axis.z) < 0.9 else Vector((0, 1, 0))
+    u = axis.cross(up).normalized()
+    v = axis.cross(u).normalized()
+    out = []
+    for t, r in radii:
+        c = p0 + axis * (L * t)
+        out.append([tuple(c + u * (r * math.cos(2 * math.pi * k / n))
+                          + v * (r * math.sin(2 * math.pi * k / n)))
+                    for k in range(n)])
+    return out
+
+
+def tailored_coat(ch, rnd=None, style=0):
+    """a real coat: lofted body with shoulders and a flared hem, sleeves that
+    follow the posed arms, cloth thickness and a collar."""
+    rnd = rnd or random
+    mesh = ch["mesh"]
+    anchor = ch["anchor"]
+    arm = ch["arm"]
+    mat = _coat_mat(style, rnd)
+    mat2 = _coat_mat(style + 2, rnd)
+
+    pts = [mesh.matrix_world @ Vector(c) for c in mesh.bound_box]
+    zs = [p.z for p in pts]
+    xs = [p.x for p in pts]
+    ys = [p.y for p in pts]
+    z0, z1 = min(zs), max(zs)
+    H = z1 - z0
+    cx = (min(xs) + max(xs)) * 0.5
+    cy = (min(ys) + max(ys)) * 0.5
+
+    def Z(f):
+        return z0 + f * H
+
+    seated = ch.get("seated")
+    hem_f = 0.44 if not seated else 0.55
+    body = [
+        _ring(cx, cy, Z(hem_f), 0.112 * H, 0.078 * H, y_off=0.004 * H),
+        _ring(cx, cy, Z(0.52), 0.108 * H, 0.076 * H),
+        _ring(cx, cy, Z(0.615), 0.100 * H, 0.072 * H),
+        _ring(cx, cy, Z(0.700), 0.112 * H, 0.078 * H),
+        _ring(cx, cy, Z(0.780), 0.128 * H, 0.080 * H),
+        _ring(cx, cy, Z(0.822), 0.132 * H, 0.076 * H),
+        _ring(cx, cy, Z(0.862), 0.066 * H, 0.058 * H),
+    ]
+    parts = [_loft("coat_body", body, mat)]
+
+    # collar: a short flared ring sitting on the shoulders
+    collar = [
+        _ring(cx, cy, Z(0.855), 0.075 * H, 0.066 * H),
+        _ring(cx, cy, Z(0.892), 0.062 * H, 0.056 * H),
+        _ring(cx, cy, Z(0.905), 0.070 * H, 0.062 * H),
+    ]
+    parts.append(_loft("coat_collar", collar, mat2, thickness=0.010))
+
+    # sleeves from the posed bones, so a figure with a hand in a pocket or a
+    # phone raised still gets a sleeve that goes where the arm went
+    for side in ("L", "R"):
+        ua = arm.pose.bones.get("Bip01 %s UpperArm" % side)
+        fa = arm.pose.bones.get("Bip01 %s Forearm" % side)
+        if ua is None or fa is None:
+            continue
+        sh = arm.matrix_world @ ua.head
+        el = arm.matrix_world @ ua.tail
+        wr = arm.matrix_world @ fa.tail
+        rings = _rings_between(sh, el, [(0.02, 0.031 * H), (0.55, 0.027 * H),
+                                        (0.98, 0.024 * H)])
+        rings += _rings_between(el, wr, [(0.02, 0.023 * H), (0.5, 0.021 * H),
+                                         (1.0, 0.019 * H)])[1:]
+        parts.append(_loft("coat_sleeve_%s" % side, rings, mat, thickness=0.011))
+        # pocket flap
+        pf = _ring(cx + (0.075 * H if side == "L" else -0.075 * H),
+                   cy - 0.088 * H, Z(0.575), 0.030 * H, 0.006 * H, n=10)
+        hood = _ring(cx + (0.075 * H if side == "L" else -0.075 * H),
+                     cy - 0.088 * H, Z(0.600), 0.030 * H, 0.006 * H, n=10)
+        parts.append(_loft("coat_pocket_%s" % side, [pf, hood], mat2,
+                           thickness=0.006, smooth=0))
+
     for ob in parts:
         ob.parent = anchor
         ob.matrix_parent_inverse = anchor.matrix_world.inverted()
@@ -433,6 +573,19 @@ def idle(ch, t):
 
 # ------------------------------------------------------------------- crowds
 def _dress_all(chars, rnd):
+    """LMM_DRESS: off (none), mesh (tailored coats on casual models only).
+    The suited models are already dressed; coating them as well produced a
+    jacket over a suit."""
+    mode = os.environ.get("LMM_DRESS", "mesh")
+    if mode == "mesh":
+        for i, c in enumerate(chars):
+            if c.get("style", "").startswith("Business"):
+                continue
+            try:
+                tailored_coat(c, rnd, style=i)
+            except Exception as exc:
+                print("[pax] coat failed (%s)" % exc)
+    return chars
     # OFF by default.  Cones assembled over the body read as lumps, not as
     # garments (see CREATURE_PIPELINE_STATUS.md §13); the wardrobe is solved by
     # casting instead.  LMM_DRESS=on brings the experiment back for review.

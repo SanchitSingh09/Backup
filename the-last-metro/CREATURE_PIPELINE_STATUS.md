@@ -582,3 +582,36 @@ the record matters more than the result:
 Honest limitation: this is a mitigation, not a wardrobe.  Real coats need either
 a clothed base mesh or modelled garments with cloth thickness — a larger job
 than this pass.
+
+### Tailored coats — §14 (supersedes the clothing part of §13)
+
+Cones were the wrong idea; a **lofted surface with cloth thickness** is the
+right one.  `avatars.tailored_coat()` builds each garment as a single surface
+through a stack of elliptical rings — hem, hip, waist, chest, shoulder, neck —
+closed at both ends and given real thickness with a Solidify modifier, then
+subdivided and smooth-shaded.  Sleeves are lofted through rings placed
+perpendicular to the *posed* arm bones (shoulder → elbow → wrist), so a figure
+with a hand in a pocket still gets a sleeve that goes where the arm went.
+Pocket flaps and a separate flared collar finish it.
+
+Three scaling bugs, all of which made the first versions look like balloons:
+
+1. **Sleeve radii were specified as fractions of height while I read them as
+   metres** — `0.062 * H` is 11 cm of radius on a 1.8 m figure, i.e. a 23 cm
+   thick arm.  Corrected to `0.031 * H` at the shoulder, `0.019 * H` at the
+   wrist.
+2. **The fabric node brightened the coats to pale grey** under the platform
+   fixtures, which is why they read as plastic blobs rather than wool.  Coats
+   now use a bare Principled BSDF at roughness 0.82 and 25 % specular.
+3. **Coats were applied to every model**, including the two already in suits —
+   a jacket over a suit.  Suited models are now skipped.
+
+Default is `LMM_DRESS=mesh`: casual models get coats, suits are left alone,
+`LMM_DRESS=off` disables garments entirely.  `creature_asset/REALISM_WARDROBE.png`
+shows casting-only, tailored coats at the same camera, and the coat crowd inside
+shot s03.
+
+Honest limit: the coat is not skinned to the rig.  It follows placement and the
+posed arm bones at build time, but per-frame idle moves the body a few degrees
+under a static garment.  At film scale that is invisible; in a close-up it would
+not be.
