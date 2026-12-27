@@ -237,3 +237,62 @@ s12, s13, s14, s15, s16, s18. Cut rebuilt → `THE_LAST_METRO_TAKE4_motion.mp4`
 4. **s05 claws**: camera pulled back to (0.5, 18, 1.45) with a 600 W rake light on
    the tunnel wall so the wall the claws drag along is actually in frame. The
    take-3 orange haze saturation is gone in take 4 — the shot is cool blue now.
+
+## 6 — Realism pass, part 1: environment rebuilt, passengers rebuilt
+
+Sandbox note: this session started on a fresh machine, so `bpy` (5.0.1) and the
+stub shared libraries had to be reinstalled/rebuilt — `3d/stublibs/` now holds
+generated stubs for the missing X11/GL/Vulkan/OIDN libraries and the import works
+again. **OpenImageDenoise is stubbed, so Blender's denoiser does not run**; preview
+images are cleaned with a PIL median/blur pass instead. That is preview-only —
+the final master needs either a working OIDN or more samples.
+
+### New: `3d/materials2.py` — the surface library
+Every material is a procedural Principled setup with colour variation, roughness
+break-up, bump and a dirt/wear layer, all driven by object-space noise so they
+stay stable as the camera moves:
+`concrete()` (form-board grain, pores, seepage stains), `tile()` (glazed brick
+texture with recessed grout, chipped corners, grime lines, glossier faces than
+grout), `metal()` (brushed anisotropy, edge wear, rust bloom), `glass()`
+(fingerprint smears, dusty roughness ramp), `rubber()`, `plastic()` (scratches),
+`fabric()`/`moquette()` (woven pile, colour flecks, worn shiny patches, sheen),
+`leather()` (pores + creases), `skin()` (subsurface + pore bump + optional
+stubble), `hair()` (anisotropic strand bump), `sign()` (backlit face with grimy
+edges). `build_palette()` returns the standard station/carriage set.
+
+### New: `3d/people.py` — articulated passengers
+Replaces `creature.passenger_mesh` (a coat sleeve with no head, hands or feet).
+* anthropometric proportions — 7.2 heads, landmark heights for ankle / knee / hip /
+  waist / chest / shoulder / neck / chin / eye / crown, per-character height
+  (1.58–1.93 m), girth and shoulder-width variation;
+* lofted elliptical cross-sections with Subdivision + a displacement pass for
+  fabric folds; deltoid masses, knee and elbow caps and overlapping segments so
+  no limb reads as detached;
+* a sculpted head: tapered skull, brow ridge, cheekbones, nose bridge + tip +
+  nostril wings, lips, chin, ears, recessed eye sockets with eyeballs and irises,
+  brows; hair shells (short / bob / crop / ponytail / bald), beanies;
+* shoes with upper, instep, toe, sole and heel in leather + rubber; hands with
+  palm, four fingers and a thumb;
+* clothing as the visible body surface (coat / winter coat / suit / jacket /
+  hoodie) with collar, lapels, cuffs, hems; accessories: backpack, shoulder bag,
+  briefcase, tote, scarf, headphones, umbrella, phone pose;
+* a joint hierarchy of empties (root → hips → spine → chest → neck → head, plus
+  shoulders/elbows/wrists and hips/knees/ankles) so `idle()` can breathe, sway,
+  shift weight, glance and fidget without any skinning;
+* `crowd_real()`, `crowd_seated_real()`, `update_crowd(chars, t)` for behaviour;
+* feet are auto-planted (the lowest vertex is measured and the root shifted).
+
+### Verified so far
+* `python3 3d/preview_character.py` — three-figure character sheet, 720×480.
+* `python3 3d/preview_realism.py -- old|new` — same station frame with the old
+  silhouette crowd and the new passengers. Comparison saved as
+  `creature_asset/REALISM_PASSENGERS_AB.png`.
+
+### Honest limitation — this is the decision this pass needs
+Procedural modelling reaches *believable silhouettes* (heads, necks, hands, feet,
+hair, bags, clothing volume, poses) but **not photoreal faces**. At close range
+the faces read as stylised figures, not people. Photoreal passengers need a
+scanned/artist-built human base mesh with a real rig (e.g. the CC0 MakeHuman
+base meshes) imported and skinned — a different pipeline stage from procedural
+geometry. Everything else in the request (interior detail, station architecture,
+material imperfections, behaviour) can be done procedurally and is next in line.
