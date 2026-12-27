@@ -264,8 +264,16 @@ def pose(ch, kind="stand", rnd=None):
 
 
 # --------------------------------------------------------------------- idle
+_BASE = {}
+
+
 def idle(ch, t):
-    """breath, weight shift, head drift, arm life — small, continuous, loopable"""
+    """breath, weight shift, head drift, arm life — small, continuous, loopable.
+
+    Absolute, not additive: the pose set at spawn is captured once as the base
+    and every call writes base + offset.  Additive offsets would accumulate
+    frame after frame and slowly spin the crowd out of the shot."""
+
     arm = ch["arm"]
     ph = ch["phase"]
     f = ch.get("fidget", 1.0)
@@ -275,23 +283,42 @@ def idle(ch, t):
     glance = math.sin(t * 0.21 * f + ph * 2.3)
     base_head_z = ch.get("head_z", 0.0)
 
+    key = arm.name
+    base = _BASE.get(key)
+    if base is None:
+        base = {pb.name: tuple(pb.rotation_euler) for pb in arm.pose.bones}
+        _BASE[key] = base
+
     def add(bone, x=0.0, y=0.0, z=0.0):
         pb = arm.pose.bones.get(bone)
-        if pb:
-            pb.rotation_euler.x += math.radians(x)
-            pb.rotation_euler.y += math.radians(y)
-            pb.rotation_euler.z += math.radians(z)
+        if not pb:
+            return
+        b = base.get(bone, (0.0, 0.0, 0.0))
+        pb.rotation_euler.x = b[0] + math.radians(x)
+        pb.rotation_euler.y = b[1] + math.radians(y)
+        pb.rotation_euler.z = b[2] + math.radians(z)
 
-    add("Bip01 Spine1", x=0.9 * breath)
-    add("Bip01 Spine2", x=0.6 * breath, z=1.1 * sway)
-    add("Bip01 Head", x=-0.7 * breath, z=2.6 * glance + base_head_z)
-    add("Bip01 Neck", z=1.1 * glance)
-    add("Bip01 L UpperArm", y=-0.9 * sway)
-    add("Bip01 R UpperArm", y=0.9 * sway)
-    add("Bip01 L Forearm", x=1.4 * breath)
-    add("Bip01 R Forearm", x=1.1 * breath)
-    if not ch.get("seated"):
-        add("Bip01 Pelvis", y=0.8 * shift, z=0.6 * sway)
+    # A slow scan on top of the quick glance: commuters look up and down the car
+    # every few seconds.  Without it the crowd is technically alive but reads as
+    # frozen in a locked-off shot.
+    scan = math.sin(t * 0.083 * f + ph * 0.9)
+    add("Bip01 Spine1", x=1.5 * breath)
+    add("Bip01 Spine2", x=1.0 * breath, z=1.8 * sway + 0.8 * scan)
+    add("Bip01 Head", x=-1.1 * breath, z=5.0 * glance + 3.5 * scan + base_head_z)
+    add("Bip01 Neck", z=1.8 * glance + 1.2 * scan)
+    add("Bip01 L UpperArm", y=-1.5 * sway)
+    add("Bip01 R UpperArm", y=1.5 * sway)
+    add("Bip01 L Forearm", x=2.2 * breath)
+    add("Bip01 R Forearm", x=1.8 * breath)
+    if ch.get("seated"):
+        # a seated passenger cannot shift weight, so the life has to come from
+        # the head and hands: a slow look down the car, a phone coming up
+        add("Bip01 Spine2", z=1.6 * shift)
+        add("Bip01 Head", z=5.0 * math.sin(t * 0.13 * f + ph * 3.1) + 2.5 * scan)
+        add("Bip01 L Forearm", x=2.2 * math.sin(t * 0.35 * f + ph))
+        add("Bip01 R Forearm", x=1.8 * math.sin(t * 0.31 * f + ph * 1.3))
+    else:
+        add("Bip01 Pelvis", y=1.6 * shift, z=1.1 * sway)
 
 
 # ------------------------------------------------------------------- crowds
@@ -337,3 +364,10 @@ def update_crowd(chars, t):
     chars = resolve(chars)
     for c in chars:
         idle(c, t)
+
+
+def tick(t):
+    """drive every registered passenger for time t (seconds).
+    film4 calls this once per frame; a no-op if no crowd was spawned."""
+    if _BY_ROOT:
+        update_crowd(list(_BY_ROOT.values()), t)

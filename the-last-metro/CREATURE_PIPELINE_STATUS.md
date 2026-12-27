@@ -437,3 +437,28 @@ registry, so `avatars.update_crowd()` accepts either empties or chars.
 variants.  In a night metro that reads wrong — the crowd should be in coats.
 Either fetch coat/hoodie variants or procedurally lengthen sleeves with a
 material swap; not yet done.
+
+### Passenger motion wired per frame — §9
+
+`avatars.idle()` is now driven by the film, not just by preview scripts.
+`film4.run()` calls `avatars.tick(f / FPS)` before every render, so every shot
+gets continuous idle without touching the 24 shot functions.  `LMM_PAX_MOTION=off`
+disables it; a failure inside idle prints and skips, so motion can never kill a
+shot.
+
+**Two things this needed:**
+
+1. **Idle had to become absolute.** `idle()` was adding to whatever pose the bone
+   already had, so calling it once per frame would integrate — the crowd would
+   slowly rotate out of the car.  The spawn pose is now captured once per
+   armature (`_BASE`) and every tick writes `base + offset`, so idle is exactly
+   reversible and safe to call at any frame rate.
+2. **Amplitude.** The first per-frame version was measurable but invisible
+   (head yaw range ±1.6 deg over the whole shot).  It now runs a slow scan
+   (`sin(t*0.083)`) on top of the quick glance, ±6 deg of head yaw, spine sway,
+   weight shift, and a separate seated mode that keeps hands and head alive
+   because a seated passenger cannot shift their weight.
+
+`creature_asset/REALISM_PAX_MOTION.png` shows six frames of the same locked-off
+view at t = 0 … 8 s; frame-to-frame difference roughly doubled (0.11 → 0.20 mean
+luma) and the head turn is plainly visible between panels.

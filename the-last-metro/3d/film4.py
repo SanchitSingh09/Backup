@@ -668,6 +668,12 @@ def run(sid):
     t0 = time.time()
     for i, f in enumerate(fn(n)):
         SC.frame_set(f)
+        if os.environ.get("LMM_PAX_MOTION", "on") != "off":
+            try:
+                import avatars
+                avatars.tick(f / FPS)
+            except Exception as exc:          # motion must never kill a shot
+                print("[pax] idle skipped (%s)" % exc)
         SC.render.filepath = os.path.join(OUTDIR, f"{sid}_{f:04d}.png")
         bpy.ops.render.render(write_still=True)
         print(f"FRAME {f+1}/{n} {(time.time()-t0)/(i+1):.1f}s/f", flush=True)
