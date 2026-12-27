@@ -356,10 +356,28 @@ twin ceiling rails with hanging straps and loops, a luggage rack, lit ad frames
 with bezels, LED route display, line diagram, louvred vents, speaker grilles and
 a fire extinguisher. All surfaces come from `materials2.build_palette()`.
 
-**Status: WIP.** It renders (see `creature_asset/REALISM_CARRIAGE_WIP.png`) but it
-is not yet wired into `sets3`, because the seat proportions and the light falloff
-still read as scaffolding rather than as an interior — the block-out currently in
-the film still looks better. Two things are known to be wrong: the seat backs sit
-too far into the aisle, and the diffuser lights need to be dimmer and further
-apart so the ceiling does not go black between them. Fix that before swapping it
-into the shots.
+**Status: tuned once, still WIP.** `creature_asset/REALISM_CARRIAGE_TUNED.png`
+compares it with the block-out currently in the cut.
+
+Fixed in the tuning pass:
+* seat units rebuilt as real 2+2: cushion centred at ±1.06 m (0.68 wide) with the
+  back panel against the wall at ±1.42 m, cantilever bracket, floor anchor,
+  bolster lip, raked back with leather piping, aisle-side grab handle, stitching
+  inlays and a seat number plate — the aisle is clear and the units read as seats
+  from the aisle camera;
+* lighting: six hot diffusers at 3.0 m spacing → five at 3.4 m spacing, 17 → 13 W,
+  emissive 1.3 → 0.85, plus a dim upward wash so the ceiling is not black between
+  fittings;
+* carriage palette dialled 45 % down (mean frame luma 112 → 99) to sit back inside
+  the approved grade.
+
+Still wrong, in priority order:
+1. **Ceiling volume** — at H = 2.55 m with the aisle camera at 1.62 m the ceiling
+   dominates the frame and reads as a pale plane; the film's block-out hid it with
+   deep shadow. Needs the header panels to project lower and the ceiling to stay
+   dark between fittings.
+2. **Moquette reads grey, not upholstered** — either the fabric needs more colour
+   separation from the steel or the cushions need side bolsters.
+3. **Header/ad frames are not reading** — the lit posters are in shadow at the top
+   of frame; they need their own small practicals.
+Do those three, then A/B against s09 before swapping `sets3.build_carriage`.

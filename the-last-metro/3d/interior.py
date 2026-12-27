@@ -147,14 +147,17 @@ def build_carriage(length=18.0, origin=(0.0, 0.0, 0.0), clear_glass=False,
 
     # ceiling lighting: emissive diffusers with matching area lights, the same
     # levels as the look-dev pass so the carriage keeps its approved exposure
-    for i in range(6):
-        y = oy - half + 1.6 + i * 2.9
-        o.append(box("ce_tube%d" % i, (ox, y, oz + H - 0.14), (1.5, 1.9, 0.05),
-                     M2.sign("ct_%d" % i, (0.86, 0.92, 1.0), 1.7, 0.3)))
-        o.append(box("ce_bezel%d" % i, (ox, y, oz + H - 0.10), (1.62, 2.02, 0.03),
+    for i in range(5):
+        y = oy - half + 2.4 + i * 3.4
+        o.append(box("ce_tube%d" % i, (ox, y, oz + H - 0.16), (1.35, 2.0, 0.05),
+                     M2.sign("ct_%d" % i, (0.86, 0.92, 1.0), 0.85, 0.35)))
+        o.append(box("ce_bezel%d" % i, (ox, y, oz + H - 0.11), (1.48, 2.14, 0.03),
                      P["steel_paint"]))
-        o.append(area("ce_area%d" % i, (ox, y, oz + H - 0.22), (0, 0, 0), 26, 1.8,
+        o.append(area("ce_area%d" % i, (ox, y, oz + H - 0.24), (0, 0, 0), 13, 1.9,
                       (0.80, 0.88, 1.0)))
+        # dim upward wash so the ceiling is not a black void between fittings
+        o.append(area("ce_up%d" % i, (ox, y, oz + H - 0.06), (math.pi, 0, 0), 3.5,
+                      1.6, (0.72, 0.80, 0.95)))
 
     # wall construction: sill panel / window band / header panel
     for side in (-1, 1):
@@ -201,33 +204,39 @@ def build_carriage(length=18.0, origin=(0.0, 0.0, 0.0), clear_glass=False,
     seat_y = [oy - half + 2.0 + i * 2.6 for i in range(6)]
     for i, y in enumerate(seat_y):
         for side in (-1, 1):
-            sx = ox + side * 1.02
-            # frame + cantilever bracket
-            o.append(box("st_frm%d%d" % (i, side), (sx, y, oz + 0.40),
-                         (0.86, 1.66, 0.05), P["steel_dark"]))
-            o.append(box("st_brk%d%d" % (i, side), (ox + side * 1.36, y, oz + 0.22),
-                         (0.10, 0.10, 0.42), P["steel_dark"]))
-            # cushion with a bolster lip
-            o.append(box("st_cush%d%d" % (i, side), (sx, y, oz + 0.46),
-                         (0.84, 1.64, 0.09), P["moquette"], bevel=0.035))
-            o.append(box("st_bols%d%d" % (i, side), (sx - side * 0.40, y, oz + 0.47),
-                         (0.07, 1.62, 0.075), P["moquette"], bevel=0.03))
-            # back with a rake, piping along the top edge
-            o.append(box("st_back%d%d" % (i, side),
-                         (sx + side * 0.40, y, oz + 0.86), (0.10, 1.64, 0.68),
-                         P["moquette"], rot=(0, -side * 0.10, 0), bevel=0.035))
-            o.append(box("st_pipe%d%d" % (i, side),
-                         (sx + side * 0.44, y, oz + 1.20), (0.05, 1.66, 0.035),
-                         P["leather"], bevel=0.012))
-            # seat-back grab handle
+            cx = ox + side * 1.06          # cushion centre
+            bx = ox + side * 1.42          # back panel against the wall
+            # cantilever frame under the cushion + floor anchor
+            o.append(box("st_frm%d%d" % (i, side), (cx, y, oz + 0.40),
+                         (0.68, 1.62, 0.05), P["steel_dark"]))
+            o.append(box("st_brk%d%d" % (i, side), (ox + side * 1.44, y, oz + 0.24),
+                         (0.09, 0.09, 0.46), P["steel_dark"]))
+            o.append(box("st_anch%d%d" % (i, side), (ox + side * 1.44, y, oz + 0.02),
+                         (0.14, 0.14, 0.03), P["steel_dark"]))
+            # cushion, bolster lip on the aisle edge
+            o.append(box("st_cush%d%d" % (i, side), (cx, y, oz + 0.455),
+                         (0.68, 1.62, 0.085), P["moquette"], bevel=0.032))
+            o.append(box("st_bols%d%d" % (i, side), (cx - side * 0.32, y, oz + 0.465),
+                         (0.055, 1.60, 0.075), P["moquette"], bevel=0.026))
+            # raked back + piping along the top
+            o.append(box("st_back%d%d" % (i, side), (bx, y, oz + 0.86),
+                         (0.11, 1.62, 0.70), P["moquette"],
+                         rot=(0, side * 0.09, 0), bevel=0.03))
+            o.append(box("st_pipe%d%d" % (i, side), (bx - side * 0.055, y, oz + 1.19),
+                         (0.045, 1.64, 0.032), P["leather"], bevel=0.011))
+            # grab handle on the aisle face of the back
             o.append(cyl("st_grab%d%d" % (i, side),
-                         (sx + side * 0.50, y + 0.72, oz + 1.02), 0.014, 0.26,
+                         (bx - side * 0.08, y + 0.74, oz + 1.02), 0.013, 0.24,
                          P["steel"], rot=(math.pi / 2, 0, 0), verts=10))
-            # stitching grooves on the cushion (thin dark inlays)
+            # stitching inlays across the cushion
             for k in (-1, 0, 1):
                 o.append(box("st_st%d%d%d" % (i, side, k + 1),
-                             (sx, y + k * 0.52, oz + 0.503), (0.80, 0.012, 0.006),
+                             (cx, y + k * 0.50, oz + 0.499), (0.64, 0.010, 0.005),
                              P["rubber"]))
+            # seat number plate under the bolster
+            o.append(box("st_plate%d%d" % (i, side),
+                         (cx - side * 0.335, y - 0.55, oz + 0.40),
+                         (0.008, 0.10, 0.05), P["steel"], bevel=0.002))
 
     # ------------------------------------------------------------- doors
     for end, ny in ((0, oy - half), (1, oy + half)):
@@ -277,7 +286,7 @@ def build_carriage(length=18.0, origin=(0.0, 0.0, 0.0), clear_glass=False,
     for i in range(5):
         y = oy - half + 2.6 + i * 3.2
         for side in (-1, 1):
-            px = ox + side * 0.62
+            px = ox + side * 0.70
             o.append(cyl("pl_pole%d%d" % (i, side), (px, y, oz + H / 2), 0.022, H,
                          P["steel"], verts=12))
             o.append(cyl("pl_brk%d%d" % (i, side), (px, y, oz + 0.03), 0.05, 0.03,
