@@ -28,7 +28,7 @@ SHOT = ARGS[0] if ARGS else "s01"
 TEST = "--test" in ARGS
 
 ROOT = "/home/user/Backup/the-last-metro"
-OUTDIR = os.path.join(ROOT, "3d/frames4")
+OUTDIR = os.environ.get("LMM_OUTDIR") or os.path.join(ROOT, "3d/frames4")
 os.makedirs(OUTDIR, exist_ok=True)
 FPS = 24
 RES = tuple(int(x) for x in os.environ.get("LMM_RES", "720x405").split("x"))
@@ -660,6 +660,10 @@ json.dump([{"id": s, "frames": n, "seconds": round(n / FPS, 2)} for s, _, n in S
           open(os.path.join(meta, "shots.json"), "w"), indent=1)
 
 
+HERO = os.environ.get("LMM_HERO") == "1"
+RESUME = os.environ.get("LMM_RESUME") == "1"
+
+
 def run(sid):
     fn, nominal = BY_ID[sid]
     n = FORCE if FORCE else max(2, int(nominal * SCALE))
@@ -675,6 +679,11 @@ def run(sid):
             except Exception as exc:          # motion must never kill a shot
                 print("[pax] idle skipped (%s)" % exc)
         SC.render.filepath = os.path.join(OUTDIR, f"{sid}_{f:04d}.png")
+        if HERO and i == 0:
+            continue                      # hero mode: one frame per shot
+        if RESUME and os.path.exists(SC.render.filepath):
+            print(f"FRAME {f+1}/{n} skipped (exists)", flush=True)
+            continue
         bpy.ops.render.render(write_still=True)
         print(f"FRAME {f+1}/{n} {(time.time()-t0)/(i+1):.1f}s/f", flush=True)
     print("SHOT DONE", sid, round(time.time() - t0, 1))

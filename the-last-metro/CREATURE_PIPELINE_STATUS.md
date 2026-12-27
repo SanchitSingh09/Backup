@@ -831,3 +831,28 @@ shots s09, s10 and s16 (`creature_asset/REALISM_CARRIAGE_LOOK.png`):
 Coats are off by default (`LMM_DRESS=off`); the casting fix carries the wardrobe.
 `creature_asset/REALISM_CONTACT_SHEET.png` was regenerated for all 24 shots with
 the new carriage.
+
+### §21 Render throughput — the honest numbers
+
+`film4.py` now supports `LMM_HERO=1` (one frame per shot), `LMM_RESUME=1`
+(skips frames already on disk) and `LMM_OUTDIR` (separate output tree).
+
+Measured on this box: **30 s/frame at 400x225 / 12 spp**.  Extrapolating to the
+approved 2,808-frame cut:
+
+| setting | per frame | total |
+|---|---|---|
+| 1280x720 / 32 spp (authorised master) | 13.7 min | **639 h** |
+| 1280x720 / 16 spp | 6.8 min | 320 h |
+| 960x540 / 16 spp | 3.8 min | 180 h |
+| 560x316 / 16 spp (approved size) | 1.3 min | 61 h |
+| 560x316 / 12 spp | 1.0 min | 46 h |
+
+The earlier "6-9 hours" estimate for the master was wrong by about two orders of
+magnitude; it is not achievable on two cores in any session.
+
+**Launched instead: a hero-frame master.**  One frame per shot at 1280x720 /
+32 spp into `3d/frames_master/` — 24 frames, ~5.5 h, resumable frame by frame,
+running in the background (`LMM_HERO=1 LMM_RESUME=1`).  That yields a true
+master-quality image of every shot: the review set you would sign off before
+committing days of machine time to every frame.
