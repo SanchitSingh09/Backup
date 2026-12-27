@@ -173,6 +173,44 @@ def load(name):
     return _CACHE[name]
 
 
+def _bake_scale(arm, mesh):
+    """Bake the FBX 0.01 object scale into the data of both the armature and the
+    mesh, so bones and vertices end up in the same metres.
+
+    The import leaves the armature at 0.01 with bones in centimetres and gives
+    the mesh a compensating 100x parent-inverse.  Everything that needs world
+    units — skin weights, bone parenting, sleeves — was being multiplied by that
+    mismatch.  Baking instead of compensating means no parent-inverse has to
+    fake anything afterwards.
+    """
+    from mathutils import Matrix
+    sc = arm.matrix_basis.to_scale().x
+    if abs(sc - 1.0) < 1e-4:
+        return
+
+    # 1) mesh: detach keeping world placement, push rotation+scale into the
+    #    vertices, leave the object with translation only
+    bpy.ops.object.select_all(action="DESELECT")
+    mesh.select_set(True)
+    bpy.context.view_layer.objects.active = mesh
+    bpy.ops.object.parent_clear(type="CLEAR_KEEP_TRANSFORM")
+    mw = mesh.matrix_world.copy()
+    mesh.data.transform(mw.to_3x3().to_4x4())
+    mesh.matrix_world = Matrix.Translation(mw.translation)
+
+    # 2) armature: scale the bone data into metres and clear the object scale
+    arm.data.transform(Matrix.Scale(sc, 4))
+    loc, rot, _ = arm.matrix_basis.decompose()
+    arm.matrix_basis = Matrix.LocRotScale(loc, rot, (1.0, 1.0, 1.0))
+
+    # 3) re-parent: the mesh is a plain child of the rig now
+    keep = mesh.matrix_world.copy()
+    mesh.parent = arm
+    mesh.matrix_parent_inverse = Matrix.Identity(4)
+    mesh.matrix_world = keep
+    bpy.context.view_layer.update()
+
+
 def spawn(name, location=(0, 0, 0), yaw=0.0, scale=1.0):
     """independent copy of an avatar (its own rig, so it can hold its own pose)"""
     arm_t, mesh_t = load(name)
@@ -204,6 +242,8 @@ def spawn(name, location=(0, 0, 0), yaw=0.0, scale=1.0):
     arm.hide_viewport = False
     arm.hide_render = False
     mesh.hide_render = False
+    if os.environ.get("LMM_BAKE_RIG") == "1":
+        _bake_scale(arm, mesh)      # experimental, off: see docs section 15b
     for pb in arm.pose.bones:
         pb.rotation_mode = "XYZ"
     return dict(name=name, arm=arm, mesh=mesh, root=anchor, anchor=anchor,

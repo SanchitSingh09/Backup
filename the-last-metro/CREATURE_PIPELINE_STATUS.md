@@ -641,3 +641,31 @@ the coats.
 Shipped state: `bind=False` — coats are parented to the character's anchor empty,
 correctly placed, static.  At film scale (560–1280 px, figures 30–90 px tall) the
 garment does not visibly separate from the body.
+
+### Baking the rig scale — §15b (attempted, not solved)
+
+Three variants of the bake were tried and each moved the failure rather than
+fixing it:
+
+| variant | outcome |
+|---|---|
+| scale the bone data by 0.01, clear the object scale, keep the mesh's parent-inverse | armature scale 1 ✓, but the mesh jumped to **±90 m** |
+| also bake the mesh's world scale into its vertices | mesh world scale became **100** — the parent-clear/keep-transform step had already changed the matrix being baked |
+| rewrite as detach-keep-transform → bake vertices → re-parent | same 100x result |
+
+Conclusion: the discrepancy is not a single factor that can be divided out after
+import.  The FBX leaves three things disagreeing — the armature's 0.01 object
+scale, centimetre bone data, and a 100x parent-inverse on the mesh — and
+post-hoc matrix surgery on the duplicated objects fights the import's own
+bookkeeping.
+
+**The fix belongs at import**: `bpy.ops.import_scene.fbx(..., global_scale=...)`
+or an `apply_transform` step immediately after import, before any duplication,
+so every avatar is created in metres from the start.  That is a change to
+`avatars.load()` and would need every pose, crowd and the coat sleeves
+re-verified — a dedicated pass, not a side quest.
+
+The experimental code stays in `avatars._bake_scale()` behind
+`LMM_BAKE_RIG=1`; **off by default**.  The shipped path is unchanged and was
+re-verified after this work: avatar height 1.869 m, crowd spawns and idles, shot
+s03 renders clean.
