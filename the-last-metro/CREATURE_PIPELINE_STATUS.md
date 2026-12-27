@@ -856,3 +856,15 @@ magnitude; it is not achievable on two cores in any session.
 running in the background (`LMM_HERO=1 LMM_RESUME=1`).  That yields a true
 master-quality image of every shot: the review set you would sign off before
 committing days of machine time to every frame.
+
+### §22 First master-quality frame
+
+`3d/frames_master/s01_0001.png` — 1280x720, 32 spp, 26.7 min of machine time.
+Detail that the 400x225 previews could not show: tiled dado with grout lines,
+each pillar poster's colourway, platform number roundel, tactile paving studs,
+drainage grates, the bench and bins, and the crowd's coats reading as cloth.
+
+Revised throughput: **26.7 min/frame** for a busy station shot (my 13.7 min
+estimate was extrapolated from an empty carriage shot).  The 24-frame hero master
+is therefore ~10.7 h, not 5.5 h.  It runs with `LMM_RESUME=1`, one frame per
+shot, so it can be stopped and picked up without losing completed frames.
