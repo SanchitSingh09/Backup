@@ -1,0 +1,412 @@
+# THE LAST METRO — production status
+
+_Last updated: session continue (creature rig v2 + integrated take 3)_
+
+## 1. What the uploaded workspace contained
+
+| Area | Files | State found |
+|---|---|---|
+| Concept / plates | `01..07_*.jpg`, `plates/*.jpg`, `city-creatures/*.jpg` | finished stills |
+| Edit 1 (photo-motion) | `THE_LAST_METRO.mp4` (22 MB) | delivered |
+| 3D take 1 / 2 | `THE_LAST_METRO_3D.mp4`, `THE_LAST_METRO_3D_continuous.mp4` | delivered, but the creature in them is **procedural tube geometry** (`3d/creature.py`) |
+| Primary creature | `creature_asset/tripo_pbr_model_*_meshopt.glb` (48.7 MB, original, untouched) | supplied static sculpt |
+| Creature derivatives | `creature_tripo_lite.glb` (120k tris), `creature_rigged.glb/.blend` | first rig attempt |
+| Asset tests | `creature_asset/01..04_*.mp4` referenced by `3d/asset_out/list.txt` | **never rendered — the pipeline stopped here** |
+
+## 2. Where the previous workflow actually stopped
+
+`3d/render_asset.sh` → `3d/assemble_asset.py` expect four clips
+(`01_turntable`, `02_stalk`, `03_walk`, `04_lunge`) plus a comparison sheet.
+`3d/asset_out/list.txt` already lists them, but no frames and no clips exist:
+the run died at the rig-verification stage.
+
+## 3. What was broken in the first rig (`creature_rigged.glb`)
+
+Measured on the exported asset:
+
+```
+arm_L_1..4  : 0.04 m long, all bunched at (1.54, 0.65, 1.0)
+tent_1_*    : identical to tent_2_* (duplicate 0.10 m chains)
+stray object: unused "Icosphere" mesh exported with the creature
+```
+
+So the arms and back tentacles carried no usable bones — their geometry was
+weighted to the spine.  The creature could be moved as a block but never posed.
+
+Root cause: `rig_tripo.py` grew limb chains from a BFS vertex cloud and then
+sorted them along a principal axis; on this sculpt the clouds are degenerate
+(short, near-planar), so every chain collapsed.
+
+## 4. What was rebuilt (this session)
+
+`3d/rig_creature_v2.py` — skeleton derived from the geometry, anatomy untouched:
+
+1. **weld** coincident verts (the Tripo export is an unwelded triangle soup:
+   72 135 verts, mean edge degree 5.3, several shells → every geodesic walk died)
+2. **normalise** (height 3.5 m, base on z = 0, torso centred)
+3. **geodesic field** from a torso root vertex (Dijkstra over the mesh graph)
+4. **limb centre-lines** = real shortest surface paths root → landmark
+   (tail fin, 3 clawed hands, 8 back tentacles/strands), re-centred onto the
+   local medial axis and arc-length resampled
+5. **body chain** = path to the blade fin at the end of the tail coil (6 bones),
+   torso chain (3), neck + skull (2)
+6. **skinning** = geodesic Voronoi candidate sets (masked Dijkstra passes) +
+   distance-to-segment falloff, capped at 4 influences, smoothed 5× over the
+   mesh graph
+
+Result: **66 bones**, `[skin] min sum 1.0, max influences 4`, exported to
+`creature_asset/creature_rigged_v2.blend` / `.glb` (7.9 MB, 120k tris, same
+single PBR material, same three 1024² maps: Color / ORM / NormalGL).
+
+Validation renders: `creature_asset/v2_rest.png`, `v2_pose_walk.png`,
+`v2_pose_extreme.png` — anatomy, textures and proportions unchanged; arms,
+tentacles and tail deform as expected.
+
+## 5. Current deliverables produced
+
+| File | Content |
+|---|---|
+| `creature_asset/01_turntable_360.mp4` | 360° turntable, 48f @24fps, skeletal idle |
+| `creature_asset/02_stalk.mp4` | slow predatory stalk |
+| `creature_asset/03_walk.mp4` | heavy walk, tail drive |
+| `creature_asset/04_lunge.mp4` | rear-up + strike |
+| `creature_asset/CREATURE_ASSET_PREVIEW.mp4` | all four clips |
+| `creature_asset/TURNTABLE_CONTACT_SHEET.png` | 8 angles + supplied concept |
+| `3d/film3.py` (+ `render_film3.sh`) | cinematic pipeline, real creature in every creature shot |
+
+
+## 5b. Take 3 work print (this session)
+
+`THE_LAST_METRO_3D_TAKE3.mp4` — 11.8 s, 284 frames @ 24 fps, three shots carry
+the real creature (platform, tunnel pursuit, burning city, final close-up),
+score synthesised to the actual timeline (`3d/assemble3d_v2.py`), 2.35 bars,
+vignette, grain.  Rendered at 560x315 / 6 samples: this is a **work print** to
+validate the creature inside the film pipeline, not the master.
+
+Frames for the master are rendered by `3d/render_film3.sh`; the shot length and
+resolution are environment-driven:
+
+```bash
+LMM_RES=1280x720 LMM_SAMPLES=32 LMM_SHOT_SCALE=1 bash 3d/render_film3.sh
+```
+
+Contact sheet: `creature_asset/TAKE3_CONTACT_SHEET.png`.
+
+After the look-dev pass the same six shots were re-rendered (560x315, 6 samples,
+~11 s/frame on 2 CPU cores) and re-cut — `THE_LAST_METRO_3D_TAKE3.mp4` (11.8 s)
+is now the look-dev work print.
+
+Known issues carried into the master:
+* `s2` — the emerging creature sits behind the train body and is occluded by it
+  (placement already fixed in `film3.py`, needs the master render)
+* `s5` — the city haze is too saturated; pull the haze density and saturation back toward amber
+* commuter silhouettes are still low-poly proxies, fine in mist, crude in close-up
+
+## 5c. Look-dev pass
+
+`3d/lookdev.py` adds the cinematic layer the grey-box sets were missing:
+
+* **wet floor** — puddle-varied roughness (0.045–0.42) so every practical
+  streaks across the platform instead of reading as flat concrete
+* **concrete** — object-space noise for dirt + damp roughness + bump, no more
+  plastic surfaces
+* **haze** — real Principled Volume boxes (low density, anisotropic) in
+  station, tunnel and city; this is what makes the luminaires throw shafts
+* **practicals** — visible fluorescent tubes with their own area lights, three
+  bays deliberately dead, plus warm wall lamps for colour separation
+* **creature rim** — a cold area light that rides with the creature so it never
+  dissolves into the commuter silhouettes
+
+## 6. Environment note (why this needed fixing)
+
+This sandbox has no Blender binary, no X11/GL system libraries and no apt
+access. The pipeline runs on the pip `bpy` 5.0.1 wheel with locally compiled
+**stub** X11/GL shared objects (`3d/env/setup_env.sh`, `3d/env/stub_sources/`).
+Blender only touches those libraries for window-manager/GPU paths, which
+headless Cycles CPU rendering never enters.
+
+```bash
+bash 3d/env/setup_env.sh          # idempotent
+eval "$(bash 3d/env/env.sh)"
+python3 3d/film3.py -- s3
+```
+
+## 7. Next steps
+
+1. **look pass on the sets** — the station is still a lit grey box; it needs
+   volumetric haze, practical lamps, wet-floor reflection and a key/rim on the
+   creature so it separates from the commuter silhouettes
+2. extend the shot list from 6 beats to the full 2–3 minute length
+   (≈ 24 shots at 5–7 s): platform-wide, train-interior, window-reflection and
+   city-street beats already exist as plates (`plates/`)
+3. final master at 1280×720, 32 samples + sound design, then re-cut
+
+## 5d — Take 4: full-length shot list (24 shots, 1:57)
+
+Order chosen by the user: extend to the full 2–3 minute structure **before** the
+720p master. New files: `3d/sets3.py` (station/train/tunnel/city carried over
+from take 3, plus `build_carriage`, `build_city_street`, `crowd`, `look_at`,
+`ease`, `shake`) and `3d/film4.py` (24-shot registry s01–s24).
+
+Shot list, 2,808 frames = 117.0 s @ 24 fps:
+s01 platform wide 108 · s02 platform detail 84 · s03 waiting/headlight 120 ·
+s04 arrival 132 · s05 claws on wall 84 · s06 boarding 108 · s07 lookback 96 ·
+s08 emergence 132 · s09 carriage 108 · s10 window runner 132 · s11 blackout 96 ·
+s12 window strike 120 · s13 panic 108 · s14 door tear 132 · s15 aisle flight 96 ·
+s16 aisle lunge 120 · s17 breakout 132 · s18 giant 144 · s19 facade watch 120 ·
+s20 crawler 96 · s21 clinger swipe 120 · s22 roof 132 · s23 second station 120 ·
+s24 close 168.
+
+Blocking pass: `LMM_RES=384x216 LMM_SAMPLES=3 LMM_FRAMES_PER_SHOT=10 python3 3d/film4.py -- all`
+→ 10 frames per shot, ~11 min total. `3d/assemble4.py` retimes every shot to its
+nominal length, builds a 117 s score (`3d/build4/score_take4.wav`) and grades the
+cut → `THE_LAST_METRO_TAKE4_blocking.mp4` (5.45 MB, 1:57).
+Contact sheet: `creature_asset/TAKE4_BLOCKING_CONTACT_SHEET.png`.
+
+Fixed during blocking: carriage dressed (dark navy moiré seats, ad band, yellow
+floor stripe, hand straps, dimmer ceiling tubes, door practicals); s10 was a
+back-of-seat shot → now a perpendicular window framing with the clear-window
+option (`build_carriage(clear_glass=True)` drops the pane); s22 was a black frame
+inside the roof → rebuilt as an exterior low angle on the street; s17's elevated
+`deck` plate was occluding the train → removed for that shot; s21 camera sat
+inside the train so the creature was hidden → moved outside the window; s08
+creature brought closer/larger.
+
+Known issues carried into the next pass:
+- Act 3 (s17–s22) is under-lit: the street reads as a flat orange field, the
+  train body barely separates from the haze, and s19's "facade watch" has no
+  facade behind the creature. Needs a proper city lighting pass (cool fill +
+  fewer/smaller fire points, lighter building albedo), not just fog tuning.
+- s08's creature still reads as passing the lens rather than emerging from the
+  tunnel mouth.
+- Commuter proxies are still capsule silhouettes; fine in wide/dark shots, weak
+  in the carriage.
+- s5 haze is still over-saturated orange (take-3 carry-over).
+
+## 5e — Take 4 motion pass (560×315, 20 frames/shot)
+
+`bash 3d/render_motion4.sh` renders all 24 shots at 560×315 / 4 spp with 20 frames
+each (~70 min on 2 threads); `3d/assemble4.py` retimes every shot to its nominal
+length so the cut is the true 1:57. Output: **`THE_LAST_METRO_TAKE4_motion.mp4`**
+(8.2 MB, 117.0 s, 8.2 MB with score). Sheet:
+`creature_asset/TAKE4_MOTION_CONTACT_SHEET.png`.
+
+Fixed in this pass:
+- **Commuters rebuilt** (`sets3.crowd` v2): per-figure height/build variation, two
+  facing groups, 45 % hat and 40 % bag props, five coat tones. They now read as a
+  crowd instead of repeated slabs (see s02/s04/s13/s15). s01–s03 were re-rendered
+  so the whole film uses the new crowd.
+- **Act 3 lighting**: street fires cut to 750–2100 W / r 1.5, wreck glows to 420 W,
+  900 W cool overhead fill added, street haze density 0.008 → 0.0032 and volume
+  shrunk. The street no longer reads as a flat orange field.
+- **s17 breakout**: camera moved onto the trackside (9, 8, 5) so the train now
+  visibly bursts out at the lens instead of sitting 40 m away in haze.
+- **s19 facade watch**: lit shop panels + frames dressed onto the wall behind the
+  creature, cool street fill — the creature now clings to something readable.
+- **s22 roof**: city train body given a dark material (`trainbody_dark`), key cut
+  to 900 W, so the roof is no longer a sand dune.
+- Blender 5 API gotcha: `mesh.materials[:] = [m]` raises TypeError; use
+  `.clear()` + `.append(m)`.
+
+Still open: s18's giant is over-bright; s08 still reads as the creature passing the
+lens rather than emerging; carriage crowd is static (no seated poses); s5 haze
+saturation; 720p master not started.
+
+## 5f — Take 4 fix pass (the four faults from 5e)
+
+Re-rendered 11 shots at 560×315 / 20 frames (~25 min): s05, s08, s09, s10, s11,
+s12, s13, s14, s15, s16, s18. Cut rebuilt → `THE_LAST_METRO_TAKE4_motion.mp4`
+(1:57, 8.2 MB).
+
+1. **Seated passengers** (`sets3.seated_figure` / `crowd_seated`): primitive-built
+   seated commuters (torso, head, thighs, shins, arms on knees) scattered over both
+   seat rows, each facing the aisle, random build/height. Every carriage shot
+   (s09–s16) now has bodies in the seats instead of empty moulded plastic.
+   FIXME notes for anyone extending it: `bpy.ops.object.join()` leaves the active
+   part's scale on the result — bake it with `transform_apply(scale=True)` or the
+   figure comes out ~5× too big; the joined origin sits at the torso centre, so
+   `location.z` needs `oz + 0.76` to stand the feet on the floor; and join merges
+   *everything selected*, so deselect before building parts.
+2. **s08 emergence** re-staged at the real tunnel mouth (creature steps out of the
+   black portal at y 61.5 → 51.5, camera at y 45 looking back up the platform with
+   two commuters silhouetted in the foreground). It now reads as an emergence
+   rather than the creature walking past the lens.
+3. **s18 giant**: point light 24 000 W → 5 200 W and moved off-axis to a rim,
+   added a 1 600 W cool fill 30 m in front, giant pulled from y 128 to 106 at 4.2×,
+   camera follows it. No longer a blown-out blob.
+4. **s05 claws**: camera pulled back to (0.5, 18, 1.45) with a 600 W rake light on
+   the tunnel wall so the wall the claws drag along is actually in frame. The
+   take-3 orange haze saturation is gone in take 4 — the shot is cool blue now.
+
+## 6 — Realism pass, part 1: environment rebuilt, passengers rebuilt
+
+Sandbox note: this session started on a fresh machine, so `bpy` (5.0.1) and the
+stub shared libraries had to be reinstalled/rebuilt — `3d/stublibs/` now holds
+generated stubs for the missing X11/GL/Vulkan/OIDN libraries and the import works
+again. **OpenImageDenoise is stubbed, so Blender's denoiser does not run**; preview
+images are cleaned with a PIL median/blur pass instead. That is preview-only —
+the final master needs either a working OIDN or more samples.
+
+### New: `3d/materials2.py` — the surface library
+Every material is a procedural Principled setup with colour variation, roughness
+break-up, bump and a dirt/wear layer, all driven by object-space noise so they
+stay stable as the camera moves:
+`concrete()` (form-board grain, pores, seepage stains), `tile()` (glazed brick
+texture with recessed grout, chipped corners, grime lines, glossier faces than
+grout), `metal()` (brushed anisotropy, edge wear, rust bloom), `glass()`
+(fingerprint smears, dusty roughness ramp), `rubber()`, `plastic()` (scratches),
+`fabric()`/`moquette()` (woven pile, colour flecks, worn shiny patches, sheen),
+`leather()` (pores + creases), `skin()` (subsurface + pore bump + optional
+stubble), `hair()` (anisotropic strand bump), `sign()` (backlit face with grimy
+edges). `build_palette()` returns the standard station/carriage set.
+
+### New: `3d/people.py` — articulated passengers
+Replaces `creature.passenger_mesh` (a coat sleeve with no head, hands or feet).
+* anthropometric proportions — 7.2 heads, landmark heights for ankle / knee / hip /
+  waist / chest / shoulder / neck / chin / eye / crown, per-character height
+  (1.58–1.93 m), girth and shoulder-width variation;
+* lofted elliptical cross-sections with Subdivision + a displacement pass for
+  fabric folds; deltoid masses, knee and elbow caps and overlapping segments so
+  no limb reads as detached;
+* a sculpted head: tapered skull, brow ridge, cheekbones, nose bridge + tip +
+  nostril wings, lips, chin, ears, recessed eye sockets with eyeballs and irises,
+  brows; hair shells (short / bob / crop / ponytail / bald), beanies;
+* shoes with upper, instep, toe, sole and heel in leather + rubber; hands with
+  palm, four fingers and a thumb;
+* clothing as the visible body surface (coat / winter coat / suit / jacket /
+  hoodie) with collar, lapels, cuffs, hems; accessories: backpack, shoulder bag,
+  briefcase, tote, scarf, headphones, umbrella, phone pose;
+* a joint hierarchy of empties (root → hips → spine → chest → neck → head, plus
+  shoulders/elbows/wrists and hips/knees/ankles) so `idle()` can breathe, sway,
+  shift weight, glance and fidget without any skinning;
+* `crowd_real()`, `crowd_seated_real()`, `update_crowd(chars, t)` for behaviour;
+* feet are auto-planted (the lowest vertex is measured and the root shifted).
+
+### Verified so far
+* `python3 3d/preview_character.py` — three-figure character sheet, 720×480.
+* `python3 3d/preview_realism.py -- old|new` — same station frame with the old
+  silhouette crowd and the new passengers. Comparison saved as
+  `creature_asset/REALISM_PASSENGERS_AB.png`.
+
+### Honest limitation — this is the decision this pass needs
+Procedural modelling reaches *believable silhouettes* (heads, necks, hands, feet,
+hair, bags, clothing volume, poses) but **not photoreal faces**. At close range
+the faces read as stylised figures, not people. Photoreal passengers need a
+scanned/artist-built human base mesh with a real rig (e.g. the CC0 MakeHuman
+base meshes) imported and skinned — a different pipeline stage from procedural
+geometry. Everything else in the request (interior detail, station architecture,
+material imperfections, behaviour) can be done procedurally and is next in line.
+
+## 7 — Real passengers: Rocketbox avatars (MIT)
+
+Chosen route after the procedural-figures test: **import real human meshes**.
+`3d/fetch_avatars.py` pulls avatars from
+[github.com/microsoft/Microsoft-Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox)
+(MIT) through the GitHub blob API — `raw.githubusercontent.com` is not reachable
+from this sandbox — and rescales the 2048² TGA maps to 1024² JPEG + a 512² hair
+mask so the repository stays small. Eight avatars are fetched, covering casual
+adults and business commuters:
+
+    creature_asset/avatars/<Name>/{<Name>.fbx, body.jpg, head.jpg, opacity.png}
+    Male_Adult_01 · Male_Adult_04 · Male_Adult_09 · Female_Adult_01
+    Female_Adult_03 · Female_Adult_07 · Business_Male_01 · Business_Female_02
+
+Each is a single skinned mesh (4 025 verts, body + head + hair-card materials) on
+an 80-bone 3ds Max Biped rig.
+
+`3d/avatars.py` wraps them:
+* material wiring — body/head colour maps, hair-card alpha (CLIP, threshold 0.45),
+  skin subsurface on the head, roughness tuned for the film's practical lighting,
+  and a 35 % mix towards neutral grey so the crowd stays inside the approved
+  desaturated palette;
+* a Biped pose library (`stand` / `wait` / `look` / `phone` / `lean` / `sit`);
+  the rest pose is an A-pose, so bone-local **Y** swings the arms in to the body
+  (measured: hand x 0.59 → 0.15 m) while **X** alone barely moves them;
+* `idle()` — breath, weight shift, head drift, arm life, same contract and call
+  signature as `people.idle()`;
+* `spawn()` places each character through an **anchor empty** rather than touching
+  the imported armature: the FBX carries a 0.01 scale that the mesh's
+  parent-inverse compensates, and overwriting either one detaches the mesh from
+  its rig (both bugs hit during this build);
+* `crowd()`, `crowd_seated()`, `update_crowd()`.
+
+`sets3.crowd()` and `sets3.crowd_seated()` now dispatch to the avatars by default
+and fall back to the old silhouettes (`LMM_PAX=silhouette`) if the asset folder is
+missing, so every existing shot picks them up without changes. s01 re-rendered as
+the integration check.
+
+Comparison sheet: `creature_asset/REALISM_PASSENGERS_COMPARE.png`
+(old silhouettes → procedural figures → avatars).
+
+Still to do in this pass: carriage interior detail, station architecture detail,
+and wiring `materials2.py` into the station/carriage builders (the library exists
+and is tested but the sets still use the old flat materials).
+
+## 8 — Carriage interior (`3d/interior.py`) — built, not yet cut in
+
+`interior.build_carriage()` rebuilds the car from parts instead of boxes:
+floor with a lino wear layer and kick plates, skirt panels, wall panels split by
+a waist rail, window band with rubber seals/mullions/glass, ceiling with ducts
+and six emissive diffusers matched to the look-dev exposure, tubular seat frames
+with cantilever brackets, moquette cushions with a bolster lip, raked backs with
+a leather piping edge, seat-back grab handles and stitching inlays, double door
+leaves with windows, rubber seals, detection strips, threshold plates, indicator
+lamps, intercom and emergency release, stanchions with floor/ceiling brackets,
+twin ceiling rails with hanging straps and loops, a luggage rack, lit ad frames
+with bezels, LED route display, line diagram, louvred vents, speaker grilles and
+a fire extinguisher. All surfaces come from `materials2.build_palette()`.
+
+**Status: tuned once, still WIP.** `creature_asset/REALISM_CARRIAGE_TUNED.png`
+compares it with the block-out currently in the cut.
+
+Fixed in the tuning pass:
+* seat units rebuilt as real 2+2: cushion centred at ±1.06 m (0.68 wide) with the
+  back panel against the wall at ±1.42 m, cantilever bracket, floor anchor,
+  bolster lip, raked back with leather piping, aisle-side grab handle, stitching
+  inlays and a seat number plate — the aisle is clear and the units read as seats
+  from the aisle camera;
+* lighting: six hot diffusers at 3.0 m spacing → five at 3.4 m spacing, 17 → 13 W,
+  emissive 1.3 → 0.85, plus a dim upward wash so the ceiling is not black between
+  fittings;
+* carriage palette dialled 45 % down (mean frame luma 112 → 99) to sit back inside
+  the approved grade.
+
+Still wrong, in priority order:
+1. **Ceiling volume** — at H = 2.55 m with the aisle camera at 1.62 m the ceiling
+   dominates the frame and reads as a pale plane; the film's block-out hid it with
+   deep shadow. Needs the header panels to project lower and the ceiling to stay
+   dark between fittings.
+2. **Moquette reads grey, not upholstered** — either the fabric needs more colour
+   separation from the steel or the cushions need side bolsters.
+3. **Header/ad frames are not reading** — the lit posters are in shadow at the top
+   of frame; they need their own small practicals.
+Do those three, then A/B against s09 before swapping `sets3.build_carriage`.
+
+### Carriage v3 — the three issues fixed
+
+1. **Ceiling volume.** The ceiling is no longer one pale plane: it is dark paint
+   with coves dropping 0.11 m each side of the light line, a lit cove lip and
+   framed diffuser housings. Note the bug found here — the first attempt made the
+   "bezel" a solid plate that sat *over* the diffuser and blocked the whole light
+   path (the car rendered almost black). It is now four frame strips, not a slab.
+2. **Moquette.** Seats use their own fabric instance at (0.030, 0.070, 0.092)
+   instead of the shared palette value, plus side bolsters on both cushion edges,
+   so the cushions read as upholstery against the grey steel.
+3. **Ad frames.** Each poster has its own 3.2 W practical 0.16 m off the wall, so
+   the lit faces read from inside instead of sitting in shadow.
+
+Result: `creature_asset/REALISM_CARRIAGE_AB.png` (block-out vs v3, same camera).
+It is now good enough to cut in — the next step is to point
+`sets3.build_carriage` at `interior.build_carriage` behind `LMM_CAR=detailed`
+and A/B s09 / s13 / s15 against the current cut before making it the default.
+
+### Environment rebuild script
+
+`3d/setup_bpy.py` (new) rebuilds the whole headless Blender environment from
+scratch — installs `bpy==5.0.1` if missing, then generates `3d/stublibs/` and
+iterates on the dynamic loader's complaints (missing soname → empty stub,
+undefined symbol → no-op added to every stub) until `import bpy` succeeds. This
+exists because **site-packages and /tmp are wiped between sessions** while the
+workspace survives; every session now starts with:
+
+    python3 3d/setup_bpy.py && export LD_LIBRARY_PATH=$PWD/3d/stublibs
