@@ -1,0 +1,9 @@
+# intermediate render output — deliverables live in creature_asset/ and the
+# project root; frame sequences and working encodes stay out of the repo
+the-last-metro/3d/asset_out/*/
+the-last-metro/3d/frames*/
+the-last-metro/3d/build*/
+the-last-metro/3d/tmp*/
+__pycache__/
+*.blend1
+*.pyc
