@@ -739,3 +739,43 @@ top).  Patching around the rig cost more than the rig is worth.
 `bind=False`, coats parented to each character's anchor empty.  Shot s03
 re-rendered clean at 189.5 s with the crowd standing correctly
 (`creature_asset/REALISM_WARDROBE.png` is the current reference).
+
+### §18 Garment rigging — solved, in the right order this time
+
+**Step 1: prove the rig can carry anything.**  `3d/rig_probe.py` (new) imports
+one avatar under four configurations and measures two independent things for a
+1 rad arm swing — a mesh vertex near the hand (DEFORM) and a cube bone-parented
+to the same bone (PARENT):
+
+| import | arm scale | height | DEFORM | PARENT |
+|---|---|---|---|---|
+| default | 0.010 | 1.869 m | 0.279 m | 0.199 m |
+| **apply_transform** | **1.000** | **1.869 m** | **0.279 m** | **0.199 m** |
+| use_prepost_rot=False | 0.010 | 0.344 m | 0.279 m | 0.603 m |
+| global_scale=100 | 1.000 | 186.858 m | — | — |
+
+So: pose propagation was **never** broken on this rig — the earlier failures were
+my probes (quaternion bones silently ignoring `rotation_euler`, and a pivot axis
+that happened to be the bone's twist axis).  And `bpy.ops.object.transform_apply`
+is the correct way to get metres: it keeps both DEFORM and PARENT intact, which
+the hand-rolled `_metrise()` did not.
+
+**Step 2: fix the import.**  `avatars._apply_import_transform()` runs
+`transform_apply(scale=True)` on the armature *and* mesh at load time
+(`LMM_METRISE=1`, now the default).  Armatures and meshes are at scale 1.000,
+avatars still 1.869 m.
+
+**Step 3: attach the garment.**  `tailored_coat(bind=True)` records each
+section's offset in its bone's space and `idle()` re-applies
+`world = armature_world @ bone_pose_matrix @ offset` after a depsgraph update.
+Two things were needed beyond the units: the update (a pose bone's `matrix` does
+not refresh without it, so the garment never moved), and using the **X** axis
+for arm swing — Y is the bone's twist axis and moves the shoulder by 6 mm.
+
+Verified: sleeve follows a ~29 deg arm swing; coats sit at chest height
+(z 1.268 m); shot s03 renders clean at 195 s
+(`creature_asset/REALISM_WARDROBE_SKINNED.png`).
+
+The lesson worth keeping: probe the rig with a cube before building a garment on
+it.  Three rounds were spent on garments attached to a rig whose behaviour had
+never been measured.

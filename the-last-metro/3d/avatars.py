@@ -164,9 +164,10 @@ def load(name):
     # NOTE: _metrise fixes the units but breaks pose propagation on this rig
     # (garments and bone-parented children freeze in the rest pose), so it stays
     # off.  See CREATURE_PIPELINE_STATUS.md section 17.
-    if os.environ.get("LMM_METRISE", "0") == "1":
-        print("[pax] WARNING: LMM_METRISE breaks posing on this rig")
-        _metrise(arm, mesh)
+    # metres from the start: scale applied with Blender's operator, which keeps
+    # pose propagation intact (see rig_probe.py and docs section 18)
+    if os.environ.get("LMM_METRISE", "1") == "1":
+        _apply_import_transform(arm, mesh)
     arm.name = name + "_rig"
     mesh.name = name + "_mesh"
     _CACHE[name] = (arm, mesh)
@@ -215,6 +216,28 @@ def _bake_scale(arm, mesh):
     mesh.matrix_parent_inverse = Matrix.Identity(4)
     mesh.matrix_world = keep
     bpy.context.view_layer.update()
+
+
+def _apply_import_transform(arm, mesh):
+    """Apply the FBX object scale with Blender's own operator.
+
+    Verified by `rig_probe.py`: after this the armature scale is 1.000, the
+    avatar is still 1.869 m, a posed bone still deforms the mesh (0.279 m for a
+    1 rad arm swing) and bone-parented children still follow (0.199 m).  Doing
+    the same thing by hand — arm.data.transform() + clearing the object scale —
+    fixed the units but froze pose propagation, which is why every garment
+    hovered in the rest pose.
+    """
+    from mathutils import Matrix
+    if abs(arm.matrix_world.to_scale().x - 1.0) < 1e-4:
+        return False
+    bpy.ops.object.select_all(action="DESELECT")
+    arm.select_set(True)
+    mesh.select_set(True)
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    bpy.context.view_layer.update()
+    return True
 
 
 def _metrise(arm, mesh):
@@ -517,7 +540,7 @@ def _skin_to_rig(ob, arm, max_bones=3):
     return ob
 
 
-def tailored_coat(ch, rnd=None, style=0, bind=False):  # bind stays off: see docs 17
+def tailored_coat(ch, rnd=None, style=0, bind=True):
     """a real coat: lofted body with shoulders and a flared hem, sleeves routed
     along the arm bones, cloth thickness, and skinned to the rig so the garment
     follows the idle motion instead of hovering over it.
@@ -742,6 +765,10 @@ def idle(ch, t):
     add("Bip01 R Forearm", x=1.8 * breath)
     rigid = ch.get("rigid")
     if rigid:
+        # pose_bones[].matrix only refreshes after a depsgraph update, so the
+        # garment has to be placed after one, or it lags a frame behind (or, if
+        # no update ever happens, never moves at all)
+        bpy.context.view_layer.update()
         for ob, bone, off in rigid:
             pb = arm.pose.bones.get(bone)
             if pb is not None:
