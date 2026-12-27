@@ -26,8 +26,12 @@ sc.cycles.volume_bounces = 1
 sets3.build_station()
 if MODE == "old":
     sets3.crowd(9, length=26, xr=(-0.8, 2.4), yr=(7, 22))
-else:
+elif MODE == "proc":
     people.crowd_real(9, seed=4, length=26, xr=(-0.8, 2.4), yr=(7, 22))
+else:
+    import avatars
+    pax = avatars.crowd(9, seed=4, length=26, xr=(-0.8, 2.4), yr=(7, 22))
+    avatars.update_crowd(pax, 1.4)
 
 bpy.ops.object.camera_add(location=(1.6, 2.2, 1.62))
 cam = bpy.context.object

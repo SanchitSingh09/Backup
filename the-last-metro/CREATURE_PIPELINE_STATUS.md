@@ -296,3 +296,48 @@ scanned/artist-built human base mesh with a real rig (e.g. the CC0 MakeHuman
 base meshes) imported and skinned — a different pipeline stage from procedural
 geometry. Everything else in the request (interior detail, station architecture,
 material imperfections, behaviour) can be done procedurally and is next in line.
+
+## 7 — Real passengers: Rocketbox avatars (MIT)
+
+Chosen route after the procedural-figures test: **import real human meshes**.
+`3d/fetch_avatars.py` pulls avatars from
+[github.com/microsoft/Microsoft-Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox)
+(MIT) through the GitHub blob API — `raw.githubusercontent.com` is not reachable
+from this sandbox — and rescales the 2048² TGA maps to 1024² JPEG + a 512² hair
+mask so the repository stays small. Eight avatars are fetched, covering casual
+adults and business commuters:
+
+    creature_asset/avatars/<Name>/{<Name>.fbx, body.jpg, head.jpg, opacity.png}
+    Male_Adult_01 · Male_Adult_04 · Male_Adult_09 · Female_Adult_01
+    Female_Adult_03 · Female_Adult_07 · Business_Male_01 · Business_Female_02
+
+Each is a single skinned mesh (4 025 verts, body + head + hair-card materials) on
+an 80-bone 3ds Max Biped rig.
+
+`3d/avatars.py` wraps them:
+* material wiring — body/head colour maps, hair-card alpha (CLIP, threshold 0.45),
+  skin subsurface on the head, roughness tuned for the film's practical lighting,
+  and a 35 % mix towards neutral grey so the crowd stays inside the approved
+  desaturated palette;
+* a Biped pose library (`stand` / `wait` / `look` / `phone` / `lean` / `sit`);
+  the rest pose is an A-pose, so bone-local **Y** swings the arms in to the body
+  (measured: hand x 0.59 → 0.15 m) while **X** alone barely moves them;
+* `idle()` — breath, weight shift, head drift, arm life, same contract and call
+  signature as `people.idle()`;
+* `spawn()` places each character through an **anchor empty** rather than touching
+  the imported armature: the FBX carries a 0.01 scale that the mesh's
+  parent-inverse compensates, and overwriting either one detaches the mesh from
+  its rig (both bugs hit during this build);
+* `crowd()`, `crowd_seated()`, `update_crowd()`.
+
+`sets3.crowd()` and `sets3.crowd_seated()` now dispatch to the avatars by default
+and fall back to the old silhouettes (`LMM_PAX=silhouette`) if the asset folder is
+missing, so every existing shot picks them up without changes. s01 re-rendered as
+the integration check.
+
+Comparison sheet: `creature_asset/REALISM_PASSENGERS_COMPARE.png`
+(old silhouettes → procedural figures → avatars).
+
+Still to do in this pass: carriage interior detail, station architecture detail,
+and wiring `materials2.py` into the station/carriage builders (the library exists
+and is tested but the sets still use the old flat materials).

@@ -172,7 +172,22 @@ def build_station(length=70.0):
 
 
 def crowd(n=20, length=50.0, seed=3, xr=(-1.2, 3.0), yr=(4.0, None),
-          scale_r=(0.93, 1.07)):
+          scale_r=(0.93, 1.07), real=None):
+    """Passengers.  Default: Rocketbox avatar characters (`avatars.py`).
+    Set LMM_PAX=silhouette (or pass real=False) for the old lofted crowd."""
+    use_real = (os.environ.get("LMM_PAX", "avatars") != "silhouette") if real is None else real
+    if use_real:
+        try:
+            import avatars
+            return avatars.crowd(n, seed=seed, length=length, xr=xr, yr=yr,
+                                 scale_r=scale_r)
+        except Exception as e:                      # avatars not fetched
+            print("[pax] avatars unavailable (%s) — falling back" % e)
+    return _crowd_silhouette(n, length, seed, xr, yr, scale_r)
+
+
+def _crowd_silhouette(n=20, length=50.0, seed=3, xr=(-1.2, 3.0), yr=(4.0, None),
+                      scale_r=(0.93, 1.07)):
     """commuter silhouettes: varied height, build, hat and bag so the crowd
     reads as people instead of repeated slabs"""
     rnd = random.Random(seed)
@@ -486,6 +501,13 @@ def seated_figure(name, mat, rnd):
 
 
 def crowd_seated(count=8, length=18.0, origin=(0.0, 0.0, 0.0), seed=5):
+    if os.environ.get("LMM_PAX", "avatars") != "silhouette":
+        try:
+            import avatars
+            return avatars.crowd_seated(count, seed=seed, length=length,
+                                        origin=origin)
+        except Exception as e:
+            print("[pax] seated avatars unavailable (%s)" % e)
     """seated passengers in the two seat rows of `build_carriage`"""
     rnd = random.Random(seed)
     init_materials()
