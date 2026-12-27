@@ -779,3 +779,32 @@ Verified: sleeve follows a ~29 deg arm swing; coats sit at chest height
 The lesson worth keeping: probe the rig with a cube before building a garment on
 it.  Three rounds were spent on garments attached to a rig whose behaviour had
 never been measured.
+
+### §19 First look at the whole refreshed film
+
+`creature_asset/REALISM_CONTACT_SHEET.png` — one frame from each of the 24 shots,
+rendered at 400x225 / 12 spp (48 frames, ~70 min at ~6 min/shot on this machine).
+
+What holds up:
+* s01-s07 station: tiles, dado, coffers, posters, tactile paving, crowd in coats,
+  atmosphere unchanged from the approved cut;
+* s08 creature close-up unaffected;
+* s17-s24 retain the warm fire-lit palette exactly.
+
+What needs work, in priority order:
+1. **Carriage interior reads flat and blue at close range** (s09-s16). The
+   moquette and panels fill the frame as large pale slabs, and the window band is
+   a hard light strip. The block-out hid this by being dark; the detailed car
+   needs its surface values pulled down and its geometry broken up at camera
+   height.
+2. **s16 has a large black rectangle dead centre** — the door leaf, unlit and
+   detail-free at that framing.
+3. **s02: a coat sleeve hangs above a passenger's shoulder.** Sections bind
+   (verified: zero dropped sections across a 10-character crowd), so this is a
+   raised-arm pose carrying the sleeve where the bare arm is not visible; at
+   close range it reads as a floating shape. Coats are therefore **off by
+   default again** (`LMM_DRESS=off`) until the garment pass can handle raised
+   arms, and the casting fix remains as the wardrobe solution.
+
+The fail-safe added to `tailored_coat()` is still worth keeping: any section that
+cannot find its bone is deleted rather than left floating.

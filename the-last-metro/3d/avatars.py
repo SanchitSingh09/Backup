@@ -639,6 +639,11 @@ def tailored_coat(ch, rnd=None, style=0, bind=True):
                 bone = "Bip01 Spine"
             pb = arm.pose.bones.get(bone)
             if pb is None:
+                # no bone to ride: delete the section rather than leave it
+                # floating in the rest pose (that is what produced the hovering
+                # sleeve in shot s02)
+                print("[pax] no bone %s for %s - section dropped" % (bone, n))
+                bpy.data.objects.remove(ob, do_unlink=True)
                 continue
             eff = arm.matrix_world @ pb.matrix
             rigid.append((ob, bone, eff.inverted() @ ob.matrix_world))
@@ -646,6 +651,12 @@ def tailored_coat(ch, rnd=None, style=0, bind=True):
             if pb.name in saved:
                 pb.rotation_euler = saved[pb.name]
         bpy.context.view_layer.update()
+        bound = {o.name for o, _, _ in rigid}
+        for ob in list(parts):
+            if ob.name not in bound:
+                print("[pax] unbound section %s dropped" % ob.name)
+                bpy.data.objects.remove(ob, do_unlink=True)
+        parts = [o for o, _, _ in rigid]
         ch["rigid"] = rigid
     else:
         for ob in parts:
