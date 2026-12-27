@@ -462,3 +462,40 @@ shot.
 `creature_asset/REALISM_PAX_MOTION.png` shows six frames of the same locked-off
 view at t = 0 … 8 s; frame-to-frame difference roughly doubled (0.11 → 0.20 mean
 luma) and the head turn is plainly visible between panels.
+
+### Station architecture — §10
+
+`3d/station.py` (new) builds the station instead of blocking it out, and
+`sets3.build_station()` dispatches to it unless `LMM_SET=blockout` (with an
+automatic fallback to the block-out if the new builder raises).
+
+**The light rig is copied line for line from the approved block-out** — thirteen
+fixtures at x = 1.25 every 4.6 m with `{3, 8, 11}` dead, three warm wall
+practicals at (−9.2, i·8.0, 3.2) for i ∈ {2, 7, 10}, the same
+`grade_world((0.005, 0.007, 0.012), 1.0, −0.25)` and the same haze call
+(`LMM_HAZE`, 0.016). Architecture changed; atmosphere did not.
+
+What the builder adds over the block-out:
+* tiled wall with a warm dado band and grout joints, skirting, a continuous
+  cable tray with brackets, and the cable tray's shadow line;
+* pillars with tiled dado, warm band at 1.5 m, capital, pillar number plates,
+  and lit poster frames on four of them (each with its own 4 W practical);
+* ceiling coffers — cross beams every 4.6 m plus five longitudinal beams — so
+  the ceiling has a rhythm instead of being one slab;
+* hanging platform signs with emissive faces, exit signs at both ends, station
+  clock, departure display;
+* platform edge stripe, tactile paving studs (only the 20 m the camera can
+  resolve — 600 studs elsewhere would be invisible and slow), drainage grates,
+  slatted benches, bins and a fire point;
+* track side: conductor rail with timber cover, sleeper field, three cable
+  bundles with brackets along the far wall;
+* tunnel portals at both ends: 14-segment arch rings, black voids beyond, and a
+  signal that is green at one end and red at the other.
+
+`creature_asset/REALISM_STATION_AB.png` is the A/B from shot s01 (560×315,
+20 spp): mean frame luma 56.1 block-out vs 49.2 built, i.e. the built station is
+about 12 % darker — inside the grade's tolerance and worth a look in motion
+before the master.
+
+`3d/setkit.py` (new) holds the shared `box`/`cyl`/`area`/`point` helpers the set
+builders use; `interior.py` still has private copies and should be migrated.

@@ -125,6 +125,13 @@ def glass_clear(name="car_glass_clear"):
 
 # ------------------------------------------------------------------ station
 def build_station(length=70.0):
+    # LMM_SET=blockout keeps the original block-out for A/B frames.
+    if os.environ.get("LMM_SET", "detailed") == "detailed":
+        try:
+            import station
+            return station.build_station(length=length)
+        except Exception as exc:            # never lose a shot to the new set
+            print("[station] constructed build failed (%s) - block-out" % exc)
     init_materials()
     lookdev.grade_world((0.005, 0.007, 0.012), 1.0, -0.25)
     box("floor", (0, length / 2 - 5, -0.1), (26, length, 0.2), M["floor"])
