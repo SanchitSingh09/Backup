@@ -341,3 +341,25 @@ Comparison sheet: `creature_asset/REALISM_PASSENGERS_COMPARE.png`
 Still to do in this pass: carriage interior detail, station architecture detail,
 and wiring `materials2.py` into the station/carriage builders (the library exists
 and is tested but the sets still use the old flat materials).
+
+## 8 — Carriage interior (`3d/interior.py`) — built, not yet cut in
+
+`interior.build_carriage()` rebuilds the car from parts instead of boxes:
+floor with a lino wear layer and kick plates, skirt panels, wall panels split by
+a waist rail, window band with rubber seals/mullions/glass, ceiling with ducts
+and six emissive diffusers matched to the look-dev exposure, tubular seat frames
+with cantilever brackets, moquette cushions with a bolster lip, raked backs with
+a leather piping edge, seat-back grab handles and stitching inlays, double door
+leaves with windows, rubber seals, detection strips, threshold plates, indicator
+lamps, intercom and emergency release, stanchions with floor/ceiling brackets,
+twin ceiling rails with hanging straps and loops, a luggage rack, lit ad frames
+with bezels, LED route display, line diagram, louvred vents, speaker grilles and
+a fire extinguisher. All surfaces come from `materials2.build_palette()`.
+
+**Status: WIP.** It renders (see `creature_asset/REALISM_CARRIAGE_WIP.png`) but it
+is not yet wired into `sets3`, because the seat proportions and the light falloff
+still read as scaffolding rather than as an interior — the block-out currently in
+the film still looks better. Two things are known to be wrong: the seat backs sit
+too far into the aisle, and the diffuser lights need to be dimmer and further
+apart so the ceiling does not go black between them. Fix that before swapping it
+into the shots.
