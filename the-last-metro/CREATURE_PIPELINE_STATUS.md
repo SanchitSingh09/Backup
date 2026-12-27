@@ -705,3 +705,37 @@ survive a close-up on cloth folds.
 
 Shipped state unchanged and re-verified: `LMM_METRISE=0`, coats anchor-parented,
 avatar 1.869 m, crowd spawns and idles.
+
+### Where the garment rigging actually stands — §17
+
+**Three findings, in the order they were made, because the order matters.**
+
+1. **`rotation_euler` on a fresh pose bone is a silent no-op.**  Pose bones
+   import with `rotation_mode = QUATERNION`, and assigning `rotation_euler` to a
+   quaternion bone does nothing at all — no error, no warning.  Several of the
+   "it does not propagate" measurements in §15/§16 were partly measuring a
+   rotation that was never applied.  With `rotation_mode = "XYZ"` forced, a cube
+   bone-parented to `Bip01 L UpperArm` moves 0.211 m under a 57 deg swing, i.e.
+   **bone parenting works fine on this rig.**
+
+2. **`_metrise()` fixes the units but breaks posing.**  It does what it says —
+   armature scale 1.000, mesh scale 1.000, height 1.869 m, no inverses — but with
+   it enabled the pose stops reaching `pose_bones[].matrix`: the crowd renders
+   with arms frozen in the rest A-pose and every coat sleeve sticking out
+   horizontally like a wing (`_s03_rigtest.png` was the proof).  Units and pose
+   propagation are therefore in conflict on this rig, and units alone are worth
+   nothing.
+
+3. **Driving the garment explicitly per tick made it worse, not better**, because
+   it inherits whatever `pose_bones[].matrix` reports — and in the broken state
+   that is the rest pose.
+
+**Conclusion.**  Garment rigging is not an add-on to this imported rig; it needs
+its own pass with a clean re-import (apply transform at import, then verify pose
+propagation with a single-parented-cube test **before** anything is built on
+top).  Patching around the rig cost more than the rig is worth.
+
+**Shipped state, re-verified after all of this:** `LMM_METRISE=0`, garment
+`bind=False`, coats parented to each character's anchor empty.  Shot s03
+re-rendered clean at 189.5 s with the crowd standing correctly
+(`creature_asset/REALISM_WARDROBE.png` is the current reference).

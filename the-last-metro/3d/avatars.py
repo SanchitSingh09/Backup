@@ -161,7 +161,11 @@ def load(name):
     arm = next(o for o in new if o.type == "ARMATURE")
     mesh = next(o for o in new if o.type == "MESH")
     _wire_materials(mesh, folder)
+    # NOTE: _metrise fixes the units but breaks pose propagation on this rig
+    # (garments and bone-parented children freeze in the rest pose), so it stays
+    # off.  See CREATURE_PIPELINE_STATUS.md section 17.
     if os.environ.get("LMM_METRISE", "0") == "1":
+        print("[pax] WARNING: LMM_METRISE breaks posing on this rig")
         _metrise(arm, mesh)
     arm.name = name + "_rig"
     mesh.name = name + "_mesh"
@@ -457,8 +461,10 @@ def _bone_parent(ob, arm, bone_name):
     pb = arm.pose.bones.get(bone_name)
     if bone is None or pb is None:
         return False
-    eff = (arm.matrix_world @ pb.matrix
-           @ Matrix.Translation((0.0, bone.length, 0.0)))
+    # pivot at the bone HEAD: a coat sleeve must swing about the shoulder joint,
+    # not about the elbow-sized offset from the bone's tail (that mistake put the
+    # garment 0.36 m off the body, almost exactly one bone length)
+    eff = arm.matrix_world @ pb.matrix
     ob.parent = arm
     ob.parent_type = "BONE"
     ob.parent_bone = bone_name
@@ -511,7 +517,7 @@ def _skin_to_rig(ob, arm, max_bones=3):
     return ob
 
 
-def tailored_coat(ch, rnd=None, style=0, bind=False):
+def tailored_coat(ch, rnd=None, style=0, bind=False):  # bind stays off: see docs 17
     """a real coat: lofted body with shoulders and a flared hem, sleeves routed
     along the arm bones, cloth thickness, and skinned to the rig so the garment
     follows the idle motion instead of hovering over it.
@@ -577,11 +583,12 @@ def tailored_coat(ch, rnd=None, style=0, bind=False):
         sh = arm.matrix_world @ ua.head
         el = arm.matrix_world @ ua.tail
         wr = arm.matrix_world @ fa.tail
-        rings = _rings_between(sh, el, [(0.02, 0.031 * H), (0.55, 0.027 * H),
-                                        (0.98, 0.024 * H)])
-        rings += _rings_between(el, wr, [(0.02, 0.023 * H), (0.5, 0.021 * H),
-                                         (1.0, 0.019 * H)])[1:]
-        parts.append(_loft("coat_sleeve_%s" % side, rings, mat, thickness=0.011))
+        up = _rings_between(sh, el, [(0.02, 0.031 * H), (0.55, 0.027 * H),
+                                     (0.99, 0.024 * H)])
+        lo = _rings_between(el, wr, [(0.01, 0.024 * H), (0.5, 0.021 * H),
+                                     (1.0, 0.019 * H)])
+        parts.append(_loft("coat_sleeve_%s_up" % side, up, mat, thickness=0.011))
+        parts.append(_loft("coat_sleeve_%s_lo" % side, lo, mat, thickness=0.011))
         # pocket flap
         pf = _ring(cx + (0.075 * H if side == "L" else -0.075 * H),
                    cy - 0.088 * H, Z(0.575), 0.030 * H, 0.006 * H, n=10)
@@ -591,24 +598,32 @@ def tailored_coat(ch, rnd=None, style=0, bind=False):
                            thickness=0.006, smooth=0))
 
     if bind:
-        # with the rig metrised (see _metrise) bone-heat weighting works: the
-        # scales finally agree, so the operator's bind matrix is not cancelling
-        # the deformation any more
+        # Record each section's offset in its bone's space and re-apply it every
+        # idle tick.  Blender's own parenting and skinning both failed to
+        # propagate pose motion on this imported rig (measured 0.001-0.015 m for
+        # rotations that should move a sleeve ~0.16 m), so the garment is driven
+        # explicitly: world = armature_world @ bone_pose_matrix @ offset.
+        rigid = []
         for ob in parts:
-            bpy.ops.object.select_all(action="DESELECT")
-            ob.select_set(True)
-            arm.select_set(True)
-            bpy.context.view_layer.objects.active = arm
-            try:
-                bpy.ops.object.parent_set(type="ARMATURE_AUTO")
-            except Exception as exc:
-                print("[pax] auto weights failed (%s)" % exc)
-                ob.parent = anchor
-                ob.matrix_parent_inverse = anchor.matrix_world.inverted()
+            n = ob.name
+            if "_up" in n:
+                bone = "Bip01 %s UpperArm" % ("L" if "_L_" in n else "R")
+            elif "_lo" in n:
+                bone = "Bip01 %s Forearm" % ("L" if "_L_" in n else "R")
+            elif "collar" in n or "pocket" in n:
+                bone = "Bip01 Spine2"
+            else:
+                bone = "Bip01 Spine"
+            pb = arm.pose.bones.get(bone)
+            if pb is None:
+                continue
+            eff = arm.matrix_world @ pb.matrix
+            rigid.append((ob, bone, eff.inverted() @ ob.matrix_world))
         for pb in arm.pose.bones:
             if pb.name in saved:
                 pb.rotation_euler = saved[pb.name]
         bpy.context.view_layer.update()
+        ch["rigid"] = rigid
     else:
         for ob in parts:
             ob.parent = anchor
@@ -725,6 +740,13 @@ def idle(ch, t):
     add("Bip01 R UpperArm", y=1.5 * sway)
     add("Bip01 L Forearm", x=2.2 * breath)
     add("Bip01 R Forearm", x=1.8 * breath)
+    rigid = ch.get("rigid")
+    if rigid:
+        for ob, bone, off in rigid:
+            pb = arm.pose.bones.get(bone)
+            if pb is not None:
+                ob.matrix_world = arm.matrix_world @ pb.matrix @ off
+
     if ch.get("seated"):
         # a seated passenger cannot shift weight, so the life has to come from
         # the head and hands: a slow look down the car, a phone coming up
