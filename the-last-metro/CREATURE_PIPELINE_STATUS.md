@@ -499,3 +499,28 @@ before the master.
 
 `3d/setkit.py` (new) holds the shared `box`/`cyl`/`area`/`point` helpers the set
 builders use; `interior.py` still has private copies and should be migrated.
+
+### Station deepening — §11
+
+Second pass on `station.py`, all A/B'd from shot s01
+(`creature_asset/REALISM_STATION_DEEP.png`):
+
+* **platform edge**: rubber nosing, white line, dashed warning paint and
+  stencilled text bands along the edge;
+* **vending machines**: three (two banked, one against the far wall) with glass
+  fronts, backlit displays, button pods and a small practical inside;
+* **wayfinding**: hanging gantries with emissive faces and green arrow blocks,
+  wall roundels in the line colour, direction plates, plus the existing
+  platform signs and exit signs;
+* **structure and wear**: floor and wall expansion joints, patched floor
+  panels, an emergency alcove with telephone box and hose reel;
+* **track level**: permanent-way trunking, relay cabinets each with a warm
+  inspection lamp, a speed board, 26 pieces of litter and seven standing
+  puddles in the track bed.
+
+**A bug that a luma check caught and the eye did not:** the first version built
+each expansion joint as a slab spanning the full 26 m × 5.2 m cross-section
+every 7 m.  It sealed the platform into dark compartments; mean frame luma fell
+from 49.2 to **16.7**.  At thumbnail size the render still looked like a dim
+station, which is exactly the kind of failure that ships.  Joints are now a
+floor line and a wall line.  Current readings: block-out 56.2, built 50.7.

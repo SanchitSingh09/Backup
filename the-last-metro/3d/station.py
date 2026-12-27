@@ -201,6 +201,98 @@ def build_station(length=70.0, detailed=True):
                    0.25, (1.0, 0.25, 0.12) if end else (0.3, 1.0, 0.4), 14.0,
                    radius=0.06)
 
+
+    # ------------------------------------------------- platform edge warnings
+    # Nosing, white line, dashed warning paint and stencilled text.  These are
+    # the details that tell you instantly this is a working platform.
+    box("edge_nosing", (PLATFORM_EDGE + 0.02, cy, 0.035), (0.10, length, 0.05),
+        P["rubber"])
+    box("edge_white", (PLATFORM_EDGE + 0.30, cy, 0.006), (0.10, length, 0.012),
+        P["plastic_cream"])
+    for i in range(int(length / 1.6)):
+        box("edge_dash_%d" % i, (PLATFORM_EDGE + 0.62, i * 1.6 - 2, 0.006),
+            (0.30, 0.9, 0.012), M2.sign("dash_m", (0.85, 0.72, 0.18), 0.25, 0.5))
+    for i in range(int(length / 12.0)):
+        y = i * 12.0 + 2.0
+        box("edge_text_%d" % i, (PLATFORM_EDGE + 0.95, y, 0.006),
+            (1.5, 3.4, 0.010), P["plastic_cream"])
+
+    # --------------------------------------------------------- vending machines
+    for i, (x, y) in enumerate(((5.4, 4.0), (5.4, 5.1), (-8.2, 26.0))):
+        box("vend_%d" % i, (x, y, 0.92), (0.85, 1.25, 1.84), P["steel_dark"],
+            bevel=0.02)
+        box("vend_face_%d" % i, (x - 0.44, y, 1.20), (0.03, 1.05, 1.10),
+            P["glass"])
+        _text_panel("vend_glow_%d" % i, (x - 0.46, y, 1.20),
+                    (0.012, 0.98, 1.02), (0.55, 0.72, 0.85), 0.85)
+        box("vend_btn_%d" % i, (x - 0.45, y + 0.5, 0.62), (0.02, 0.22, 0.30),
+            P["plastic"])
+        _practical((x - 0.9, y, 1.9), 0.6, (0.80, 0.88, 1.0), 5.0, radius=0.05)
+
+    # ------------------------------------------------------------ wayfinding
+    for i in (0, 5, 11):
+        y = i * 4.6 - 2
+        box("gantry_rod_%d" % i, (2.0, y, 4.62), (0.05, 0.05, 0.75), P["steel"])
+        box("gantry_%d" % i, (2.0, y, 4.20), (0.12, 3.2, 0.50), P["steel_dark"])
+        box("gantry_face_%d" % i, (1.94, y, 4.20), (0.010, 3.0, 0.42),
+            M2.sign("gantry_m_%d" % i, (0.78, 0.84, 0.92), 0.70, 0.3))
+        box("gantry_arrow_%d" % i, (1.92, y - 1.2, 4.20), (0.010, 0.35, 0.20),
+            M2.sign("gantry_a_%d" % i, (0.30, 0.95, 0.55), 1.0, 0.2))
+    # wall-mounted line-name roundels and direction plates
+    for i in range(int(length / 8.0)):
+        y = i * 8.0 + 1.0
+        cyl("roundel_%d" % i, (WALL_X + 0.24, y, 2.35), 0.42, 0.05,
+            P["steel_dark"], rot=(0, math.pi / 2, 0), verts=24)
+        box("roundel_face_%d" % i, (WALL_X + 0.27, y, 2.35), (0.012, 0.62, 0.62),
+            M2.sign("roundel_m_%d" % i, (0.75, 0.15, 0.18), 0.45, 0.35))
+        box("plate_%d" % i, (WALL_X + 0.25, y + 1.4, 2.35), (0.012, 1.1, 0.26),
+            M2.sign("plate_m_%d" % i, (0.70, 0.76, 0.84), 0.40, 0.35))
+
+    # ------------------------------------------------- structure and wear
+    for i in range(int(length / 7.0)):
+        y = i * 7.0
+        box("expan_%d" % i, (2.0, y, 0.006), (12, 0.05, 0.010),
+            P["concrete_dark"])
+        box("expan_wall_%d" % i, (WALL_X + 0.22, y, 2.6), (0.02, 0.05, 5.2),
+            P["concrete_dark"])
+        box("patch_%d" % i, (0.2, y + 3.2, 0.004), (2.4, 3.4, 0.010),
+            P["concrete_dark"])
+    # emergency alcove with a telephone and a fire reel
+    box("alcove_back", (WALL_X + 0.36, 40.0, 1.5), (0.10, 1.6, 2.2),
+        P["concrete_dark"])
+    box("phone_box", (WALL_X + 0.46, 40.0, 1.55), (0.22, 0.42, 0.55),
+        M2.sign("phone_m", (0.70, 0.20, 0.12), 0.12, 0.4))
+    box("hose_reel", (WALL_X + 0.52, 38.6, 1.30), (0.30, 0.55, 0.55),
+        P["rust"], bevel=0.03)
+
+    # --------------------------------------------------- track level detailing
+    for i in range(int(length / 6.0)):
+        box("pw_trunk_%d" % i, (TRACK_X - 2.2, i * 6.0 - 2, 0.62),
+            (0.34, 5.6, 0.22), P["steel_dark"])
+    for i in range(int(length / 9.0)):
+        box("relay_%d" % i, (TRACK_X - 2.6, i * 9.0 + 2, 0.75), (0.5, 0.8, 0.9),
+            P["steel_dark"], bevel=0.02)
+        _practical((TRACK_X - 2.2, i * 9.0 + 2, 1.35), 0.4, (1.0, 0.85, 0.6),
+                   6.0, radius=0.05)
+    box("speed_sign", (TRACK_X - 1.5, 30.0, 1.9), (0.06, 0.55, 0.55),
+        M2.sign("speed_m", (0.80, 0.78, 0.20), 0.20, 0.45))
+    # litter and standing water in the track bed: cheap, but they break the
+    # machined look of a block-out track
+    import random as _r
+    _rnd = _r.Random(11)
+    for i in range(26):
+        x = TRACK_X + _rnd.uniform(-2.6, 2.6)
+        y = _rnd.uniform(0, length - 10)
+        box("litter_%d" % i, (x, y, 0.375), (_rnd.uniform(0.10, 0.26),
+                                            _rnd.uniform(0.08, 0.22), 0.006),
+            P["plastic_cream"], rot=(0, 0, _rnd.uniform(0, 3.1)))
+    for i in range(7):
+        x = TRACK_X + _rnd.uniform(-2.2, 2.2)
+        y = _rnd.uniform(2, length - 8)
+        box("puddle_%d" % i, (x, y, 0.362), (_rnd.uniform(0.8, 2.2),
+                                             _rnd.uniform(0.7, 2.0), 0.004),
+            P["glass"])
+
     lookdev.haze(size=(25, length + 4, 9), loc=(0, cy, 4.5),
                  density=float(os.environ.get("LMM_HAZE", "0.016")))
     return length, lights
