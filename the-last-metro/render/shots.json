@@ -1,0 +1,289 @@
+[
+ {
+  "id": "s01",
+  "f": "01_establishing_station.jpg",
+  "crop": null,
+  "dur": 9.0,
+  "z0": 1.0,
+  "z1": 1.16,
+  "px": 0.0,
+  "py": 0.0,
+  "grade": "cold",
+  "flicker": "soft",
+  "shake": 0.0
+ },
+ {
+  "id": "s02",
+  "f": "01_establishing_station.jpg",
+  "crop": [
+   120,
+   250,
+   820,
+   690
+  ],
+  "dur": 7.0,
+  "z0": 1.04,
+  "z1": 1.3,
+  "px": 0.3,
+  "py": 0.0,
+  "grade": "cold",
+  "flicker": "soft",
+  "shake": 0.15
+ },
+ {
+  "id": "s03",
+  "f": "02_tunnel_silhouette.jpg",
+  "crop": [
+   0,
+   150,
+   921,
+   700
+  ],
+  "dur": 9.0,
+  "z0": 1.0,
+  "z1": 1.17,
+  "px": 0.0,
+  "py": 0.0,
+  "grade": "tunnel",
+  "flicker": "none",
+  "shake": 0.0
+ },
+ {
+  "id": "s04",
+  "f": "plates/08_train_interior.jpg",
+  "crop": null,
+  "dur": 7.0,
+  "z0": 1.06,
+  "z1": 1.24,
+  "px": 0.0,
+  "py": 0.0,
+  "grade": "cold",
+  "flicker": "soft",
+  "shake": 0.25
+ },
+ {
+  "id": "s05",
+  "f": "03_platform_emergence.jpg",
+  "crop": null,
+  "dur": 8.0,
+  "z0": 1.04,
+  "z1": 1.26,
+  "px": 0.0,
+  "py": 0.0,
+  "grade": "tunnel",
+  "flicker": "hard",
+  "shake": 0.4
+ },
+ {
+  "id": "s06",
+  "f": "03_platform_emergence.jpg",
+  "crop": [
+   700,
+   60,
+   676,
+   700
+  ],
+  "dur": 6.0,
+  "z0": 1.12,
+  "z1": 1.5,
+  "px": 0.0,
+  "py": 0.0,
+  "grade": "tunnel",
+  "flicker": "hard",
+  "shake": 0.6
+ },
+ {
+  "id": "s07",
+  "f": "plates/08_train_interior.jpg",
+  "crop": [
+   0,
+   0,
+   1000,
+   768
+  ],
+  "dur": 6.5,
+  "z0": 1.2,
+  "z1": 1.02,
+  "px": -0.25,
+  "py": 0.0,
+  "grade": "cold",
+  "flicker": "soft",
+  "shake": 0.35
+ },
+ {
+  "id": "s08",
+  "f": "04_tunnel_pursuit.jpg",
+  "crop": null,
+  "dur": 9.0,
+  "z0": 1.0,
+  "z1": 1.2,
+  "px": 0.0,
+  "py": 0.0,
+  "grade": "tunnel",
+  "flicker": "none",
+  "shake": 0.7
+ },
+ {
+  "id": "s09",
+  "f": "04_tunnel_pursuit.jpg",
+  "crop": [
+   620,
+   40,
+   756,
+   720
+  ],
+  "dur": 6.0,
+  "z0": 1.1,
+  "z1": 1.46,
+  "px": 0.0,
+  "py": 0.0,
+  "grade": "tunnel",
+  "flicker": "soft",
+  "shake": 0.9
+ },
+ {
+  "id": "s10",
+  "f": "05_burning_city.jpg",
+  "crop": null,
+  "dur": 9.0,
+  "z0": 1.0,
+  "z1": 1.18,
+  "px": 0.0,
+  "py": 0.0,
+  "grade": "fire",
+  "flicker": "none",
+  "shake": 0.2
+ },
+ {
+  "id": "s11",
+  "f": "plates/10_city_train_exterior.jpg",
+  "crop": null,
+  "dur": 7.0,
+  "z0": 1.16,
+  "z1": 1.16,
+  "px": -0.35,
+  "py": 0.0,
+  "grade": "fire",
+  "flicker": "none",
+  "shake": 0.5
+ },
+ {
+  "id": "s12",
+  "f": "plates/11_city_window_reflection.jpg",
+  "crop": null,
+  "dur": 7.0,
+  "z0": 1.02,
+  "z1": 1.22,
+  "px": 0.0,
+  "py": 0.0,
+  "grade": "fire",
+  "flicker": "soft",
+  "shake": 0.3
+ },
+ {
+  "id": "s13",
+  "f": "city-creatures/C5_giant_between_skyscrapers.jpg",
+  "crop": null,
+  "dur": 4.5,
+  "z0": 1.1,
+  "z1": 1.1,
+  "px": 0.3,
+  "py": 0.0,
+  "grade": "fire",
+  "flicker": "none",
+  "shake": 0.15
+ },
+ {
+  "id": "s14",
+  "f": "city-creatures/C6_intersection_crawler.jpg",
+  "crop": [
+   0,
+   0,
+   950,
+   580
+  ],
+  "dur": 3.5,
+  "z0": 1.06,
+  "z1": 1.28,
+  "px": 0.0,
+  "py": 0.0,
+  "grade": "fire",
+  "flicker": "none",
+  "shake": 0.5
+ },
+ {
+  "id": "s15",
+  "f": "city-creatures/C7_facade_clinger.jpg",
+  "crop": [
+   0,
+   120,
+   1250,
+   700
+  ],
+  "dur": 4.5,
+  "z0": 1.08,
+  "z1": 1.08,
+  "px": -0.28,
+  "py": 0.0,
+  "grade": "fire",
+  "flicker": "soft",
+  "shake": 0.2
+ },
+ {
+  "id": "s16",
+  "f": "plates/09_second_station_empty.jpg",
+  "crop": null,
+  "dur": 7.0,
+  "z0": 1.0,
+  "z1": 1.2,
+  "px": 0.0,
+  "py": 0.0,
+  "grade": "dead",
+  "flicker": "hard",
+  "shake": 0.2
+ },
+ {
+  "id": "s17",
+  "f": "06_second_station.jpg",
+  "crop": null,
+  "dur": 9.0,
+  "z0": 1.14,
+  "z1": 1.14,
+  "px": 0.3,
+  "py": 0.0,
+  "grade": "dead",
+  "flicker": "soft",
+  "shake": 0.3
+ },
+ {
+  "id": "s18",
+  "f": "06_second_station.jpg",
+  "crop": [
+   560,
+   40,
+   816,
+   700
+  ],
+  "dur": 5.0,
+  "z0": 1.06,
+  "z1": 1.34,
+  "px": 0.0,
+  "py": 0.0,
+  "grade": "dead",
+  "flicker": "hard",
+  "shake": 0.4
+ },
+ {
+  "id": "s19",
+  "f": "07_final_closeup.jpg",
+  "crop": null,
+  "dur": 12.0,
+  "z0": 1.0,
+  "z1": 1.38,
+  "px": 0.12,
+  "py": 0.0,
+  "grade": "final",
+  "flicker": "soft",
+  "shake": 0.1
+ }
+]
