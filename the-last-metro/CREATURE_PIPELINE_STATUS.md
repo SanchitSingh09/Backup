@@ -808,3 +808,26 @@ What needs work, in priority order:
 
 The fail-safe added to `tailored_coat()` is still worth keeping: any section that
 cannot find its bone is deleted rather than left floating.
+
+### §20 Carriage look pass
+
+The car read as pale flat slabs in the contact sheet. Three changes, A/B'd on
+shots s09, s10 and s16 (`creature_asset/REALISM_CARRIAGE_LOOK.png`):
+
+* **Surfaces pulled down.** Carriage palette 0.45 -> 0.32 and the moquette
+  desaturated from a saturated teal (0.030, 0.070, 0.092) to dark slate
+  (0.017, 0.026, 0.030); ceiling practicals 22 -> 17 W; the outside band behind
+  the glass 0.7 -> 0.45 so the window is no longer a hard bright strip.
+  Measured: shot s10 mean luma 66.9 -> 51.9, which is the range the block-out
+  sat in.
+* **Wall relief at camera height.** Horizontal rails at 0.95 / 1.30 / 1.62 m, a
+  vertical seam every 0.65 m, window reveals around each glass bay and a
+  knee-height scuff band.  The single uninterrupted panel was the main reason
+  the interior read as scaffolding.
+* **Doors detailed**: kick plate, glazing frame, vision panel, rub rail, on top
+  of the existing seals, detection strips, indicator lamps and intercom — the
+  black rectangle that filled shot s16 now has structure inside it.
+
+Coats are off by default (`LMM_DRESS=off`); the casting fix carries the wardrobe.
+`creature_asset/REALISM_CONTACT_SHEET.png` was regenerated for all 24 shots with
+the new carriage.

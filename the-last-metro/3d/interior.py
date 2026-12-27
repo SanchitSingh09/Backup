@@ -101,8 +101,8 @@ def build_carriage(length=18.0, origin=(0.0, 0.0, 0.0), clear_glass=False,
                    city_outside=None, detailed=True, worn=0.65):
     ox, oy, oz = origin
     P = M2.build_palette(worn)
-    P["moquette"] = M2.fabric("car_moquette", (0.030, 0.070, 0.092), weave=240)
-    P["moquette_red"] = M2.fabric("car_moquette_red", (0.085, 0.028, 0.032),
+    P["moquette"] = M2.fabric("car_moquette", (0.017, 0.026, 0.030), weave=300)
+    P["moquette_red"] = M2.fabric("car_moquette_red", (0.040, 0.016, 0.017),
                                   weave=240)
     for key in ("plastic_cream", "steel_paint", "steel", "plastic", "leather"):
         m = P[key]
@@ -113,12 +113,12 @@ def build_carriage(length=18.0, origin=(0.0, 0.0, 0.0), clear_glass=False,
                     sock = n.inputs[idx]
                     if not sock.links:
                         c = sock.default_value
-                        sock.default_value = (c[0] * 0.45, c[1] * 0.45,
-                                              c[2] * 0.45, 1.0)
+                        sock.default_value = (c[0] * 0.32, c[1] * 0.32,
+                                              c[2] * 0.32, 1.0)
             if n.type == "VALTORGB":
                 for el in n.color_ramp.elements:
-                    el.color = (el.color[0] * 0.45, el.color[1] * 0.45,
-                                el.color[2] * 0.45, 1.0)
+                    el.color = (el.color[0] * 0.40, el.color[1] * 0.40,
+                                el.color[2] * 0.40, 1.0)
     rnd = random.Random(19)
 
     W, H = 3.0, 2.55            # internal width / height
@@ -168,7 +168,7 @@ def build_carriage(length=18.0, origin=(0.0, 0.0, 0.0), clear_glass=False,
             o.append(box("ce_bezx%d_%d" % (i, ex), (ox + ex * 0.70, y,
                                                     oz + H - 0.20),
                          (0.05, 1.05, 0.06), P["steel_dark"], bevel=0.008))
-        o.append(area("ce_area%d" % i, (ox, y, oz + H - 0.26), (0, 0, 0), 22, 1.9,
+        o.append(area("ce_area%d" % i, (ox, y, oz + H - 0.26), (0, 0, 0), 17, 1.9,
                       (0.80, 0.88, 1.0)))
         # dim upward wash so the ceiling is not a black void between fittings
         o.append(area("ce_up%d" % i, (ox, y, oz + H - 0.06), (math.pi, 0, 0), 3.5,
@@ -282,6 +282,18 @@ def build_carriage(length=18.0, origin=(0.0, 0.0, 0.0), clear_glass=False,
             o.append(box("dr_edge%d%d" % (end, leaf), (lx - leaf * 0.46,
                                                        ny + sgn * 0.08, oz + 1.05),
                          (0.02, 0.04, 1.9), P["rubber"]))
+            o.append(box("dr_kick%d%d" % (end, leaf),
+                         (lx, ny + sgn * 0.055, oz + 0.22), (0.88, 0.02, 0.34),
+                         P["kerb"] if "kerb" in P else P["steel_paint"], bevel=0.006))
+            o.append(box("dr_glz%d%d" % (end, leaf),
+                         (lx, ny + sgn * 0.052, oz + 1.62), (0.70, 0.02, 0.70),
+                         P["steel_dark"], bevel=0.006))
+            o.append(box("dr_vision%d%d" % (end, leaf),
+                         (lx, ny + sgn * 0.060, oz + 1.62), (0.58, 0.02, 0.58),
+                         P["glass"]))
+            o.append(box("dr_rub%d%d" % (end, leaf),
+                         (lx, ny + sgn * 0.055, oz + 0.62), (0.86, 0.02, 0.06),
+                         P["rubber"], bevel=0.004))
             o.append(box("dr_handle%d%d" % (end, leaf),
                          (lx + leaf * 0.30, ny + sgn * 0.09, oz + 1.05),
                          (0.05, 0.03, 0.30), P["steel"], bevel=0.008))
@@ -374,10 +386,37 @@ def build_carriage(length=18.0, origin=(0.0, 0.0, 0.0), clear_glass=False,
                      (0.010, length - 0.1, 0.13),
                      M2.sign("ad_band_m%d" % side, (0.55, 0.68, 0.85), 0.55, 0.3)))
 
+
+    # ------------------------------------------------ wall relief at eye level
+    # Large flat panels were the reason the car read as scaffolding from inside:
+    # at camera height there was one uninterrupted surface.  Horizontal rails and
+    # vertical seams give the eye something to catch, and the darker groove line
+    # breaks up the highlight rolloff under the diffusers.
+    for side in (-1, 1):
+        wx = ox + side * (W / 2 - 0.035)
+        for zz, hh in ((1.30, 0.035), (1.62, 0.025), (0.95, 0.030)):
+            o.append(box("wall_rail%d_%d" % (side, int(zz * 100)),
+                         (wx - side * 0.012, oy, oz + zz),
+                         (0.024, length - 0.1, hh), P["steel_paint"],
+                         bevel=0.004))
+        n_seam = int((length - 0.2) / 0.65)
+        for i in range(n_seam):
+            yy = oy - (length - 0.2) / 2 + 0.325 + i * 0.65
+            o.append(box("wall_seam%d_%d" % (side, i), (wx, yy, oz + 1.28),
+                         (0.016, 0.012, 0.62), P["rubber"]))
+        # knee-height scuff band: wear where bags and shoes hit the panel
+        o.append(box("wall_scuff%d" % side, (wx - side * 0.008, oy, oz + 0.40),
+                     (0.012, length - 0.4, 0.22), P["concrete_dark"]))
+        # window reveals, so the glass sits in a frame instead of a slot
+        for i in range(int((length - 1.0) / 2.05)):
+            yy = oy - (length - 1.0) / 2 + 1.02 + i * 2.05
+            o.append(box("win_rev%d_%d" % (side, i), (wx - side * 0.030, yy, oz + 1.62),
+                         (0.05, 0.045, 0.72), P["steel_dark"], bevel=0.005))
+
     # ------------------------------------------------------ outside the glass
     if city_outside:
         kind, col = city_outside
-        em = M2.sign("outside", col, 2.2 if kind == "city" else 0.7, 0.2)
+        em = M2.sign("outside", col, 1.5 if kind == "city" else 0.45, 0.25)
         for side in (-1, 1):
             o.append(box("os_band%d" % side, (ox + side * 6.0, oy, oz + 1.6),
                          (0.1, length * 2.2, 3.2), em))
