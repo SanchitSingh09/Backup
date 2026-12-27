@@ -1,0 +1,373 @@
+"""
+THE LAST METRO — real passengers (Rocketbox avatars).
+
+The procedural figures in `people.py` give believable silhouettes but stylised
+faces.  This module drives the MIT-licensed Rocketbox avatars instead: a single
+skinned mesh per character (body, head and hair-card materials) on an 80-bone
+3ds Max Biped rig, textured from the source 2048² maps (rescaled to 1024² by
+`fetch_avatars.py`).
+
+What it adds on top of the raw import:
+  * material wiring — body/head colour maps, hair-card opacity → alpha with a
+    dithered clip, skin subsurface on the head, sane roughness so the figures sit
+    in the film's cool practical lighting instead of looking plastic;
+  * a Biped pose library (stand / wait / look / phone / sit / lean) expressed in
+    bone rotations, plus `idle()` driving breath, weight shift, head drift and a
+    little arm life — the same behaviour contract as `people.idle()`;
+  * `crowd()`, `crowd_seated()` and `update_crowd()` so it drops into the shot
+    code wherever the old crowd was used.
+
+usage:
+    import avatars
+    pax = avatars.crowd(12, length=40, xr=(-1, 2.6), yr=(6, 30))
+    avatars.update_crowd(pax, t)          # t in seconds
+"""
+import bpy, os, math, random
+from mathutils import Euler
+
+ROOT = "/home/user/Backup/the-last-metro/creature_asset/avatars"
+ALL = ["Male_Adult_04", "Male_Adult_09", "Business_Male_01", "Female_Adult_01",
+       "Female_Adult_07", "Business_Female_02", "Male_Adult_01",
+       "Female_Adult_03"]
+
+_CACHE = {}
+FACING = 0.0        # rig rest already looks down -Y (toward the film cameras)
+
+
+# ----------------------------------------------------------------- materials
+def _wire_materials(mesh_obj, folder):
+    body = os.path.join(folder, "body.jpg")
+    head = os.path.join(folder, "head.jpg")
+    opac = os.path.join(folder, "opacity.png")
+    for slot in mesh_obj.material_slots:
+        m = slot.material
+        if m is None:
+            continue
+        m.use_nodes = True
+        nt = m.node_tree
+        bsdf = next((n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"), None)
+        if bsdf is None:
+            continue
+        imgs = [n for n in nt.nodes if n.type == "TEX_IMAGE"]
+        name = m.name.lower()
+        is_hair = "opacity" in name
+        src = opac if is_hair else (head if "head" in name else body)
+        if not os.path.exists(src):
+            continue
+        tex = imgs[0] if imgs else nt.nodes.new("ShaderNodeTexImage")
+        tex.image = bpy.data.images.load(src, check_existing=True)
+        tex.image.colorspace_settings.name = "sRGB"
+        # base colour
+        for link in list(bsdf.inputs["Base Color"].links):
+            nt.links.remove(link)
+        grey = nt.nodes.new("ShaderNodeRGB")
+        val = sum(((tex.image.pixels[i] if tex.image.has_data else 0.4)
+                   for i in range(3)), 0.0)
+        grey.outputs[0].default_value = (0.30, 0.31, 0.33, 1)
+        mixn = nt.nodes.new("ShaderNodeMix")
+        mixn.data_type = "RGBA"
+        mixn.blend_type = "MIX"
+        mixn.inputs[0].default_value = 0.35      # hold the film's desaturated palette
+        nt.links.new(tex.outputs["Color"], mixn.inputs[6])
+        nt.links.new(grey.outputs[0], mixn.inputs[7])
+        nt.links.new(mixn.outputs[2], bsdf.inputs["Base Color"])
+        # drop the imported normal maps: their TGAs are not fetched
+        for link in list(bsdf.inputs["Normal"].links):
+            nt.links.remove(link)
+        bsdf.inputs["Roughness"].default_value = 0.62 if not is_hair else 0.55
+        if "Specular IOR Level" in bsdf.inputs:
+            bsdf.inputs["Specular IOR Level"].default_value = 0.35
+        if "head" in name:
+            if "Subsurface Weight" in bsdf.inputs:
+                bsdf.inputs["Subsurface Weight"].default_value = 0.14
+                bsdf.inputs["Subsurface Radius"].default_value = (0.05, 0.03, 0.02)
+                bsdf.inputs["Subsurface Scale"].default_value = 0.02
+            bsdf.inputs["Roughness"].default_value = 0.50
+        if is_hair:
+            for link in list(bsdf.inputs["Alpha"].links):
+                nt.links.remove(link)
+            nt.links.new(tex.outputs["Alpha"], bsdf.inputs["Alpha"])
+            m.blend_method = "CLIP" if hasattr(m, "blend_method") else m.blend_method
+            try:
+                m.alpha_threshold = 0.45
+            except Exception:
+                pass
+            m.use_backface_culling = False
+            bsdf.inputs["Roughness"].default_value = 0.42
+
+
+# --------------------------------------------------------------------- load
+_BY_ROOT = {}
+
+
+def roots(chars):
+    """char dicts -> the Blender root empties the shot code expects to move,
+    while keeping the char records addressable for `update_crowd`."""
+    out = []
+    for c in chars:
+        _BY_ROOT[c["root"].name] = c
+        out.append(c["root"])
+    return out
+
+
+def resolve(items):
+    """accept chars, root empties, or a mix; return char dicts"""
+    out = []
+    for it in items:
+        if isinstance(it, dict):
+            out.append(it)
+        else:
+            c = _BY_ROOT.get(getattr(it, "name", ""))
+            if c:
+                out.append(c)
+    return out
+
+
+def reset():
+    """drop cached templates — call after read_factory_settings/new scene,
+    otherwise the cached armature pointers are dead StructRNA"""
+    _CACHE.clear()
+
+
+def load(name):
+    """import one avatar once and keep the template in memory"""
+    if name in _CACHE:
+        arm0 = _CACHE[name][0]
+        try:
+            arm0.name                       # touch: dead StructRNA raises
+        except ReferenceError:
+            _CACHE.clear()
+    folder = None
+    for kind in ("Adults", "Professions", "Children"):
+        p = os.path.join(ROOT, name)
+        if os.path.isdir(p):
+            folder = p
+            break
+    if folder is None:
+        raise FileNotFoundError("avatar %s not fetched — run fetch_avatars.py" % name)
+    fbx = os.path.join(folder, name + ".fbx")
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.fbx(filepath=fbx, use_anim=False)
+    new = [o for o in bpy.data.objects if o not in before]
+    arm = next(o for o in new if o.type == "ARMATURE")
+    mesh = next(o for o in new if o.type == "MESH")
+    _wire_materials(mesh, folder)
+    arm.name = name + "_rig"
+    mesh.name = name + "_mesh"
+    _CACHE[name] = (arm, mesh)
+    # hide the template so it never renders
+    for o in (arm, mesh):
+        o.hide_viewport = True
+        o.hide_render = True
+        # templates stay at the origin: moving them would bake a parent-inverse
+        # offset into every duplicate's mesh transform
+    return _CACHE[name]
+
+
+def spawn(name, location=(0, 0, 0), yaw=0.0, scale=1.0):
+    """independent copy of an avatar (its own rig, so it can hold its own pose)"""
+    arm_t, mesh_t = load(name)
+    bpy.ops.object.select_all(action="DESELECT")
+    arm_t.hide_viewport = False
+    mesh_t.hide_viewport = False
+    arm_t.select_set(True)
+    mesh_t.select_set(True)
+    bpy.context.view_layer.objects.active = arm_t
+    bpy.ops.object.duplicate()
+    dup = list(bpy.context.selected_objects)
+    arm = next(o for o in dup if o.type == "ARMATURE")
+    mesh = next(o for o in dup if o.type == "MESH")
+    arm_t.hide_viewport = True
+    mesh_t.hide_viewport = True
+    # never touch the imported armature transform (it carries the FBX 0.01
+    # scale that the mesh's parent-inverse compensates): drive placement from
+    # an anchor empty instead
+    bpy.ops.object.empty_add(type="PLAIN_AXES", location=location,
+                             rotation=(0, 0, yaw))
+    anchor = bpy.context.object
+    anchor.name = name + "_anchor"
+    anchor.scale = (scale, scale, scale)
+    anchor.empty_display_size = 0.1
+    local = arm.matrix_basis.copy()      # imported local transform (world == it)
+    arm.parent = anchor
+    arm.matrix_parent_inverse.identity()
+    arm.matrix_basis = local
+    arm.hide_viewport = False
+    arm.hide_render = False
+    mesh.hide_render = False
+    for pb in arm.pose.bones:
+        pb.rotation_mode = "XYZ"
+    return dict(name=name, arm=arm, mesh=mesh, root=anchor, anchor=anchor,
+                phase=random.uniform(0, math.tau), style=name,
+                seated=False)
+
+
+# --------------------------------------------------------------------- pose
+def _rot(arm, bone, x=0.0, y=0.0, z=0.0):
+    pb = arm.pose.bones.get(bone)
+    if pb is None:
+        return None
+    pb.rotation_mode = "XYZ"
+    pb.rotation_euler = Euler((math.radians(x), math.radians(y), math.radians(z)), "XYZ")
+    return pb
+
+
+def pose(ch, kind="stand", rnd=None):
+    """Biped pose library.  Biped bones point +Z along the limb (Blender armature
+    space), so arm swing is X, spread is Y, twist is Z."""
+    arm = ch["arm"]
+    rnd = rnd or random
+    for pb in arm.pose.bones:
+        pb.rotation_euler = (0, 0, 0)
+        pb.location = (0, 0, 0)
+    ch["seated"] = kind.startswith("sit")
+    if kind in ("stand", "wait", "look", "phone", "lean"):
+        # the rig's rest pose is an A-pose with the arms ~horizontal, so the
+        # shoulders need a real rotation to hang the arms down
+        # rest pose is an A-pose: bone-local Y swings the arms in to the body
+        _rot(arm, "Bip01 L UpperArm", x=2, y=48)
+        _rot(arm, "Bip01 R UpperArm", x=2, y=-48)
+        _rot(arm, "Bip01 L Forearm", x=-24)
+        _rot(arm, "Bip01 R Forearm", x=-24)
+        _rot(arm, "Bip01 L Clavicle", z=-2)
+        _rot(arm, "Bip01 R Clavicle", z=2)
+        if kind == "look":
+            _rot(arm, "Bip01 Head", x=rnd.uniform(-3, 5), z=rnd.uniform(-30, 30))
+            _rot(arm, "Bip01 Neck", z=rnd.uniform(-8, 8))
+        elif kind == "wait":
+            _rot(arm, "Bip01 Spine2", x=-2)
+            _rot(arm, "Bip01 L UpperArm", x=4, y=62, z=8)
+            _rot(arm, "Bip01 R UpperArm", x=4, y=-62, z=-8)
+            _rot(arm, "Bip01 L Forearm", x=-64, z=30)
+            _rot(arm, "Bip01 R Forearm", x=-64, z=-30)
+        elif kind == "phone":
+            _rot(arm, "Bip01 R UpperArm", x=6, y=-34)
+            _rot(arm, "Bip01 R Forearm", x=-78)
+            _rot(arm, "Bip01 Head", x=14, z=-10)
+        elif kind == "lean":
+            _rot(arm, "Bip01 Spine", x=4, y=3)
+            _rot(arm, "Bip01 Spine1", x=3, y=4)
+            _rot(arm, "Bip01 Head", x=-5, z=18)
+    elif kind in ("sit", "sit_look"):
+        for side in ("L", "R"):
+            _rot(arm, "Bip01 %s Thigh" % side, x=-72)
+            _rot(arm, "Bip01 %s Calf" % side, x=70)
+            _rot(arm, "Bip01 %s Foot" % side, x=-2)
+            _rot(arm, "Bip01 %s UpperArm" % side, x=2,
+                 y=(46 if side == "L" else -46))
+            _rot(arm, "Bip01 %s Forearm" % side, x=-42)
+        _rot(arm, "Bip01 Spine", x=-3)
+        if kind == "sit_look":
+            _rot(arm, "Bip01 Head", x=2, z=rnd.uniform(-26, 26))
+    ch["pose_kind"] = kind
+    return ch
+
+
+# --------------------------------------------------------------------- idle
+_BASE = {}
+
+
+def idle(ch, t):
+    """breath, weight shift, head drift, arm life — small, continuous, loopable.
+
+    Absolute, not additive: the pose set at spawn is captured once as the base
+    and every call writes base + offset.  Additive offsets would accumulate
+    frame after frame and slowly spin the crowd out of the shot."""
+
+    arm = ch["arm"]
+    ph = ch["phase"]
+    f = ch.get("fidget", 1.0)
+    breath = math.sin(t * 1.30 * f + ph)
+    sway = math.sin(t * 0.29 * f + ph * 1.7)
+    shift = math.sin(t * 0.17 * f + ph * 0.6)
+    glance = math.sin(t * 0.21 * f + ph * 2.3)
+    base_head_z = ch.get("head_z", 0.0)
+
+    key = arm.name
+    base = _BASE.get(key)
+    if base is None:
+        base = {pb.name: tuple(pb.rotation_euler) for pb in arm.pose.bones}
+        _BASE[key] = base
+
+    def add(bone, x=0.0, y=0.0, z=0.0):
+        pb = arm.pose.bones.get(bone)
+        if not pb:
+            return
+        b = base.get(bone, (0.0, 0.0, 0.0))
+        pb.rotation_euler.x = b[0] + math.radians(x)
+        pb.rotation_euler.y = b[1] + math.radians(y)
+        pb.rotation_euler.z = b[2] + math.radians(z)
+
+    # A slow scan on top of the quick glance: commuters look up and down the car
+    # every few seconds.  Without it the crowd is technically alive but reads as
+    # frozen in a locked-off shot.
+    scan = math.sin(t * 0.083 * f + ph * 0.9)
+    add("Bip01 Spine1", x=1.5 * breath)
+    add("Bip01 Spine2", x=1.0 * breath, z=1.8 * sway + 0.8 * scan)
+    add("Bip01 Head", x=-1.1 * breath, z=5.0 * glance + 3.5 * scan + base_head_z)
+    add("Bip01 Neck", z=1.8 * glance + 1.2 * scan)
+    add("Bip01 L UpperArm", y=-1.5 * sway)
+    add("Bip01 R UpperArm", y=1.5 * sway)
+    add("Bip01 L Forearm", x=2.2 * breath)
+    add("Bip01 R Forearm", x=1.8 * breath)
+    if ch.get("seated"):
+        # a seated passenger cannot shift weight, so the life has to come from
+        # the head and hands: a slow look down the car, a phone coming up
+        add("Bip01 Spine2", z=1.6 * shift)
+        add("Bip01 Head", z=5.0 * math.sin(t * 0.13 * f + ph * 3.1) + 2.5 * scan)
+        add("Bip01 L Forearm", x=2.2 * math.sin(t * 0.35 * f + ph))
+        add("Bip01 R Forearm", x=1.8 * math.sin(t * 0.31 * f + ph * 1.3))
+    else:
+        add("Bip01 Pelvis", y=1.6 * shift, z=1.1 * sway)
+
+
+# ------------------------------------------------------------------- crowds
+def crowd(n=10, seed=3, length=40.0, xr=(-1.0, 2.6), yr=(5.0, None),
+          names=None, poses=("stand", "wait", "look", "stand", "look", "phone"),
+          scale_r=(0.94, 1.06), **kw):
+    rnd = random.Random(seed)
+    names = names or ALL
+    y1 = length - 8 if yr[1] is None else yr[1]
+    out = []
+    for i in range(n):
+        nm = names[i % len(names)] if i < len(names) else rnd.choice(names)
+        ch = spawn(nm, location=(rnd.uniform(*xr), rnd.uniform(yr[0], y1), 0.0),
+                   yaw=FACING + rnd.choice([0.0, math.pi]) + rnd.uniform(-0.6, 0.6),
+                   scale=rnd.uniform(*scale_r))
+        pose(ch, rnd.choice(poses), rnd)
+        ch["fidget"] = rnd.uniform(0.7, 1.5)
+        out.append(ch)
+    return out
+
+
+def crowd_seated(n=8, seed=5, length=18.0, origin=(0, 0, 0), names=None, **kw):
+    rnd = random.Random(seed)
+    names = names or ALL
+    ox, oy, oz = origin
+    seats = [(side * 1.02, oy - length / 2 + 2.0 + i * 2.6)
+             for i in range(6) for side in (-1, 1)]
+    rnd.shuffle(seats)
+    out = []
+    for k in range(min(n, len(seats))):
+        sx, sy = seats[k]
+        side = 1 if sx > 0 else -1
+        ch = spawn(rnd.choice(names),
+                   location=(sx + side * 0.05, sy + rnd.uniform(-0.3, 0.3), oz + 0.44),
+                   yaw=(FACING if side > 0 else FACING + math.pi),
+                   scale=rnd.uniform(0.95, 1.04))
+        pose(ch, "sit" if rnd.random() < 0.6 else "sit_look", rnd)
+        out.append(ch)
+    return out
+
+
+def update_crowd(chars, t):
+    chars = resolve(chars)
+    for c in chars:
+        idle(c, t)
+
+
+def tick(t):
+    """drive every registered passenger for time t (seconds).
+    film4 calls this once per frame; a no-op if no crowd was spawned."""
+    if _BY_ROOT:
+        update_crowd(list(_BY_ROOT.values()), t)
