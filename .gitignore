@@ -7,3 +7,4 @@ the-last-metro/3d/tmp*/
 __pycache__/
 *.blend1
 *.pyc
+the-last-metro/3d/stublibs/
