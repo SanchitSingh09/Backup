@@ -1,0 +1,27 @@
+{
+  "note": "Limb anchors read off the metric grid renders (creature_asset/ANCHOR_GRID_RAW.png) rather than derived by heuristic. Coordinates are metres in the RAW, unrotated scan space: origin at the bounding-box centre, +X right, +Y forward-ish, +Z up. Accuracy is about +/-0.03 m; these are the inputs for the rig, to be verified with a bone-overlay render before any animation.",
+  "source": "tripo_pbr_model_e722ab33-1520-44e7-9707-ec3f474d0211_meshopt.glb",
+  "bbox": [0.883, 0.981, 0.533],
+  "pose_note": "The scan is a DIAGONAL stalking stance: the body runs from the head at (-0.30, +0.32) to the tail at (+0.30, -0.42). An earlier PCA rotation of +40.1 deg was applied to 'straighten' it and was wrong -- the stance is diagonal by design, and rotating broke the limb detection.",
+  "body_axis": {
+    "head": [-0.30, 0.32, 0.30],
+    "tail": [0.30, -0.42, 0.05],
+    "length_m": 0.95
+  },
+  "spine": [
+    [0.30, -0.42, 0.05],
+    [0.16, -0.24, 0.12],
+    [0.01, -0.05, 0.20],
+    [-0.14, 0.14, 0.26],
+    [-0.30, 0.32, 0.30]
+  ],
+  "head": [-0.30, 0.32, 0.30],
+  "tail": [0.30, -0.42, 0.05],
+  "limbs": {
+    "FL": {"foot": [-0.40, 0.22, -0.05], "knee": [-0.33, 0.24, 0.10], "hip": [-0.22, 0.26, 0.24]},
+    "FR": {"foot": [-0.20, 0.42, -0.05], "knee": [-0.20, 0.36, 0.10], "hip": [-0.16, 0.30, 0.24]},
+    "HL": {"foot": [-0.02, -0.10, -0.20], "knee": [0.06, -0.14, 0.00], "hip": [0.10, -0.18, 0.16]},
+    "HR": {"foot": [0.14, -0.28, -0.20], "knee": [0.18, -0.28, 0.00], "hip": [0.18, -0.26, 0.16]}
+  },
+  "read_method": "top view gives x/y; side view gives z for the same y; front view resolves left/right ambiguity"
+}

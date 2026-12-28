@@ -1271,3 +1271,32 @@ joints, so weights alone cannot give a clean elbow.
 **Next step is explicit, not statistical:** place the twelve limb anchor points by
 hand from a bone-overlay render, verify each on top of the mesh, then build the
 chains from those anchors. That is a visual iteration, not another heuristic.
+
+### §36 Metric anchor grids, and the rotation that was wrong
+
+Rendered three orthographic views with a 0.1 m grid
+(`creature_asset/ANCHOR_GRID_RAW.png`, source frames in
+`creature_asset/_anchors_raw/`). Orthographic means a pixel is a known number of
+metres, so hand coordinates can be read straight off the image.
+
+**The PCA rotation was a mistake.** Comparing the rotated and unrotated grids:
+the scan's stance is **diagonal by design** — a stalking pose running from the
+head at (-0.30, +0.32) to the tail at (+0.30, -0.42). PCA found that diagonal,
+and rotating by +40.1 degrees to "straighten" it turned a natural stance into a
+skewed one and made every quadrant test meaningless. That explains both earlier
+failures: collapsed feet, and limbs that never matched the body.
+
+**Anchors read off the grid** (`3d/anchors_quad.json`), in raw scan space:
+
+    spine   (0.30,-0.42,0.05) -> (-0.30,0.32,0.30), five points along it
+    FL foot (-0.40, 0.22,-0.05)   hip (-0.22, 0.26, 0.24)
+    FR foot (-0.20, 0.42,-0.05)   hip (-0.16, 0.30, 0.24)
+    HL foot (-0.02,-0.10,-0.20)   hip ( 0.10,-0.18, 0.16)
+    HR foot ( 0.14,-0.28,-0.20)   hip ( 0.18,-0.26, 0.16)
+
+Front and hind feet sit at different heights in the scan (-0.05 vs -0.20), which
+is the stance, not an error: the animal is crouched with its forequarters raised.
+For the film the rig gets levelled so all four contacts share one ground plane.
+
+Accuracy is about +/-0.03 m. These are inputs to be **verified with a bone-overlay
+render** before any animation is written, which is the next step.
