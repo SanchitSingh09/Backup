@@ -1463,3 +1463,43 @@ Contract for the film: `Quad.set_gait(name)`, then per frame
 `q.pose(t, root, yaw)` with `root`/`yaw` from `q.advance(t)`.  Advance the creature
 at `q.g["speed"]`; if a shot moves it at another speed the feet stay where they are
 and it visibly skates, which is the correct failure and a visible one.
+
+### §39 The lunge read as a face-plant because the head sign was backwards
+
+Two mistakes, one of them a sign.
+
+**The neck.**  `gait_quad.py` drove the strike with `rotation_euler.x = -0.30`, on
+the assumption that a negative pitch throws the head forward.  Measured instead of
+assumed, by rotating one bone at a time and reading the skull tip out of the
+evaluated rig:
+
+    neck  x -0.4  ->  skull  dy +42 mm  dz -38 mm      (back and down)
+    neck  x +0.4  ->  skull  dy -36 mm  dz +57 mm      (forward and up)
+
+So the attack was driving the head into the floor, which is exactly what the
+contact sheets showed and what I had described as "a silhouette problem".  It was
+not a silhouette problem.
+
+**The strain.**  With the head fixed, the forefeet still floated 26 mm with the
+legs reporting only 90% extension -- a two-bone chain that is nearly straight is a
+singular IK solve, and the solver does not converge on it.  The coil and the
+landing were deepened (`vz` -0.078 -> -0.095 m) until the planted strain stayed at
+0.95, and the verify now prints `strain while planted` explicitly so this cannot
+pass unnoticed again.
+
+Re-authored strike, 1.4 s: settle, coil back and down at 0.22 s, loaded at 0.50 s,
+drive at 0.62 s, land 0.84 s, settle onto the forefeet to 1.4 s.  Measured on the
+evaluated rig:
+
+    planted keys            0.0 mm off the floor over 178 foot-frames
+    airborne peak           145 mm
+    head at the strike      +129 mm up, 310 mm forward
+    strain while planted    0.95
+
+The head now leads the strike instead of being buried by it.  It is still a low,
+sprawling lunge -- this animal is 0.53 m tall on 0.45 m forelegs and 0.30 m hind
+legs, and cannot rear up: with feet planted its hips cannot go higher than the
+scan's own stand, so a raised strike is not available to it at all.  What the
+strike sells is speed and reach, not height.
+
+Review image: `creature_asset/REALISM_QUAD_LUNGE.png`.

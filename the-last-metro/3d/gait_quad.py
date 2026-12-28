@@ -450,6 +450,7 @@ def main():
         worst_on = worst_off = 0.0
         planted_frames = 0
         worst_reach = 0.0
+        planted_strain = 0.0
         for f in range(57):
             t = LUNGE_T * f / 56
             lunge_pose(q, t)
@@ -465,6 +466,7 @@ def main():
                 # planted; in between it is mid liftoff or touchdown by design
                 if on >= 0.999:
                     planted_frames += 1
+                    planted_strain = max(planted_strain, (tgt - hipw).length / q.reach[k])
                     worst_on = max(worst_on, abs(c[k].z))
                 else:
                     worst_off = max(worst_off, abs(c[k].z))
@@ -472,8 +474,8 @@ def main():
         print("  planted keys: worst |z| off the floor  %.1f mm  over %d foot-frames"
               % (worst_on * 1000, planted_frames))
         print("  airborne keys: highest foot           %.1f mm" % (worst_off * 1000))
-        print("  worst hip->target strain              %.2f of leg length"
-              % worst_reach)
+        print("  worst hip->target strain              %.2f of leg length" % worst_reach)
+        print("  strain while planted (must stay <1)   %.2f" % planted_strain)
     if a.sheet_lunge:
         sheet(a.sheet_lunge, n=6, lunge=True)
     if a.sheet:
@@ -484,52 +486,71 @@ def main():
 # --------------------------------------------------------------------------- #
 # lunge / strike: not a cycle, so not part of the gait table
 # --------------------------------------------------------------------------- #
-# Times in seconds.  Positions are in body axes (x lateral, y backward-positive,
-# z up) with the floor at GROUND_LOCAL_Z; the front feet hold, then reach, then
-# slam ahead of the body while the hind feet drive, then catch up.  Every key is
-# either ON the floor or clearly above it, and `--verify-lunge` checks that the
-# keys land where they claim rather than trusting the table.
+# Measured axes, not assumed: on this rig a POSITIVE x rotation on neck/head/skull
+# moves the snout forward and up (neck +0.4 gives dy -36 mm, dz +57 mm), and a
+# negative one pulls it back and down.  The first version of this file used the
+# negative sign for the strike, so the attack drove the head into the floor -- which
+# is exactly what it looked like.
+#
+# Positions are body axes (x lateral, y backward-positive, z up), floor at
+# GROUND_LOCAL_Z, times in seconds.  `vz` is the body's vertical offset from its
+# nominal stand: it can only sit at or below 0 while feet are planted, because this
+# animal's legs are 0.452 m (fore) and 0.295 m (hind) and dead straight at rest.
 LUNGE_T = 1.40
+
+# Deep enough that the knees keep a bend while feet are planted.  At a 0.94
+# strain the two-bone chain is nearly straight, the IK solve is singular, and the
+# soles floated 26 mm with the leg reporting only 90% extension.
+LUNGE_BODY = [(0.00, 0.000, -0.060),   # settled
+              (0.22, 0.040, -0.110),   # coil: weight back and down
+              (0.50, 0.045, -0.112),   # hold, haunches loaded
+              (0.62, -0.040, -0.100),  # drive
+              (0.84, -0.280, -0.095),  # surge and land
+              (1.05, -0.280, -0.085),  # settle onto the forefeet
+              (1.40, -0.280, -0.070)]
+
+LUNGE_HEAD = [(0.00, 0.00, 0.00, 0.00),    # neck, head, skull
+              (0.22, -0.30, -0.18, -0.10),  # draw back
+              (0.50, -0.34, -0.20, -0.12),
+              (0.62, 0.30, 0.16, 0.08),
+              (0.84, 0.92, 0.56, 0.32),     # extended through the strike
+              (1.05, 0.62, 0.38, 0.20),
+              (1.40, 0.28, 0.16, 0.09)]
+
+LUNGE_SPINE = [(0.00, 0.00), (0.22, 0.05), (0.50, 0.06),
+               (0.62, 0.02), (0.84, -0.02), (1.05, -0.01), (1.40, 0.00)]
+
+#            t     x       y       z      contacts
 LUNGE_KEYS = {
-    #            t     x       y       z                    contacts
-    # the forefeet must land AHEAD of their rest position relative to the body,
-    # otherwise the body slides forward over planted feet and the strike reads as
-    # a face-plant.  0.26 m ahead of the hip is 84% of the foreleg's reach; more
-    # than 0.30 m and the solver cannot get there.
+    # forefeet land 0.26 m ahead of the hip: 0.30 m is past this leg's reach, and
+    # landing them where they already were meant the body slid over planted feet
     "FL": [(0.00, 0.123, -0.445, 0.000, 1),
-           (0.55, 0.123, -0.445, 0.000, 1),
-           (0.70, 0.150, -0.545, 0.135, 0),
-           (0.82, 0.170, -0.690, 0.080, 0),
-           (0.92, 0.175, -0.780, 0.000, 1),
-           (1.40, 0.175, -0.780, 0.000, 1)],
+           (0.60, 0.123, -0.445, 0.000, 1),
+           (0.70, 0.150, -0.520, 0.140, 0),
+           (0.78, 0.165, -0.680, 0.090, 0),
+           (0.84, 0.175, -0.760, 0.000, 1),
+           (1.40, 0.175, -0.760, 0.000, 1)],
     "FR": [(0.00, 0.388, -0.266, 0.000, 1),
-           (0.55, 0.388, -0.266, 0.000, 1),
-           (0.70, 0.400, -0.375, 0.140, 0),
-           (0.82, 0.410, -0.520, 0.085, 0),
-           (0.92, 0.415, -0.600, 0.000, 1),
-           (1.40, 0.415, -0.600, 0.000, 1)],
-    # hind feet CANNOT stay planted through the surge: the body travels 0.30 m and
-    # a hind leg is only 0.298 m long, so holding them dragged them past full
-    # extension (13 mm of error, and the solver clamping).  They leave the ground
-    # at 0.70 and land again 0.16 m further on, which is what a lunge is.
-    # they push, then leave the ground at 0.58 -- the surge starts at 0.55, and
-    # holding them past that over-extended the 0.295 m hind leg by 28%
+           (0.60, 0.388, -0.266, 0.000, 1),
+           (0.70, 0.398, -0.350, 0.145, 0),
+           (0.78, 0.408, -0.500, 0.095, 0),
+           (0.84, 0.415, -0.590, 0.000, 1),
+           (1.40, 0.415, -0.590, 0.000, 1)],
+    # hind feet push, then leave the ground at 0.58: 0.30 m of body travel against
+    # a 0.295 m leg over-extended them by 28% when they were held down
     "HL": [(0.00, -0.132, -0.045, 0.000, 1),
            (0.58, -0.132, -0.045, 0.000, 1),
-           (0.70, -0.138, -0.080, 0.075, 0),
-           (0.95, -0.144, -0.175, 0.065, 0),
-           (1.12, -0.148, -0.235, 0.000, 1),
-           (1.40, -0.148, -0.235, 0.000, 1)],
+           (0.68, -0.140, -0.090, 0.075, 0),
+           (0.86, -0.146, -0.180, 0.065, 0),
+           (1.00, -0.150, -0.235, 0.000, 1),
+           (1.40, -0.150, -0.235, 0.000, 1)],
     "HR": [(0.00, 0.077, 0.135, 0.000, 1),
            (0.58, 0.077, 0.135, 0.000, 1),
-           (0.70, 0.082, 0.100, 0.080, 0),
-           (0.95, 0.087, 0.005, 0.070, 0),
-           (1.12, 0.092, -0.055, 0.000, 1),
+           (0.68, 0.082, 0.090, 0.080, 0),
+           (0.86, 0.088, 0.000, 0.070, 0),
+           (1.00, 0.092, -0.055, 0.000, 1),
            (1.40, 0.092, -0.055, 0.000, 1)],
 }
-# body offset over the strike: coil, rear back, surge forward, slam, settle
-LUNGE_BODY = [(0.00, 0.000, 0.000), (0.30, 0.030, -0.045), (0.55, 0.045, 0.020),
-              (0.78, -0.220, 0.030), (0.90, -0.280, -0.010), (1.40, -0.280, 0.000)]
 
 
 def _lerp_keys(keys, t):
@@ -543,38 +564,37 @@ def _lerp_keys(keys, t):
 
 
 def lunge_pose(q, t, root=None, yaw=0.0):
-    """one frame of the strike.  Feet are given in body axes already."""
+    """one frame of the strike"""
     base = Vector(root) if root is not None else Vector((0.0, 0.0, 0.0))
     arm = q.arm
     arm.rotation_euler.z = yaw
-    by, bz = _lerp_keys([(k[0], k[1], k[2]) for k in LUNGE_BODY], t)[1:]
-    c = q.g["crouch"]
-    arm.location = Vector((0.0, by, -GROUND_LOCAL_Z - c + bz)) + base
+    by, vz = _lerp_keys([(k[0], k[1], k[2]) for k in LUNGE_BODY], t)[1:]
+    arm.location = Vector((0.0, by, -GROUND_LOCAL_Z + vz)) + base
+
     for k in LEGS:
         x, y, z, on = _lerp_keys(LUNGE_KEYS[k], t)[1:]
-        # body offset shifts the body, the plant points do not move with it, so
-        # subtract it to keep the stance targets anchored to the floor
-        # body moved by (by, bz) in body axes, so the floor in body space moved
-        # the other way; get this wrong and the feet float by the crouch plus the
-        # whole body offset (it was 402 mm on the first attempt)
-        q.ik[k].location = Vector((x, y - by, GROUND_LOCAL_Z + c - bz + z))
+        # the body moved by (by, vz) in body axes, so the floor moved the other
+        # way through it; get this wrong and the feet float by the whole offset
+        # (it was 402 mm on the first attempt)
+        q.ik[k].location = Vector((x, y - by, GROUND_LOCAL_Z - vz + z))
         arm.pose.bones["leg_%s_3" % k].rotation_euler.x = 0.0
-    # head and spine: pull back, then drive forward through the strike
-    thrust = max(0.0, min(1.0, (t - 0.55) / 0.37))
-    recoil = max(0.0, min(1.0, (0.55 - t) / 0.55))
-    for i, nm in enumerate(("neck", "head", "skull")):
+
+    nk, hd, sk = _lerp_keys(LUNGE_HEAD, t)[1:]
+    for nm, ang in (("neck", nk), ("head", hd), ("skull", sk)):
         pb = arm.pose.bones.get(nm)
         if pb:
-            pb.rotation_euler.x = -0.30 * thrust + 0.26 * recoil
-            pb.rotation_euler.z = 0.0
+            pb.rotation_euler = (ang, 0.0, 0.0)
+
+    sx = _lerp_keys(LUNGE_SPINE, t)[1]
     for i, nm in enumerate(("spine_1", "spine_2", "spine_3", "chest")):
         pb = arm.pose.bones.get(nm)
         if pb:
-            pb.rotation_euler.x = -0.10 * thrust + 0.06 * recoil
+            pb.rotation_euler.x = sx * (0.7 + 0.3 * i / 3.0)
+            pb.rotation_euler.z = 0.0
     for i, nm in enumerate(("tail_1", "tail_2")):
         pb = arm.pose.bones.get(nm)
         if pb:
-            pb.rotation_euler.z = 0.22 * thrust
+            pb.rotation_euler.z = -0.16 * sx * (1.0 + i)
     bpy.context.view_layer.update()
 
 
