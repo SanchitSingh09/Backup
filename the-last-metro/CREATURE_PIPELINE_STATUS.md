@@ -1167,3 +1167,40 @@ shots are two images held across their real duration. The cut has correct shape,
 correct timing, correct sound and the current look; it does **not** have
 animation except in s13 and s15. Judging acting, camera moves or continuity of
 motion from it would be judging the sampler, not the film.
+
+### §33 The uploaded model — what it actually is
+
+Audit of `github.com/SanchitSingh09/Model` (two GLBs, 47 MB each, meshopt-compressed):
+
+| | file A | file B |
+|---|---|---|
+| UUID | 220f2591 | e722ab33 |
+| triangles | 4,999,850 | 4,968,528 |
+| vertices | 2,557,496 | 2,539,115 |
+| textures | 4K Color / NormalGL / ORM | same |
+| skin | none | none |
+| animation clips | none | none |
+| nodes | 1 mesh | 1 mesh |
+
+**Finding 1 — it is the creature already in the film.** The rigged asset driving
+every creature shot, `creature_asset/creature_rigged_v2.glb`, is built from
+`tripo_node_220f2591-d2c0-410d-...` — the same UUID as upload A. The film has
+been using this model all along (72,362 verts, 66 bones). Upload B is a
+near-identical second scan (e722ab33) of the same creature, also unrigged.
+
+**Finding 2 — it is not a quadruped.** Rendered from four angles
+(`creature_asset/_creature_scan_views.png`): a hunched body carried on two thick
+forelimbs, with a mass of long whip-like tendrils trailing from the shoulders and
+flanks. There are no hind legs and no four-point stance. Its bounding box is
+0.88 x 0.92 x 0.98 m — roughly cubic, because of the tendril spread.
+
+So the brief's "four-legged creature" and "proper quadruped rig" cannot be
+satisfied by this asset: replacing the creature with this upload changes nothing
+visually, because it *is* the current creature, and it has no four legs to rig.
+
+**Work completed regardless:** meshopt decompression (Blender's glTF importer
+cannot read `EXT_meshopt_compression` at all), decimation 5.0M -> 130k triangles
+with meshoptimizer, textures resized to 1024, orientation normalised. The usable
+asset is `3d/assets/creature_quad.glb` (4.1 MB, 129,817 tris). `prep_creature.py`
+documents the pipeline; note that Blender **OOM-kills on the 5M-triangle import**
+(exit 137), so decimation must happen in Node, not in Blender.
