@@ -79,6 +79,8 @@ def main():
            "-ss", "0", "-t", "%.3f" % secs, "-i", a.audio,
            "-map", "0:v:0", "-map", "1:a:0",
            "-vf", GRADE, "-c:v", "libx264", "-preset", "medium", "-crf", "18",
+           # x264 picks 4:4:4 from RGB input, which browsers refuse to decode
+           "-pix_fmt", "yuv420p", "-profile:v", "high", "-level", "4.0",
            "-c:a", "aac", "-b:a", "192k", "-shortest",
            "-movflags", "+faststart", a.out]
     subprocess.run(cmd, check=True)

@@ -1082,3 +1082,31 @@ The two brightest frames left are **s04 (130)** and **s05 (130)** — the arriva
 and the claws-on-tunnel-wall shots. Those are local highlights (train lamp, wet
 wall under a practical), not whole-frame exposure, and they sit inside the
 approved look rather than outside it.
+
+### §30 Workspace reset, recovery, and the full-length preview cut
+
+**Incident.** Partway through this pass the local checkout was reset to the base
+commit `f547a73` — the branch, twelve docs sections, `detail.py`, `polish.py` and
+every committed MP4 vanished from disk. All of it was recovered from GitHub with
+`git reset --hard origin/arena/a40542d1-backup` (tip `910dbf6`). The practice that
+saved the work: commit and push after every pass, which is why nothing was lost
+except render output.
+
+**What was genuinely lost.** `3d/frames*` is gitignored, so the 24 rendered
+frames went with the reset. The preview cut therefore required a full re-render:
+**2 h 38 min** for all 24 shots at 400x225 / 12 spp, two frames each. That is the
+reproducible cost figure for this pass.
+
+**The preview cut.** `THE_LAST_METRO_DETAIL_PREVIEW_web.mp4` — **1:56.99**, 1120
+frames held across the film's real 2,808-frame timeline, 560x316, 24 fps, with the
+approved cut's audio track (`-ss 0 -t 117` from `TAKE4_motion.mp4`), the delivery
+grade chain, and `-pix_fmt yuv420p` so browsers will actually decode it. The 4:4:4
+original is kept beside it as `THE_LAST_METRO_DETAIL_PREVIEW.mp4`.
+
+`assemble_existing.py` now writes yuv420p unconditionally; that omission cost a
+round of "the video won't play" debugging twice.
+
+**Honest limitation of this cut:** two rendered frames per shot, distributed
+evenly across each shot's true length, is a slideshow at the film's real timing
+with real audio — not motion. Watching it tells you whether the *look* and the
+*pacing* hold together; it cannot tell you whether the animation is convincing.
