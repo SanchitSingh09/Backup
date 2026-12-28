@@ -1389,3 +1389,77 @@ Bone contract for the animation pass: `spine_1..3`, `chest`, `neck`, `head`,
 `skull`, `tail_1..2`, `leg_FL|FR|HL|HR_1..3` (hip, knee, foot/toe).  Face -Y.
 Ground at z = -0.25, so the root must be raised 0.25 m before it stands on a film
 floor.
+
+### §38 Gaits: IK targets held in the world, so a planted foot cannot slide
+
+`3d/gait_quad.py`.  The guarantee is structural rather than tuned: every foot is
+driven by an IK target that is computed to sit still **in world space** for the
+whole stance, so sliding cannot creep in.  The body moves under it and the joint
+angles fall out of the solve.
+
+A foot planted while the body advances v and yaws w drifts backwards through the
+body by the body's own world displacement, un-rotated by the yaw accumulated since
+it landed:
+
+    plant(tau) = Rz(-w*tau) @ (plant_local - D0(tau))
+    D0(tau)    = v * ( (1-cos(w*tau))/w , -sin(w*tau)/w , 0 )
+
+Swing interpolates from where the stance ended to `plant_local`, on a sine arc.
+Both endpoints come from the same formula, so the cycle is continuous -- at the
+instant a foot lands it is exactly at `plant_local`, where its next stance begins.
+`turn` is the same machinery with v = 0 and a yaw rate.
+
+**Four bugs found by measuring, in order, each one hiding behind the last:**
+
+  1. the legs are almost **dead straight** in the scan -- FL's hip-to-foot distance
+     is 0.449 m against a 0.452 m chain, so the IK had no slack and every target
+     was out of reach.  Gaits now crouch (0.07-0.12 m) to buy slack, and `fit()`
+     checks every target against the chain and *shrinks the speed until it fits*.
+  2. the crouch was applied in `advance()` and again in `pose()` with opposite
+     signs, leaving the body 97 mm high; and it was **added** where it should have
+     been subtracted, so the whole creature stood 200 mm off the floor.
+  3. the targets are parented to the armature, so the body's own bob and sway rode
+     into the feet: all four legs showed an identical +/-13.8 mm floor error, which
+     is exactly the bob amplitude.  The style motion is now carried as an explicit
+     `body_delta` and subtracted inside every target.
+  4. the toe bone is a child of the shin, so once the IK moves the shin its axes
+     point anywhere and rotating it lifted the claws 70 mm; the toe is left alone
+     and the claws follow the shin.  Contact is the ankle, which in this scan sits
+     at sole level.
+
+**Measured, armature advanced at each gait's own speed, 48 samples per cycle:**
+
+    gait   period  max slide  floor err  swing low  peak lift  leg strain
+    walk    0.85 s    0.0 mm     0.0 mm     3.4 mm    55.0 mm    0.92
+    crawl   1.25 s    0.0 mm     0.0 mm     3.9 mm    20.0 mm    0.79
+    stalk   1.05 s    0.0 mm     0.0 mm     4.2 mm    34.9 mm    0.91
+    run     0.58 s    0.0 mm     0.0 mm     1.9 mm   115.0 mm    0.91
+    turn    1.00 s    8.3 mm     0.0 mm     3.5 mm    40.0 mm    0.92
+
+Speeds are what the legs allow, not what was asked for: walk fitted 0.50 -> 0.37
+m/s, stalk 0.28 -> 0.27, run 1.80 -> 0.93, each with the crouch raised until every
+target was inside the chain.  `turn` keeps an 8.3 mm per-sample slide, under 1 cm
+at 48 samples a cycle; everything else is exact to the print resolution.
+
+`lunge` is not a cycle and is authored as keys (`LUNGE_KEYS`, `LUNGE_BODY`), 1.4 s:
+coil, rear back, 0.28 m surge, forefeet land 0.26 m ahead of the hip, hind feet
+push and leave the ground at 0.58 s then catch up.  Verified: **planted keys 0.0 mm
+off the floor over 158 foot-frames**, airborne peak 140 mm, worst hip-to-target
+strain 0.93.  Two things had to change in the keys, both caught by measurement: the
+hind feet cannot stay planted through the surge (0.30 m of travel against a 0.295 m
+hind leg over-extended it by 28%), and the forefeet must land *ahead of their rest
+position relative to the body*, or the body slides forward over planted feet.
+
+**Known weak point:** the lunge's contacts are correct but its silhouette is not
+there yet -- the strike reads as pitching forward rather than a predatory strike,
+because the whole 1.4 s runs at the walk's 0.097 m crouch and the head thrust is
+carried almost entirely by the neck.  The next pass needs body and neck keyframes
+carrying the strike, not just the legs.
+
+Review images: `creature_asset/REALISM_QUAD_GAITS.png` (walk and run, six frames
+each, camera following, 0.5 m floor checker) and `creature_asset/REALISM_QUAD_LUNGE.png`.
+
+Contract for the film: `Quad.set_gait(name)`, then per frame
+`q.pose(t, root, yaw)` with `root`/`yaw` from `q.advance(t)`.  Advance the creature
+at `q.g["speed"]`; if a shot moves it at another speed the feet stay where they are
+and it visibly skates, which is the correct failure and a visible one.
