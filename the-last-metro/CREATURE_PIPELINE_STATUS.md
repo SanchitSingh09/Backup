@@ -1137,3 +1137,33 @@ real frame rate; everything else is still two frames per shot.
 run 4.5 min per frame, so the station act alone is roughly 40 hours; the carriage
 act is about 4.3 hours. Motion for the full cut is a multi-day render on this
 machine, not a pass.
+
+### §32 Single continuous review cut — `THE_LAST_METRO_REVIEW_v2.mp4`
+
+Assembled from frames already on disk; **no rendering was started for this**.
+
+**Inventory check first** (`3d/frames_detail_all`, 24/24 shots present, 2,808 real
+frames between them):
+
+| shot | frames on disk | real length | type |
+|---|---|---|---|
+| s13 | 108 | 108 | **true 24 fps motion** |
+| s15 | 96 | 96 | **true 24 fps motion** |
+| s01-s12, s14, s16-s24 | 2 each | 84-168 | sampled, held to true length |
+
+**Output:** `THE_LAST_METRO_REVIEW_v2.mp4` — 1:56.99, 560x316, 24 fps, H.264
+High yuv420p (browser-decodable), AAC 48 kHz stereo carrying the approved cut's
+soundtrack, delivery grade chain applied, hard cuts at the original shot
+boundaries, every shot at its original duration.
+
+**Defect found in v1 and fixed here.** `s01` opens on a fade from black; the
+assembler held that near-black frame for the first half of the shot, which put
+**2 s of black at the head of the cut**. Frames below 8 luma are now dropped
+whenever a shot has other frames, and v2 measures 25.6 luma at t=1 s instead of
+0.0. v1 is kept untouched as the previous version.
+
+**Limitations, unchanged and worth repeating:** twenty-two of the twenty-four
+shots are two images held across their real duration. The cut has correct shape,
+correct timing, correct sound and the current look; it does **not** have
+animation except in s13 and s15. Judging acting, camera moves or continuity of
+motion from it would be judging the sampler, not the film.

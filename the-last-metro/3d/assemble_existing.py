@@ -19,7 +19,7 @@ import shutil
 import subprocess
 import sys
 
-from PIL import Image
+from PIL import Image, ImageStat
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -31,6 +31,9 @@ SHOT_FRAMES = {
     "s19": 120, "s20": 96, "s21": 120, "s22": 132, "s23": 120, "s24": 168,
 }
 FPS = 24
+# frames this dark are fades, not content: s01 opens on a fade from black and
+# holding that frame for half the shot put 2 s of black at the head of the cut
+NEAR_BLACK = 8.0
 GRADE = ("scale=560:316:flags=lanczos,scale=in_range=full:out_range=tv,"
          "eq=contrast=1.09:saturation=0.90,vignette=PI/4.6,noise=alls=5:allf=t+u")
 
@@ -60,6 +63,13 @@ def main():
             break                      # timeline is contiguous: stop at the gap
         covered.append(sid)
         src = [Image.open(f).convert("RGB") for f in fs]
+        bright = [im for im in src
+                  if ImageStat.Stat(im.convert("L")).mean[0] >= NEAR_BLACK]
+        if bright:
+            if len(bright) != len(src):
+                print("  %s: dropped %d near-black fade frame(s)"
+                      % (sid, len(src) - len(bright)))
+            src = bright
         for i in range(real):
             src[min(len(src) - 1, i * len(src) // real)].save(
                 os.path.join(tmp, "%05d.png" % written))
