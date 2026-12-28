@@ -857,7 +857,9 @@ def crowd(n=10, seed=3, length=40.0, xr=(-1.0, 2.6), yr=(5.0, None),
 
 def crowd_seated(n=8, seed=5, length=18.0, origin=(0, 0, 0), names=None, **kw):
     rnd = random.Random(seed)
-    names = names or CAST
+    # seated passengers are always inside the carriage, i.e. inside 16 m of the
+    # lens, so the distance rule does not apply -- they are suited or nothing
+    names = names or SUITED
     ox, oy, oz = origin
     seats = [(side * 1.02, oy - length / 2 + 2.0 + i * 2.6)
              for i in range(6) for side in (-1, 1)]

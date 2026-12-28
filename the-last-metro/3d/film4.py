@@ -310,6 +310,8 @@ def s09_carriage(n):
         ob.location.z = 0.0
         if i % 2:
             ob.rotation_euler = (0, 0, 0)
+    polish.tame_emissives(limit=1.0, fixture_scale=0.92)
+    polish.fill_character(pax, energy=14)
     setup_fog((0.020, 0.026, 0.034), 2.0, 18.0)
     cam = camera((1.1, -2.0, 1.45), lens=30)
     for f in range(n):
@@ -394,15 +396,21 @@ def s13_panic(n):
     objs = sets3.build_carriage(origin=(0, 0, 0), city_outside=("tunnel", (0.06, 0.08, 0.11)))
     pax = sets3.crowd(12, length=16, xr=(-1.0, 1.0), yr=(2, 15))
     sitters = sets3.crowd_seated(7)
+    polish.tame_emissives(limit=1.0, fixture_scale=0.9)
+    polish.fill_character(pax, energy=18)
     setup_fog((0.014, 0.018, 0.024), 1.5, 16.0)
-    cam = camera((0.2, 0.5, 1.55), lens=26)
+    cam = camera((0.2, 0.5, 1.55), lens=27)
     for f in range(n):
         u = f / (n - 1)
         for i, ob in enumerate(pax):
             ob.location.y += 0.030 * (1.0 if i % 3 else -0.6)
             ob.rotation_euler.z += 0.02 * math.sin(f * 0.4 + i)
+        polish.react(pax, (0.0, 15.5, 1.0), max(0.0, u * 1.4 - 0.1),
+                     strength=1.0, seed=17)
         cam.location = (0.2 + 0.25 * math.sin(f * 0.31), 0.5 + 3.0 * u, 1.55 + 0.08 * math.sin(f * 0.47))
         sets3.look_at(cam, (0.0, 9.0, 1.2 + 0.2 * math.sin(f * 0.23)))
+        # a few degrees of roll: panic reads as a tilted frame, not a level one
+        cam.rotation_euler.rotate_axis("Z", math.radians(4.5 + 1.5 * math.sin(f * 0.21)))
         sets3.shake(cam, f, 1.1)
         yield f
 
@@ -433,15 +441,22 @@ def s14_door_tear(n):
 def s15_aisle_flight(n):
     """passengers sprint down the aisle, camera running with them"""
     objs = sets3.build_carriage(origin=(0, 0, 0), city_outside=("tunnel", (0.05, 0.07, 0.10)))
-    pax = sets3.crowd(9, length=16, xr=(-0.9, 0.9), yr=(1, 12))
+    pax = sets3.crowd(9, length=16, xr=(-0.9, 0.9), yr=(5, 14))
     sitters = sets3.crowd_seated(7)
+    polish.tame_emissives(limit=1.0, fixture_scale=0.9)
+    polish.fill_character(pax, energy=16)
     setup_fog((0.014, 0.018, 0.024), 1.2, 14.0)
-    cam = camera((0.0, 0.0, 1.5), lens=24)
+    cam = camera((0.0, -1.5, 1.5), lens=25)
     for f in range(n):
         u = f / (n - 1)
         for i, ob in enumerate(pax):
-            ob.location.y += 0.045
-        cam.location = (0.15 * math.sin(f * 0.4), 0.0 + 7.0 * u, 1.5 + 0.05 * math.sin(f * 0.6))
+            # everyone runs the same way, at slightly different speeds and with
+            # a side-to-side lurch: identical velocities read as a conveyor.
+            # The camera stays behind the runners: 7 m of forward travel put it
+            # inside a passenger's back and the frame went black.
+            ob.location.y -= 0.048 * (0.7 + 0.06 * (i % 5))
+            ob.location.x += 0.010 * math.sin(f * 0.5 + i)
+        cam.location = (0.15 * math.sin(f * 0.4), -1.5 + 2.2 * u, 1.5 + 0.05 * math.sin(f * 0.6))
         sets3.look_at(cam, (0.0, 9.0, 1.15))
         sets3.shake(cam, f, 1.3)
         yield f

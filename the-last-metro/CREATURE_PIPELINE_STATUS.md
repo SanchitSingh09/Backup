@@ -988,3 +988,28 @@ takes a highlight.
 
 Preview only: `3d/frames_polish/s08_0001.png`, compared in
 `creature_asset/REALISM_PORTAL_DRESSING.png`.
+
+### §27 Carriage polish — s09 / s13 / s15 (preview)
+
+`creature_asset/REALISM_CARRIAGE_POLISH.png`; frames in `3d/frames_polish/`.
+
+* **Seated cast fixed.** `crowd_seated` still drew from the full `CAST`, which put
+  a short-sleeved casual model in the aisle of s13 — inside the carriage the
+  distance rule cannot apply, so seated passengers now draw from `SUITED` only.
+  Verified by printing the resolved cast rather than trusting the code: nine
+  near-camera characters resolve to `Business_Male_01` / `Business_Female_02` and
+  nothing else.
+* **s13** moves to 27 mm, the crowd recoils from the end door on a stagger, and
+  the frame takes 4.5 degrees of roll so the panic is not level.
+* **s15** had a real bug: the camera travelled 7 m forward while the runners moved
+  1.1 m back, which put the lens inside a passenger's back and produced a black
+  frame at luma 19.3. The camera now stays behind the runners (+2.2 m), everyone
+  runs the same way at individual speeds with a side-to-side lurch — identical
+  velocities read as a conveyor belt.
+* **s09/s13/s15** pass through `polish.tame_emissives` (ceiling practicals at 0.9)
+  and a weak atmospheric fill so faces read without lifting the carriage out of
+  its cold range. Measured: s13 52.7 / 37.3, s15 52.7.
+
+The carriage still reads dark. That is deliberate — the grade and the blackout
+beat depend on it — but if faces need to read harder, the fill is the dial, not
+the exposure.
