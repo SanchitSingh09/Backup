@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""
+Polish pass helpers: emissive control, passenger identity, and reactions.
+
+These are deliberately additive.  Nothing here redesigns an asset, changes the
+story, or touches the grade: it tames lights that clip, gives every extra in a
+crowd its own pose and breathing phase, and lets passengers react to something in
+the scene instead of standing in a loop.
+"""
+import math
+import random
+
+import bpy
+
+
+# ------------------------------------------------------------------ lighting
+def tame_emissives(limit=0.95, fixture_scale=0.85):
+    """Clamp backlit signs and fixture lenses so they stop clipping to white.
+
+    Signs are built with an Emission Strength driven by a SUBTRACT node whose
+    first input is the authored strength, so the clamp goes there; unlinked
+    strengths are clamped directly.  Lamps are also scaled down slightly: a
+    practical that reads as a lamp has a soft edge, not a white hole.
+    """
+    touched = 0
+    for m in bpy.data.materials:
+        if not m.use_nodes or not m.node_tree:
+            continue
+        for n in m.node_tree.nodes:
+            if n.type != "BSDF_PRINCIPLED":
+                continue
+            s = n.inputs.get("Emission Strength")
+            if s is None:
+                continue
+            if s.is_linked:
+                src = s.links[0].from_node
+                if src.type == "MATH" and src.inputs[0].is_linked is False:
+                    if src.inputs[0].default_value > limit:
+                        src.inputs[0].default_value = limit
+                        touched += 1
+            elif s.default_value > limit:
+                s.default_value = limit
+                touched += 1
+    for ob in bpy.data.objects:
+        if ob.type == "LIGHT" and ob.data.type in ("AREA", "POINT", "SPOT"):
+            ob.data.energy *= fixture_scale
+    return touched
+
+
+def tame_light(light, energy):
+    if light is not None:
+        light.data.energy = energy
+
+
+# ------------------------------------------------------------------ passengers
+def react(roots, toward, t, strength=1.0, seed=3):
+    """Passengers turn and edge away from something at `toward`.
+
+    Works on the crowd's root empties rather than bones: the per-frame garment
+    and idle system already owns the bones, and fighting it produced snapped
+    necks in testing.  `t` is 0..1 through the shot, so the reaction builds.
+    """
+    rnd = random.Random(seed)
+    ty = toward[1]
+    for i, ob in enumerate(roots):
+        delay = (i % 4) * 0.12                  # not everyone notices at once
+        k = max(0.0, min(1.0, (t - delay) * 2.2)) * strength
+        if k <= 0.0:
+            continue
+        dy = ty - ob.location.y
+        yaw = math.atan2(toward[0] - ob.location.x, dy) if dy else 0.0
+        yaw = max(-1.1, min(1.1, yaw))
+        ob.rotation_euler.z += yaw * 0.62 * k
+        away = -1.0 if dy > 0 else 1.0
+        ob.location.y += away * 0.55 * k * (0.6 + 0.9 * rnd.random())
+        ob.location.x += (1 if i % 2 else -1) * 0.22 * k
+    return roots
+
+
+def fill_character(pax, energy=35.0, colour=(0.55, 0.68, 0.92)):
+    """A soft cool fill on the nearest passengers so faces read in the dark.
+
+    Placed between camera and crowd, low power, no shadows: it lifts the faces
+    without changing the atmosphere the grade is built on.
+    """
+    if not pax:
+        return None
+    arm = pax[0] if hasattr(pax[0], "location") else pax[0].get("arm")
+    if arm is None:
+        return None
+    d = bpy.data.lights.new("pax_fill", "AREA")
+    d.energy = energy
+    d.size = 6.0
+    d.color = colour
+    d.use_shadow = False
+    ob = bpy.data.objects.new("pax_fill", d)
+    bpy.context.scene.collection.objects.link(ob)
+    ob.location = (arm.location.x + 2.4, arm.location.y - 5.0, 2.3)
+    return ob

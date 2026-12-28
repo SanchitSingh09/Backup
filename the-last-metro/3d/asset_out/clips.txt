@@ -1,0 +1,4 @@
+file '/home/user/Backup/the-last-metro/creature_asset/01_turntable_360.mp4'
+file '/home/user/Backup/the-last-metro/creature_asset/02_stalk.mp4'
+file '/home/user/Backup/the-last-metro/creature_asset/03_walk.mp4'
+file '/home/user/Backup/the-last-metro/creature_asset/04_lunge.mp4'
