@@ -94,6 +94,7 @@ PNAMES = ("speed", "cycle", "duty", "lift", "crouch", "sway", "yaw_rate",
           "spine", "tail", "head", "bob")
 FITTED = {}            # behaviour -> (speed, cycle) that the legs can actually do
 TURN_RADIUS = 0.30     # mean distance from the body centre out to the feet
+MAX_CADENCE = 4.2      # cycles per second, an anatomical ceiling for these legs
 
 
 def smooth(u):
@@ -127,12 +128,28 @@ class Motion:
         of chain over a 0.449 m hip-to-foot span, so a big stride simply does not
         reach.  Fitting here means the timeline is feasible by construction.
         """
+        # hard cap per leg, from the triangle itself: a foot can travel this far
+        # fore-aft before the hip-to-foot span passes the chain length
+        budgets = {}
+        for k in LEGS:
+            sp = q.plant_local(k) - q.hip[k]
+            L = q.reach[k]
+            half = math.sqrt(max(0.0, L * L - sp.z * sp.z - sp.x * sp.x))
+            budgets[k] = 2.0 * max(0.0, half - abs(sp.y))
+        cap_stride = min(budgets.values())
+
         out = {}
         for nm, b in BEHAVIOURS.items():
             # In this engine the cycle IS the stride: the foot travels
             # duty*cycle through the body during stance.  Fitting `speed` instead
             # changed nothing about reach and the feet floated 122 mm.
             cyc = b["cycle"]
+            if b["speed"] < 1e-6 and b.get("yaw_rate"):
+                # a pivot's stride is an arc length; taking it from the strain
+                # fit collapsed it to 9 mm and made the legs wrap 28 times a
+                # second.  One step per ~0.9 rad instead.
+                out[nm] = (0.0, max(0.06, abs(b["yaw_rate"]) * TURN_RADIUS / 3.0))
+                continue
             for _ in range(14):
                 q.g = dict(b)
                 q.g.update(yaw_rate=b.get("yaw_rate", 0.0), toe=-0.2,
@@ -148,6 +165,13 @@ class Motion:
                 if q.strain() <= limit or cyc <= 0.01:
                     break
                 cyc *= 0.88
+            # the synthetic strain check is permissive about where the foot is
+            # in the stride; this cap is not
+            # a planted foot sits at the front of the sweep and ends at the back,
+            # so its excursion from the neutral stance is the whole sweep, not
+            # half of it; 0.9 of the budget left the run at strain 1.00 with the
+            # soles sliding 144 mm
+            cyc = min(cyc, 0.75 * cap_stride / max(1e-3, b["duty"]))
             sp = b["speed"]
             cad = sp / max(1e-4, cyc)
             if cad > max_cadence:                 # legs cannot cycle that fast
@@ -262,7 +286,9 @@ class Motion:
             yaw += p["yaw_rate"] * dt
             for k in LEGS:
                 before = ph[k]
-                ph[k] += ds / max(1e-4, p["cycle"])
+                # no leg cycles faster than this, whatever the parameters say
+                step = min(ds / max(1e-4, p["cycle"]), MAX_CADENCE * dt)
+                ph[k] += step
                 if math.floor(ph[k]) > math.floor(before):
                     self.plant[k].append((i, self.plant_point(k, i)))
             self.yaw[i] = yaw
@@ -280,7 +306,17 @@ class Motion:
                 for i in range(n):
                     self.target[k][i] = self.to_body(k, i, p0)
                 continue
-            for i in range(n):
+            # before the first recorded plant the foot has not stepped yet, so it
+            # must sit where it started.  Falling through to the first plant put
+            # the idle foot 208 mm forward of itself (56 mm of float, all four
+            # feet, and a bogus strain of 1.17)
+            i0 = recs[0][0]
+            if i0 > 0:
+                p0 = self.plant_point(k, 0)
+                for i in range(i0):
+                    self.target[k][i] = self.to_body(k, i, p0)
+                    self.grounded[k][i] = True
+            for i in range(i0, n):
                 fr = self.phase[k][i] % 1.0
                 j = 0
                 for m in range(len(recs) - 1):
@@ -310,7 +346,7 @@ class Motion:
     def plant_point(self, k, i):
         """where foot k meets the floor, given the body pose at sample i"""
         P, yaw = self.P[i], self.yaw[i]
-        r = self.q.rest[k]
+        r = self.q.foot_xy(k)
         off = Matrix.Rotation(yaw, 3, "Z") @ Vector((r.x, r.y, 0.0))
         return Vector((P.x + off.x, P.y + off.y, 0.0))
 
@@ -336,26 +372,34 @@ class Motion:
         prev_v = 0.0
         for i in range(1, n):
             p = self.par[i]
-            # body velocity and acceleration in its own frame
-            v = (self.P[i] - self.P[i - 1]).length / dt
+            # Body velocity and acceleration from the intended motion, not from
+            # frame-to-frame position deltas.  Differencing the pose made a step
+            # in speed at a behaviour boundary read as 175 m/s^2, which pitched
+            # the chest 0.33 rad down and drove the skull 243 mm under the floor
+            # for one frame.
+            v = p["speed"]
             acc = (v - prev_v) / dt
             prev_v = v
-            yaw_rate = (self.yaw[i] - self.yaw[i - 1]) / dt
+            yaw_rate = p["yaw_rate"]
             dyaw = (yaw_rate - getattr(self, "_lyaw", 0.0)) / dt
             self._lyaw = yaw_rate
             # the drive: what the body does to the things hanging off it
+            # a one-sample spike in acc or dyaw throws the whole tail; these
+            # bounds are far outside anything a body of this size can do
+            acc = max(-25.0, min(25.0, acc))
+            dyaw = max(-30.0, min(30.0, dyaw))
             drive = -acc * 0.55 - dyaw * 0.22
             tgt = -yaw_rate * 0.30 + p["tail"] * math.sin(i * dt * 2.3)
             for j in range(6):
                 parent = self.tail_s[j - 1].x * 0.55 if j else tgt
                 d = drive * (1.0 if j == 0 else 0.45)
-                self.tailz[j][i] = self.tail_s[j].step(dt, parent * 0.7, d)
+                self.tailz[j][i] = max(-0.7, min(0.7, self.tail_s[j].step(dt, parent * 0.7, d)))
                 self.tailx[j][i] = self.tail_x[j].step(
                     dt, (self.tail_x[j - 1].x * 0.5 if j else 0.0), -acc * 0.25)
             # neck and head: lag the body, and counter-pitch to keep the head level
             self.neckv[i] = self.neck.step(dt, -acc * 0.06, -acc * 0.30)
             self.headv[i] = self.head.step(dt, self.neckv[i] * 0.35, -acc * 0.18)
-            self.lean[i] = -acc * 0.02
+            self.lean[i] = max(-0.35, min(0.35, -acc * 0.02))
             self.breath[i] = math.sin(i * dt * 1.85) * 0.5 + 0.5
 
     # ------------------------------------------------------------- evaluation

@@ -1613,3 +1613,65 @@ downstream of it.
 Showcase: `creature_asset/CREATURE_SHOWCASE.mp4` (14.9 s, all six behaviours and
 the transitions between them, one continuous take),
 `creature_asset/REALISM_QUAD_SHOWCASE.png` (one still per behaviour).
+
+## §42 — The re-rig: what the geometry actually allowed
+
+The brief was a bent-knee rest pose. `3d/stance_study.py` was written to find out
+how much slack that buys before moving a single joint, and the answer is not the
+one the plan assumed:
+
+| change | slack gained |
+|---|---|
+| knee joint moved 20 mm off the hip-foot line | 2 mm |
+| knee joint moved 40 mm off the line | 9 mm |
+| forefoot tucked 20 mm toward its hip | 45 mm |
+| forefoot tucked 50 mm toward its hip | 109 mm |
+
+Bending a knee cannot lengthen the leg.  The span is measured between the hip and
+the foot, and moving the knee moves neither — it only pushes the chain off-axis,
+which adds (L1+L2) a little and adds reach hardly at all.  What buys slack is
+bringing the foot *nearer the hip*, and that also produces the bent knee for
+free, because the IK then has to flex to reach a nearer point.
+
+The study also showed the forelegs arriving at **zero slack in the scan itself**
+(FL spans 0.452 m on a 0.452 m chain; FR is 3 mm past its chain).  Those two legs
+could not make a step, which is why every earlier attempt starved.
+
+So the rig change is a stance, not a joint: `STANCE_TUCK` moves each foot toward
+its hip — 50 mm for the forefeet, 15 mm for the hind, which already had slack.
+Rendered at rest this is invisible (the bind pose is untouched); in motion the
+elbows and knees now flex.
+
+### Result
+
+| | before | after |
+|---|---|---|
+| foreleg stride budget | 0 mm (FR: -3) | 109 / 124 mm |
+| walk | 0.155 m/s, 48 mm stride | 0.370 m/s, 124 mm stride |
+| run | 0.289 m/s, 90 mm stride | 0.729 m/s, 228 mm stride |
+| worst foot-to-floor | 55.4 mm | 5.2 mm |
+| strain | 1.05 | 0.95 |
+| penetration | -110 mm | -83 mm (the belly, in the crawl) |
+| worst edge stretch | 11:1 | 8.5:1 |
+| lunge, planted | 0.0 mm | 0.0 mm |
+
+### Three more bugs, all found by measuring
+
+1. **The idle stood 208 mm in front of itself.** Samples before the first
+   recorded plant fell through to it, so every foot in the opening idle was
+   given the first *walk* plant.  56 mm of float on all four feet, and a phantom
+   strain of 1.17.
+2. **A pivot's stride is an arc length.** The strain fit collapsed the turn's
+   cycle to 9 mm, which made the legs wrap 28 times a second.  Pivots now take a
+   fixed ~0.9 rad per step, and the phase advance is capped at 4.2 cycles/s so no
+   parameter combination can spin the legs.
+3. **Acceleration was being differenced from the pose.** A step in speed at a
+   behaviour boundary read as 175 m/s^2, pitching the chest 0.33 rad and putting
+   the skull 243 mm under the floor for one frame.  Driving the springs from the
+   intended speed removes it.
+
+Remaining: 119 mm of slide on one frame at the first walk plant, and the belly
+sinking 83 mm in the crawl (a drag, which is what the crawl is).
+
+Showcase: `creature_asset/CREATURE_SHOWCASE.mp4`,
+`creature_asset/REALISM_QUAD_SHOWCASE.png`.

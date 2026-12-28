@@ -178,9 +178,30 @@ class Quad:
         return Vector((g["sway"] * math.sin(ph + 0.6), 0.0,
                        -g["crouch"] + g["lift"] * 0.25 * math.sin(2.0 * ph)))
 
+    def foot_xy(self, k):
+        """where foot k stands, horizontally.
+
+        Not the scanned foot position: tucked toward the hip.  Measured in
+        stance_study.py, the forelegs arrive at zero slack in the scan (FL spans
+        0.452 m on a 0.452 m chain, FR is 3 mm past it), so a forefoot could not
+        travel at all.  Tucking the forefeet 50 mm toward their hips buys about
+        110 mm of stride; a bent knee joint on its own buys 9 mm, because the
+        span is measured between the hip and the foot and moving the knee moves
+        neither.  Tucking also *gives* the bent knee, since the IK then has to
+        flex to reach a nearer point.
+        """
+        p = self.rest[k].copy()
+        hip = self.hip[k]
+        d = Vector((p.x - hip.x, p.y - hip.y, 0.0))
+        if d.length > 1e-6:
+            d.normalize()
+            p.x -= d.x * STANCE_TUCK.get(k, 0.0)
+            p.y -= d.y * STANCE_TUCK.get(k, 0.0)
+        return p
+
     def plant_local(self, k):
         """where foot k meets the ground, in armature space (uncrouched)"""
-        p = self.rest[k].copy()
+        p = self.foot_xy(k)
         p.z = GROUND_LOCAL_Z
         return p
 
@@ -496,6 +517,9 @@ def main():
 # GROUND_LOCAL_Z, times in seconds.  `vz` is the body's vertical offset from its
 # nominal stand: it can only sit at or below 0 while feet are planted, because this
 # animal's legs are 0.452 m (fore) and 0.295 m (hind) and dead straight at rest.
+# stance refinement: how far each foot is tucked toward its hip (metres)
+STANCE_TUCK = {"FL": 0.050, "FR": 0.050, "HL": 0.015, "HR": 0.015}
+
 LUNGE_T = 1.40
 
 # Deep enough that the knees keep a bend while feet are planted.  At a 0.94
@@ -600,6 +624,12 @@ def _lerp_keys(keys, t):
     return keys[-1]
 
 
+def stance_shift(q, k):
+    """how far the stance tuck moved foot k from where the scan put it"""
+    f, r = q.foot_xy(k), q.rest[k]
+    return (f.x - r.x, f.y - r.y)
+
+
 def snap_feet(q, keys, iters=3, tol=0.0004):
     """drive planted soles onto the floor by correcting the IK target height
 
@@ -642,7 +672,10 @@ def lunge_state(q, t):
     targets = {}
     for k in LEGS:
         x, y, z, on = _lerp_keys(LUNGE_KEYS[k], t)[1:]
-        targets[k] = Vector((x, y - by, GROUND_LOCAL_Z - vz + z))
+        # the stance was tucked toward the hips after these keys were authored,
+        # so the whole strike has to move with it or the feet start 50 mm off
+        dx, dy = stance_shift(q, k)
+        targets[k] = Vector((x + dx, y - by + dy, GROUND_LOCAL_Z - vz + z))
     nk, hd, sk = _lerp_keys(LUNGE_HEAD, t)[1:]
     sx = _lerp_keys(LUNGE_SPINE, t)[1]
     return (Vector((0.0, by, -GROUND_LOCAL_Z + vz)), targets, (nk, hd, sk, sx),
@@ -662,7 +695,8 @@ def lunge_pose(q, t, root=None, yaw=0.0, snap=True):
         # the body moved by (by, vz) in body axes, so the floor moved the other
         # way through it; get this wrong and the feet float by the whole offset
         # (it was 402 mm on the first attempt)
-        q.ik[k].location = Vector((x, y - by, GROUND_LOCAL_Z - vz + z))
+        dx, dy = stance_shift(q, k)
+        q.ik[k].location = Vector((x + dx, y - by + dy, GROUND_LOCAL_Z - vz + z))
         arm.pose.bones["leg_%s_3" % k].rotation_euler.x = 0.0
 
     nk, hd, sk = _lerp_keys(LUNGE_HEAD, t)[1:]
