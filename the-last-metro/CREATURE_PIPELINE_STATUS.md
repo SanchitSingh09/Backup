@@ -1,0 +1,927 @@
+# THE LAST METRO — production status
+
+_Last updated: session continue (creature rig v2 + integrated take 3)_
+
+## 1. What the uploaded workspace contained
+
+| Area | Files | State found |
+|---|---|---|
+| Concept / plates | `01..07_*.jpg`, `plates/*.jpg`, `city-creatures/*.jpg` | finished stills |
+| Edit 1 (photo-motion) | `THE_LAST_METRO.mp4` (22 MB) | delivered |
+| 3D take 1 / 2 | `THE_LAST_METRO_3D.mp4`, `THE_LAST_METRO_3D_continuous.mp4` | delivered, but the creature in them is **procedural tube geometry** (`3d/creature.py`) |
+| Primary creature | `creature_asset/tripo_pbr_model_*_meshopt.glb` (48.7 MB, original, untouched) | supplied static sculpt |
+| Creature derivatives | `creature_tripo_lite.glb` (120k tris), `creature_rigged.glb/.blend` | first rig attempt |
+| Asset tests | `creature_asset/01..04_*.mp4` referenced by `3d/asset_out/list.txt` | **never rendered — the pipeline stopped here** |
+
+## 2. Where the previous workflow actually stopped
+
+`3d/render_asset.sh` → `3d/assemble_asset.py` expect four clips
+(`01_turntable`, `02_stalk`, `03_walk`, `04_lunge`) plus a comparison sheet.
+`3d/asset_out/list.txt` already lists them, but no frames and no clips exist:
+the run died at the rig-verification stage.
+
+## 3. What was broken in the first rig (`creature_rigged.glb`)
+
+Measured on the exported asset:
+
+```
+arm_L_1..4  : 0.04 m long, all bunched at (1.54, 0.65, 1.0)
+tent_1_*    : identical to tent_2_* (duplicate 0.10 m chains)
+stray object: unused "Icosphere" mesh exported with the creature
+```
+
+So the arms and back tentacles carried no usable bones — their geometry was
+weighted to the spine.  The creature could be moved as a block but never posed.
+
+Root cause: `rig_tripo.py` grew limb chains from a BFS vertex cloud and then
+sorted them along a principal axis; on this sculpt the clouds are degenerate
+(short, near-planar), so every chain collapsed.
+
+## 4. What was rebuilt (this session)
+
+`3d/rig_creature_v2.py` — skeleton derived from the geometry, anatomy untouched:
+
+1. **weld** coincident verts (the Tripo export is an unwelded triangle soup:
+   72 135 verts, mean edge degree 5.3, several shells → every geodesic walk died)
+2. **normalise** (height 3.5 m, base on z = 0, torso centred)
+3. **geodesic field** from a torso root vertex (Dijkstra over the mesh graph)
+4. **limb centre-lines** = real shortest surface paths root → landmark
+   (tail fin, 3 clawed hands, 8 back tentacles/strands), re-centred onto the
+   local medial axis and arc-length resampled
+5. **body chain** = path to the blade fin at the end of the tail coil (6 bones),
+   torso chain (3), neck + skull (2)
+6. **skinning** = geodesic Voronoi candidate sets (masked Dijkstra passes) +
+   distance-to-segment falloff, capped at 4 influences, smoothed 5× over the
+   mesh graph
+
+Result: **66 bones**, `[skin] min sum 1.0, max influences 4`, exported to
+`creature_asset/creature_rigged_v2.blend` / `.glb` (7.9 MB, 120k tris, same
+single PBR material, same three 1024² maps: Color / ORM / NormalGL).
+
+Validation renders: `creature_asset/v2_rest.png`, `v2_pose_walk.png`,
+`v2_pose_extreme.png` — anatomy, textures and proportions unchanged; arms,
+tentacles and tail deform as expected.
+
+## 5. Current deliverables produced
+
+| File | Content |
+|---|---|
+| `creature_asset/01_turntable_360.mp4` | 360° turntable, 48f @24fps, skeletal idle |
+| `creature_asset/02_stalk.mp4` | slow predatory stalk |
+| `creature_asset/03_walk.mp4` | heavy walk, tail drive |
+| `creature_asset/04_lunge.mp4` | rear-up + strike |
+| `creature_asset/CREATURE_ASSET_PREVIEW.mp4` | all four clips |
+| `creature_asset/TURNTABLE_CONTACT_SHEET.png` | 8 angles + supplied concept |
+| `3d/film3.py` (+ `render_film3.sh`) | cinematic pipeline, real creature in every creature shot |
+
+
+## 5b. Take 3 work print (this session)
+
+`THE_LAST_METRO_3D_TAKE3.mp4` — 11.8 s, 284 frames @ 24 fps, three shots carry
+the real creature (platform, tunnel pursuit, burning city, final close-up),
+score synthesised to the actual timeline (`3d/assemble3d_v2.py`), 2.35 bars,
+vignette, grain.  Rendered at 560x315 / 6 samples: this is a **work print** to
+validate the creature inside the film pipeline, not the master.
+
+Frames for the master are rendered by `3d/render_film3.sh`; the shot length and
+resolution are environment-driven:
+
+```bash
+LMM_RES=1280x720 LMM_SAMPLES=32 LMM_SHOT_SCALE=1 bash 3d/render_film3.sh
+```
+
+Contact sheet: `creature_asset/TAKE3_CONTACT_SHEET.png`.
+
+After the look-dev pass the same six shots were re-rendered (560x315, 6 samples,
+~11 s/frame on 2 CPU cores) and re-cut — `THE_LAST_METRO_3D_TAKE3.mp4` (11.8 s)
+is now the look-dev work print.
+
+Known issues carried into the master:
+* `s2` — the emerging creature sits behind the train body and is occluded by it
+  (placement already fixed in `film3.py`, needs the master render)
+* `s5` — the city haze is too saturated; pull the haze density and saturation back toward amber
+* commuter silhouettes are still low-poly proxies, fine in mist, crude in close-up
+
+## 5c. Look-dev pass
+
+`3d/lookdev.py` adds the cinematic layer the grey-box sets were missing:
+
+* **wet floor** — puddle-varied roughness (0.045–0.42) so every practical
+  streaks across the platform instead of reading as flat concrete
+* **concrete** — object-space noise for dirt + damp roughness + bump, no more
+  plastic surfaces
+* **haze** — real Principled Volume boxes (low density, anisotropic) in
+  station, tunnel and city; this is what makes the luminaires throw shafts
+* **practicals** — visible fluorescent tubes with their own area lights, three
+  bays deliberately dead, plus warm wall lamps for colour separation
+* **creature rim** — a cold area light that rides with the creature so it never
+  dissolves into the commuter silhouettes
+
+## 6. Environment note (why this needed fixing)
+
+This sandbox has no Blender binary, no X11/GL system libraries and no apt
+access. The pipeline runs on the pip `bpy` 5.0.1 wheel with locally compiled
+**stub** X11/GL shared objects (`3d/env/setup_env.sh`, `3d/env/stub_sources/`).
+Blender only touches those libraries for window-manager/GPU paths, which
+headless Cycles CPU rendering never enters.
+
+```bash
+bash 3d/env/setup_env.sh          # idempotent
+eval "$(bash 3d/env/env.sh)"
+python3 3d/film3.py -- s3
+```
+
+## 7. Next steps
+
+1. **look pass on the sets** — the station is still a lit grey box; it needs
+   volumetric haze, practical lamps, wet-floor reflection and a key/rim on the
+   creature so it separates from the commuter silhouettes
+2. extend the shot list from 6 beats to the full 2–3 minute length
+   (≈ 24 shots at 5–7 s): platform-wide, train-interior, window-reflection and
+   city-street beats already exist as plates (`plates/`)
+3. final master at 1280×720, 32 samples + sound design, then re-cut
+
+## 5d — Take 4: full-length shot list (24 shots, 1:57)
+
+Order chosen by the user: extend to the full 2–3 minute structure **before** the
+720p master. New files: `3d/sets3.py` (station/train/tunnel/city carried over
+from take 3, plus `build_carriage`, `build_city_street`, `crowd`, `look_at`,
+`ease`, `shake`) and `3d/film4.py` (24-shot registry s01–s24).
+
+Shot list, 2,808 frames = 117.0 s @ 24 fps:
+s01 platform wide 108 · s02 platform detail 84 · s03 waiting/headlight 120 ·
+s04 arrival 132 · s05 claws on wall 84 · s06 boarding 108 · s07 lookback 96 ·
+s08 emergence 132 · s09 carriage 108 · s10 window runner 132 · s11 blackout 96 ·
+s12 window strike 120 · s13 panic 108 · s14 door tear 132 · s15 aisle flight 96 ·
+s16 aisle lunge 120 · s17 breakout 132 · s18 giant 144 · s19 facade watch 120 ·
+s20 crawler 96 · s21 clinger swipe 120 · s22 roof 132 · s23 second station 120 ·
+s24 close 168.
+
+Blocking pass: `LMM_RES=384x216 LMM_SAMPLES=3 LMM_FRAMES_PER_SHOT=10 python3 3d/film4.py -- all`
+→ 10 frames per shot, ~11 min total. `3d/assemble4.py` retimes every shot to its
+nominal length, builds a 117 s score (`3d/build4/score_take4.wav`) and grades the
+cut → `THE_LAST_METRO_TAKE4_blocking.mp4` (5.45 MB, 1:57).
+Contact sheet: `creature_asset/TAKE4_BLOCKING_CONTACT_SHEET.png`.
+
+Fixed during blocking: carriage dressed (dark navy moiré seats, ad band, yellow
+floor stripe, hand straps, dimmer ceiling tubes, door practicals); s10 was a
+back-of-seat shot → now a perpendicular window framing with the clear-window
+option (`build_carriage(clear_glass=True)` drops the pane); s22 was a black frame
+inside the roof → rebuilt as an exterior low angle on the street; s17's elevated
+`deck` plate was occluding the train → removed for that shot; s21 camera sat
+inside the train so the creature was hidden → moved outside the window; s08
+creature brought closer/larger.
+
+Known issues carried into the next pass:
+- Act 3 (s17–s22) is under-lit: the street reads as a flat orange field, the
+  train body barely separates from the haze, and s19's "facade watch" has no
+  facade behind the creature. Needs a proper city lighting pass (cool fill +
+  fewer/smaller fire points, lighter building albedo), not just fog tuning.
+- s08's creature still reads as passing the lens rather than emerging from the
+  tunnel mouth.
+- Commuter proxies are still capsule silhouettes; fine in wide/dark shots, weak
+  in the carriage.
+- s5 haze is still over-saturated orange (take-3 carry-over).
+
+## 5e — Take 4 motion pass (560×315, 20 frames/shot)
+
+`bash 3d/render_motion4.sh` renders all 24 shots at 560×315 / 4 spp with 20 frames
+each (~70 min on 2 threads); `3d/assemble4.py` retimes every shot to its nominal
+length so the cut is the true 1:57. Output: **`THE_LAST_METRO_TAKE4_motion.mp4`**
+(8.2 MB, 117.0 s, 8.2 MB with score). Sheet:
+`creature_asset/TAKE4_MOTION_CONTACT_SHEET.png`.
+
+Fixed in this pass:
+- **Commuters rebuilt** (`sets3.crowd` v2): per-figure height/build variation, two
+  facing groups, 45 % hat and 40 % bag props, five coat tones. They now read as a
+  crowd instead of repeated slabs (see s02/s04/s13/s15). s01–s03 were re-rendered
+  so the whole film uses the new crowd.
+- **Act 3 lighting**: street fires cut to 750–2100 W / r 1.5, wreck glows to 420 W,
+  900 W cool overhead fill added, street haze density 0.008 → 0.0032 and volume
+  shrunk. The street no longer reads as a flat orange field.
+- **s17 breakout**: camera moved onto the trackside (9, 8, 5) so the train now
+  visibly bursts out at the lens instead of sitting 40 m away in haze.
+- **s19 facade watch**: lit shop panels + frames dressed onto the wall behind the
+  creature, cool street fill — the creature now clings to something readable.
+- **s22 roof**: city train body given a dark material (`trainbody_dark`), key cut
+  to 900 W, so the roof is no longer a sand dune.
+- Blender 5 API gotcha: `mesh.materials[:] = [m]` raises TypeError; use
+  `.clear()` + `.append(m)`.
+
+Still open: s18's giant is over-bright; s08 still reads as the creature passing the
+lens rather than emerging; carriage crowd is static (no seated poses); s5 haze
+saturation; 720p master not started.
+
+## 5f — Take 4 fix pass (the four faults from 5e)
+
+Re-rendered 11 shots at 560×315 / 20 frames (~25 min): s05, s08, s09, s10, s11,
+s12, s13, s14, s15, s16, s18. Cut rebuilt → `THE_LAST_METRO_TAKE4_motion.mp4`
+(1:57, 8.2 MB).
+
+1. **Seated passengers** (`sets3.seated_figure` / `crowd_seated`): primitive-built
+   seated commuters (torso, head, thighs, shins, arms on knees) scattered over both
+   seat rows, each facing the aisle, random build/height. Every carriage shot
+   (s09–s16) now has bodies in the seats instead of empty moulded plastic.
+   FIXME notes for anyone extending it: `bpy.ops.object.join()` leaves the active
+   part's scale on the result — bake it with `transform_apply(scale=True)` or the
+   figure comes out ~5× too big; the joined origin sits at the torso centre, so
+   `location.z` needs `oz + 0.76` to stand the feet on the floor; and join merges
+   *everything selected*, so deselect before building parts.
+2. **s08 emergence** re-staged at the real tunnel mouth (creature steps out of the
+   black portal at y 61.5 → 51.5, camera at y 45 looking back up the platform with
+   two commuters silhouetted in the foreground). It now reads as an emergence
+   rather than the creature walking past the lens.
+3. **s18 giant**: point light 24 000 W → 5 200 W and moved off-axis to a rim,
+   added a 1 600 W cool fill 30 m in front, giant pulled from y 128 to 106 at 4.2×,
+   camera follows it. No longer a blown-out blob.
+4. **s05 claws**: camera pulled back to (0.5, 18, 1.45) with a 600 W rake light on
+   the tunnel wall so the wall the claws drag along is actually in frame. The
+   take-3 orange haze saturation is gone in take 4 — the shot is cool blue now.
+
+## 6 — Realism pass, part 1: environment rebuilt, passengers rebuilt
+
+Sandbox note: this session started on a fresh machine, so `bpy` (5.0.1) and the
+stub shared libraries had to be reinstalled/rebuilt — `3d/stublibs/` now holds
+generated stubs for the missing X11/GL/Vulkan/OIDN libraries and the import works
+again. **OpenImageDenoise is stubbed, so Blender's denoiser does not run**; preview
+images are cleaned with a PIL median/blur pass instead. That is preview-only —
+the final master needs either a working OIDN or more samples.
+
+### New: `3d/materials2.py` — the surface library
+Every material is a procedural Principled setup with colour variation, roughness
+break-up, bump and a dirt/wear layer, all driven by object-space noise so they
+stay stable as the camera moves:
+`concrete()` (form-board grain, pores, seepage stains), `tile()` (glazed brick
+texture with recessed grout, chipped corners, grime lines, glossier faces than
+grout), `metal()` (brushed anisotropy, edge wear, rust bloom), `glass()`
+(fingerprint smears, dusty roughness ramp), `rubber()`, `plastic()` (scratches),
+`fabric()`/`moquette()` (woven pile, colour flecks, worn shiny patches, sheen),
+`leather()` (pores + creases), `skin()` (subsurface + pore bump + optional
+stubble), `hair()` (anisotropic strand bump), `sign()` (backlit face with grimy
+edges). `build_palette()` returns the standard station/carriage set.
+
+### New: `3d/people.py` — articulated passengers
+Replaces `creature.passenger_mesh` (a coat sleeve with no head, hands or feet).
+* anthropometric proportions — 7.2 heads, landmark heights for ankle / knee / hip /
+  waist / chest / shoulder / neck / chin / eye / crown, per-character height
+  (1.58–1.93 m), girth and shoulder-width variation;
+* lofted elliptical cross-sections with Subdivision + a displacement pass for
+  fabric folds; deltoid masses, knee and elbow caps and overlapping segments so
+  no limb reads as detached;
+* a sculpted head: tapered skull, brow ridge, cheekbones, nose bridge + tip +
+  nostril wings, lips, chin, ears, recessed eye sockets with eyeballs and irises,
+  brows; hair shells (short / bob / crop / ponytail / bald), beanies;
+* shoes with upper, instep, toe, sole and heel in leather + rubber; hands with
+  palm, four fingers and a thumb;
+* clothing as the visible body surface (coat / winter coat / suit / jacket /
+  hoodie) with collar, lapels, cuffs, hems; accessories: backpack, shoulder bag,
+  briefcase, tote, scarf, headphones, umbrella, phone pose;
+* a joint hierarchy of empties (root → hips → spine → chest → neck → head, plus
+  shoulders/elbows/wrists and hips/knees/ankles) so `idle()` can breathe, sway,
+  shift weight, glance and fidget without any skinning;
+* `crowd_real()`, `crowd_seated_real()`, `update_crowd(chars, t)` for behaviour;
+* feet are auto-planted (the lowest vertex is measured and the root shifted).
+
+### Verified so far
+* `python3 3d/preview_character.py` — three-figure character sheet, 720×480.
+* `python3 3d/preview_realism.py -- old|new` — same station frame with the old
+  silhouette crowd and the new passengers. Comparison saved as
+  `creature_asset/REALISM_PASSENGERS_AB.png`.
+
+### Honest limitation — this is the decision this pass needs
+Procedural modelling reaches *believable silhouettes* (heads, necks, hands, feet,
+hair, bags, clothing volume, poses) but **not photoreal faces**. At close range
+the faces read as stylised figures, not people. Photoreal passengers need a
+scanned/artist-built human base mesh with a real rig (e.g. the CC0 MakeHuman
+base meshes) imported and skinned — a different pipeline stage from procedural
+geometry. Everything else in the request (interior detail, station architecture,
+material imperfections, behaviour) can be done procedurally and is next in line.
+
+## 7 — Real passengers: Rocketbox avatars (MIT)
+
+Chosen route after the procedural-figures test: **import real human meshes**.
+`3d/fetch_avatars.py` pulls avatars from
+[github.com/microsoft/Microsoft-Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox)
+(MIT) through the GitHub blob API — `raw.githubusercontent.com` is not reachable
+from this sandbox — and rescales the 2048² TGA maps to 1024² JPEG + a 512² hair
+mask so the repository stays small. Eight avatars are fetched, covering casual
+adults and business commuters:
+
+    creature_asset/avatars/<Name>/{<Name>.fbx, body.jpg, head.jpg, opacity.png}
+    Male_Adult_01 · Male_Adult_04 · Male_Adult_09 · Female_Adult_01
+    Female_Adult_03 · Female_Adult_07 · Business_Male_01 · Business_Female_02
+
+Each is a single skinned mesh (4 025 verts, body + head + hair-card materials) on
+an 80-bone 3ds Max Biped rig.
+
+`3d/avatars.py` wraps them:
+* material wiring — body/head colour maps, hair-card alpha (CLIP, threshold 0.45),
+  skin subsurface on the head, roughness tuned for the film's practical lighting,
+  and a 35 % mix towards neutral grey so the crowd stays inside the approved
+  desaturated palette;
+* a Biped pose library (`stand` / `wait` / `look` / `phone` / `lean` / `sit`);
+  the rest pose is an A-pose, so bone-local **Y** swings the arms in to the body
+  (measured: hand x 0.59 → 0.15 m) while **X** alone barely moves them;
+* `idle()` — breath, weight shift, head drift, arm life, same contract and call
+  signature as `people.idle()`;
+* `spawn()` places each character through an **anchor empty** rather than touching
+  the imported armature: the FBX carries a 0.01 scale that the mesh's
+  parent-inverse compensates, and overwriting either one detaches the mesh from
+  its rig (both bugs hit during this build);
+* `crowd()`, `crowd_seated()`, `update_crowd()`.
+
+`sets3.crowd()` and `sets3.crowd_seated()` now dispatch to the avatars by default
+and fall back to the old silhouettes (`LMM_PAX=silhouette`) if the asset folder is
+missing, so every existing shot picks them up without changes. s01 re-rendered as
+the integration check.
+
+Comparison sheet: `creature_asset/REALISM_PASSENGERS_COMPARE.png`
+(old silhouettes → procedural figures → avatars).
+
+Still to do in this pass: carriage interior detail, station architecture detail,
+and wiring `materials2.py` into the station/carriage builders (the library exists
+and is tested but the sets still use the old flat materials).
+
+## 8 — Carriage interior (`3d/interior.py`) — built, not yet cut in
+
+`interior.build_carriage()` rebuilds the car from parts instead of boxes:
+floor with a lino wear layer and kick plates, skirt panels, wall panels split by
+a waist rail, window band with rubber seals/mullions/glass, ceiling with ducts
+and six emissive diffusers matched to the look-dev exposure, tubular seat frames
+with cantilever brackets, moquette cushions with a bolster lip, raked backs with
+a leather piping edge, seat-back grab handles and stitching inlays, double door
+leaves with windows, rubber seals, detection strips, threshold plates, indicator
+lamps, intercom and emergency release, stanchions with floor/ceiling brackets,
+twin ceiling rails with hanging straps and loops, a luggage rack, lit ad frames
+with bezels, LED route display, line diagram, louvred vents, speaker grilles and
+a fire extinguisher. All surfaces come from `materials2.build_palette()`.
+
+**Status: tuned once, still WIP.** `creature_asset/REALISM_CARRIAGE_TUNED.png`
+compares it with the block-out currently in the cut.
+
+Fixed in the tuning pass:
+* seat units rebuilt as real 2+2: cushion centred at ±1.06 m (0.68 wide) with the
+  back panel against the wall at ±1.42 m, cantilever bracket, floor anchor,
+  bolster lip, raked back with leather piping, aisle-side grab handle, stitching
+  inlays and a seat number plate — the aisle is clear and the units read as seats
+  from the aisle camera;
+* lighting: six hot diffusers at 3.0 m spacing → five at 3.4 m spacing, 17 → 13 W,
+  emissive 1.3 → 0.85, plus a dim upward wash so the ceiling is not black between
+  fittings;
+* carriage palette dialled 45 % down (mean frame luma 112 → 99) to sit back inside
+  the approved grade.
+
+Still wrong, in priority order:
+1. **Ceiling volume** — at H = 2.55 m with the aisle camera at 1.62 m the ceiling
+   dominates the frame and reads as a pale plane; the film's block-out hid it with
+   deep shadow. Needs the header panels to project lower and the ceiling to stay
+   dark between fittings.
+2. **Moquette reads grey, not upholstered** — either the fabric needs more colour
+   separation from the steel or the cushions need side bolsters.
+3. **Header/ad frames are not reading** — the lit posters are in shadow at the top
+   of frame; they need their own small practicals.
+Do those three, then A/B against s09 before swapping `sets3.build_carriage`.
+
+### Carriage v3 — the three issues fixed
+
+1. **Ceiling volume.** The ceiling is no longer one pale plane: it is dark paint
+   with coves dropping 0.11 m each side of the light line, a lit cove lip and
+   framed diffuser housings. Note the bug found here — the first attempt made the
+   "bezel" a solid plate that sat *over* the diffuser and blocked the whole light
+   path (the car rendered almost black). It is now four frame strips, not a slab.
+2. **Moquette.** Seats use their own fabric instance at (0.030, 0.070, 0.092)
+   instead of the shared palette value, plus side bolsters on both cushion edges,
+   so the cushions read as upholstery against the grey steel.
+3. **Ad frames.** Each poster has its own 3.2 W practical 0.16 m off the wall, so
+   the lit faces read from inside instead of sitting in shadow.
+
+Result: `creature_asset/REALISM_CARRIAGE_AB.png` (block-out vs v3, same camera).
+It is now good enough to cut in — the next step is to point
+`sets3.build_carriage` at `interior.build_carriage` behind `LMM_CAR=detailed`
+and A/B s09 / s13 / s15 against the current cut before making it the default.
+
+### Environment rebuild script
+
+`3d/setup_bpy.py` (new) rebuilds the whole headless Blender environment from
+scratch — installs `bpy==5.0.1` if missing, then generates `3d/stublibs/` and
+iterates on the dynamic loader's complaints (missing soname → empty stub,
+undefined symbol → no-op added to every stub) until `import bpy` succeeds. This
+exists because **site-packages and /tmp are wiped between sessions** while the
+workspace survives; every session now starts with:
+
+    python3 3d/setup_bpy.py && export LD_LIBRARY_PATH=$PWD/3d/stublibs
+
+### Carriage cut in (default) — v4
+
+`sets3.build_carriage()` now dispatches to `interior.build_carriage()` unless
+`LMM_CAR=blockout`, and falls back to the block-out automatically if the new set
+raises (a shot is never lost to a set problem).  A/B in
+`creature_asset/REALISM_CARRIAGE_CUTIN.png` — s09 and s13 rendered from `film4`
+at 560x315 / 20 spp, block-out vs constructed.
+
+First cut-in attempt was **too dark**: the approved block-out carried two
+signature glows that the constructed car had dropped — a warm yellow line at
+0.72 m and a cool band above the windows.  With those restored (emissive 0.9 and
+0.55) and the ceiling tubes raised to the block-out's 1.65, mean frame luma now
+reads 40.1 vs 41.8 on s09 and 53.6 vs 63.3 on s13 — close enough to grade
+through, and the constructed car keeps the moquette seats, straps, stanchions,
+coves and ad frames the block-out never had.
+
+**Bug fixed on the way:** `sets3.crowd()` / `crowd_seated()` were returning
+avatar *char dicts* while every shot already written does `ob.location.z = 0.0`
+on them — s09 crashed with `'dict' object has no attribute 'location'`.  They now
+return the root empties (`avatars.roots()`) and keep the char records in a
+registry, so `avatars.update_crowd()` accepts either empties or chars.
+
+**Open wardrobe note:** the fetched Rocketbox adults include t-shirt/shorts
+variants.  In a night metro that reads wrong — the crowd should be in coats.
+Either fetch coat/hoodie variants or procedurally lengthen sleeves with a
+material swap; not yet done.
+
+### Passenger motion wired per frame — §9
+
+`avatars.idle()` is now driven by the film, not just by preview scripts.
+`film4.run()` calls `avatars.tick(f / FPS)` before every render, so every shot
+gets continuous idle without touching the 24 shot functions.  `LMM_PAX_MOTION=off`
+disables it; a failure inside idle prints and skips, so motion can never kill a
+shot.
+
+**Two things this needed:**
+
+1. **Idle had to become absolute.** `idle()` was adding to whatever pose the bone
+   already had, so calling it once per frame would integrate — the crowd would
+   slowly rotate out of the car.  The spawn pose is now captured once per
+   armature (`_BASE`) and every tick writes `base + offset`, so idle is exactly
+   reversible and safe to call at any frame rate.
+2. **Amplitude.** The first per-frame version was measurable but invisible
+   (head yaw range ±1.6 deg over the whole shot).  It now runs a slow scan
+   (`sin(t*0.083)`) on top of the quick glance, ±6 deg of head yaw, spine sway,
+   weight shift, and a separate seated mode that keeps hands and head alive
+   because a seated passenger cannot shift their weight.
+
+`creature_asset/REALISM_PAX_MOTION.png` shows six frames of the same locked-off
+view at t = 0 … 8 s; frame-to-frame difference roughly doubled (0.11 → 0.20 mean
+luma) and the head turn is plainly visible between panels.
+
+### Station architecture — §10
+
+`3d/station.py` (new) builds the station instead of blocking it out, and
+`sets3.build_station()` dispatches to it unless `LMM_SET=blockout` (with an
+automatic fallback to the block-out if the new builder raises).
+
+**The light rig is copied line for line from the approved block-out** — thirteen
+fixtures at x = 1.25 every 4.6 m with `{3, 8, 11}` dead, three warm wall
+practicals at (−9.2, i·8.0, 3.2) for i ∈ {2, 7, 10}, the same
+`grade_world((0.005, 0.007, 0.012), 1.0, −0.25)` and the same haze call
+(`LMM_HAZE`, 0.016). Architecture changed; atmosphere did not.
+
+What the builder adds over the block-out:
+* tiled wall with a warm dado band and grout joints, skirting, a continuous
+  cable tray with brackets, and the cable tray's shadow line;
+* pillars with tiled dado, warm band at 1.5 m, capital, pillar number plates,
+  and lit poster frames on four of them (each with its own 4 W practical);
+* ceiling coffers — cross beams every 4.6 m plus five longitudinal beams — so
+  the ceiling has a rhythm instead of being one slab;
+* hanging platform signs with emissive faces, exit signs at both ends, station
+  clock, departure display;
+* platform edge stripe, tactile paving studs (only the 20 m the camera can
+  resolve — 600 studs elsewhere would be invisible and slow), drainage grates,
+  slatted benches, bins and a fire point;
+* track side: conductor rail with timber cover, sleeper field, three cable
+  bundles with brackets along the far wall;
+* tunnel portals at both ends: 14-segment arch rings, black voids beyond, and a
+  signal that is green at one end and red at the other.
+
+`creature_asset/REALISM_STATION_AB.png` is the A/B from shot s01 (560×315,
+20 spp): mean frame luma 56.1 block-out vs 49.2 built, i.e. the built station is
+about 12 % darker — inside the grade's tolerance and worth a look in motion
+before the master.
+
+`3d/setkit.py` (new) holds the shared `box`/`cyl`/`area`/`point` helpers the set
+builders use; `interior.py` still has private copies and should be migrated.
+
+### Station deepening — §11
+
+Second pass on `station.py`, all A/B'd from shot s01
+(`creature_asset/REALISM_STATION_DEEP.png`):
+
+* **platform edge**: rubber nosing, white line, dashed warning paint and
+  stencilled text bands along the edge;
+* **vending machines**: three (two banked, one against the far wall) with glass
+  fronts, backlit displays, button pods and a small practical inside;
+* **wayfinding**: hanging gantries with emissive faces and green arrow blocks,
+  wall roundels in the line colour, direction plates, plus the existing
+  platform signs and exit signs;
+* **structure and wear**: floor and wall expansion joints, patched floor
+  panels, an emergency alcove with telephone box and hose reel;
+* **track level**: permanent-way trunking, relay cabinets each with a warm
+  inspection lamp, a speed board, 26 pieces of litter and seven standing
+  puddles in the track bed.
+
+**A bug that a luma check caught and the eye did not:** the first version built
+each expansion joint as a slab spanning the full 26 m × 5.2 m cross-section
+every 7 m.  It sealed the platform into dark compartments; mean frame luma fell
+from 49.2 to **16.7**.  At thumbnail size the render still looked like a dim
+station, which is exactly the kind of failure that ships.  Joints are now a
+floor line and a wall line.  Current readings: block-out 56.2, built 50.7.
+
+### Station close-up pass — §12
+
+`creature_asset/REALISM_STATION_CLOSEUPS.png` (pillar poster, ticket machines,
+and the s01 wide with everything in).
+
+* **Posters are built, not flat slabs**: lightbox frame, image block, headline
+  bar, three text rules — each poster picks one of three colourways.
+* **Real lettering**: `_text3d()` uses Blender text objects, so platform signs
+  read "PLATFORM 2 / NORTHBOUND - CITY LOOP", roundels carry their number and
+  exits say "WAY OUT".
+* **Ticket machines**: bezel, screen with UI rules, keypad, card reader, coin
+  tray, foot plate and a hidden accent light.
+* **Floor-level wear**: grime band at the wall base, 60 gum spots, scuff
+  patches by the platform edge, rust wear on the bench slats where hands land.
+
+**Three bugs, all caught by looking at close-up renders rather than wide ones:**
+
+1. `_poster()` offset its artwork on the **−x** side while the pillar faces
+   +x, so every poster was printed on the back of its own frame — invisible
+   from the platform.  It now takes `facing` and places art on the viewer's
+   side.
+2. Accent practicals used `lookdev.practical()`, which **draws a visible
+   emissive tube** for every light.  Up close those read as glowing pills
+   floating in the air.  `_accent()` passes `fixture=False` and keeps only the
+   light; the thirteen main fixtures keep their tubes because those are the
+   tubes.
+3. The ticket-machine screen was a single emissive slab — a white rectangle
+   with no interface.  It now has a rubber bezel, a dimmed screen and UI rules.
+
+A duplicate `_poster`/`_text3d` block also survived an edit and shadowed the
+fixed version; the second definition silently won. Worth knowing because the
+symptom was "my fix did nothing", not a crash.
+
+### Wardrobe — §13
+
+The crowd was in t-shirts, bare arms and shorts.  Two approaches were tried and
+the record matters more than the result:
+
+1. **Built coats (rejected).**  `avatars.dress()` assembles a garment from
+   tapered cones — sleeves shoulder→elbow→wrist, torso shell hip→shoulder, hem
+   to the knee, collar — sized off each figure's *bounding box* rather than its
+   bones.  (The first attempt used bone positions and produced short fat cones,
+   because Biped bone coordinates live in the FBX's centimetre space behind a
+   0.01 armature scale; the bounding box is already in world metres.)  Even
+   correctly sized and squashed to an oval section, separate primitives over a
+   body read as **lumps stuck to a torso**, not as cloth.  Kept behind
+   `LMM_DRESS=on` for reference, **off by default**.
+2. **Casting (shipped).**  `avatars.CAST` weights the two suited models heavily
+   and drops the shorts model from the cast (it stays in `ALL` so the fetch list
+   is unchanged).  The crowd now reads as commuters in jackets with no fake
+   geometry at all.
+
+`creature_asset/REALISM_WARDROBE.png` shows all three states side by side.
+
+Honest limitation: this is a mitigation, not a wardrobe.  Real coats need either
+a clothed base mesh or modelled garments with cloth thickness — a larger job
+than this pass.
+
+### Tailored coats — §14 (supersedes the clothing part of §13)
+
+Cones were the wrong idea; a **lofted surface with cloth thickness** is the
+right one.  `avatars.tailored_coat()` builds each garment as a single surface
+through a stack of elliptical rings — hem, hip, waist, chest, shoulder, neck —
+closed at both ends and given real thickness with a Solidify modifier, then
+subdivided and smooth-shaded.  Sleeves are lofted through rings placed
+perpendicular to the *posed* arm bones (shoulder → elbow → wrist), so a figure
+with a hand in a pocket still gets a sleeve that goes where the arm went.
+Pocket flaps and a separate flared collar finish it.
+
+Three scaling bugs, all of which made the first versions look like balloons:
+
+1. **Sleeve radii were specified as fractions of height while I read them as
+   metres** — `0.062 * H` is 11 cm of radius on a 1.8 m figure, i.e. a 23 cm
+   thick arm.  Corrected to `0.031 * H` at the shoulder, `0.019 * H` at the
+   wrist.
+2. **The fabric node brightened the coats to pale grey** under the platform
+   fixtures, which is why they read as plastic blobs rather than wool.  Coats
+   now use a bare Principled BSDF at roughness 0.82 and 25 % specular.
+3. **Coats were applied to every model**, including the two already in suits —
+   a jacket over a suit.  Suited models are now skipped.
+
+Default is `LMM_DRESS=mesh`: casual models get coats, suits are left alone,
+`LMM_DRESS=off` disables garments entirely.  `creature_asset/REALISM_WARDROBE.png`
+shows casting-only, tailored coats at the same camera, and the coat crowd inside
+shot s03.
+
+Honest limit: the coat is not skinned to the rig.  It follows placement and the
+posed arm bones at build time, but per-frame idle moves the body a few degrees
+under a static garment.  At film scale that is invisible; in a close-up it would
+not be.
+
+### Skinning the coats — §15 (attempted, blocked)
+
+Goal: make the garment follow the per-frame idle instead of hovering over it.
+**Not achieved.**  Three approaches were tried and measured, not eyeballed:
+
+| approach | result |
+|---|---|
+| `parent_set(ARMATURE_AUTO)` (bone heat) | 80 vertex groups created, but a 20° spine rotation moved the coat **0.1 mm** |
+| manual distance weights + Armature modifier | **9 mm** for the same 20° rotation (should be ~75 mm) |
+| rigid `parent_type='BONE'` with a computed `matrix_parent_inverse` | **8 mm**, and the coat sat 0.34 m off the body — placement wrong as well |
+
+Root cause, as far as the measurements go: the imported armature carries the
+FBX **0.01 scale**, so pose deltas reach the mesh a hundred times too small, and
+any parent-inverse computed from the wave-scale bone matrices lands in the wrong
+place.  Both symptoms point at the same thing — the rig's units.
+
+**The fix is upstream, not in the garment: bake the 0.01 scale into the armature
+and mesh at import (apply scale on both, keeping the mesh's world position),
+then skin normally.**  That is a change to `avatars.spawn()` and would need every
+shipped pose re-verified, so it is deliberately not attempted in the same pass as
+the coats.
+
+Shipped state: `bind=False` — coats are parented to the character's anchor empty,
+correctly placed, static.  At film scale (560–1280 px, figures 30–90 px tall) the
+garment does not visibly separate from the body.
+
+### Baking the rig scale — §15b (attempted, not solved)
+
+Three variants of the bake were tried and each moved the failure rather than
+fixing it:
+
+| variant | outcome |
+|---|---|
+| scale the bone data by 0.01, clear the object scale, keep the mesh's parent-inverse | armature scale 1 ✓, but the mesh jumped to **±90 m** |
+| also bake the mesh's world scale into its vertices | mesh world scale became **100** — the parent-clear/keep-transform step had already changed the matrix being baked |
+| rewrite as detach-keep-transform → bake vertices → re-parent | same 100x result |
+
+Conclusion: the discrepancy is not a single factor that can be divided out after
+import.  The FBX leaves three things disagreeing — the armature's 0.01 object
+scale, centimetre bone data, and a 100x parent-inverse on the mesh — and
+post-hoc matrix surgery on the duplicated objects fights the import's own
+bookkeeping.
+
+**The fix belongs at import**: `bpy.ops.import_scene.fbx(..., global_scale=...)`
+or an `apply_transform` step immediately after import, before any duplication,
+so every avatar is created in metres from the start.  That is a change to
+`avatars.load()` and would need every pose, crowd and the coat sleeves
+re-verified — a dedicated pass, not a side quest.
+
+The experimental code stays in `avatars._bake_scale()` behind
+`LMM_BAKE_RIG=1`; **off by default**.  The shipped path is unchanged and was
+re-verified after this work: avatar height 1.869 m, crowd spawns and idles, shot
+s03 renders clean.
+
+### Rig units — §16 (solved) and garment binding — §16b (still open)
+
+**§16 Units: solved.**  The import probe settled what the earlier guesses got
+wrong.  At import the armature sits at object scale **0.01** with centimetre bone
+data, and the mesh is a *plain* child (basis 1.0, parent-inverse 1.0) whose
+vertices are also centimetres — so it inherits the same 0.01 and lands at the
+correct 1.869 m.  There is no 100x parent-inverse; that assumption sent three
+bake attempts into the weeds.
+
+`avatars._metrise()` is the fix: scale the armature *data* and the mesh *data*
+by that 0.01 and clear the object scales.  Verified from a clean import —
+armature scale 1.000, mesh scale 1.000, height 1.869 m, no inverses anywhere.
+`bpy.ops.import_scene.fbx(global_scale=…)` is **not** the answer: `global_scale=100`
+gives a 186 m avatar.
+
+**§16b Garment binding: still open.**  Even with the rig in metres, bone-heat
+weighting produced 80 vertex groups that respond to a 14 deg spine bend with
+**14 mm** of movement instead of ~75 mm, and the coat sat 0.36 m off the body.
+Two candidate causes, both untested:
+
+1. the FBX import already puts an Armature modifier on the body mesh, so the
+   scene's evaluation may be baking the pose twice for anything bound the same
+   way;
+2. `_bone_parent()` placed the coat with
+   `Translation((0, bone.length, 0))` from the bone head — Blender's bone-parent
+   origin is the bone **tail**, and a 0.3 m bone length is almost exactly the
+   0.36 m offset observed.
+
+The second is a one-line test and is the recommended next step: rigid bone
+parenting per section, pivot at the bone head, with the coat split into
+body/sleeve sections.  Rigid sections are enough for idle motion; they will not
+survive a close-up on cloth folds.
+
+Shipped state unchanged and re-verified: `LMM_METRISE=0`, coats anchor-parented,
+avatar 1.869 m, crowd spawns and idles.
+
+### Where the garment rigging actually stands — §17
+
+**Three findings, in the order they were made, because the order matters.**
+
+1. **`rotation_euler` on a fresh pose bone is a silent no-op.**  Pose bones
+   import with `rotation_mode = QUATERNION`, and assigning `rotation_euler` to a
+   quaternion bone does nothing at all — no error, no warning.  Several of the
+   "it does not propagate" measurements in §15/§16 were partly measuring a
+   rotation that was never applied.  With `rotation_mode = "XYZ"` forced, a cube
+   bone-parented to `Bip01 L UpperArm` moves 0.211 m under a 57 deg swing, i.e.
+   **bone parenting works fine on this rig.**
+
+2. **`_metrise()` fixes the units but breaks posing.**  It does what it says —
+   armature scale 1.000, mesh scale 1.000, height 1.869 m, no inverses — but with
+   it enabled the pose stops reaching `pose_bones[].matrix`: the crowd renders
+   with arms frozen in the rest A-pose and every coat sleeve sticking out
+   horizontally like a wing (`_s03_rigtest.png` was the proof).  Units and pose
+   propagation are therefore in conflict on this rig, and units alone are worth
+   nothing.
+
+3. **Driving the garment explicitly per tick made it worse, not better**, because
+   it inherits whatever `pose_bones[].matrix` reports — and in the broken state
+   that is the rest pose.
+
+**Conclusion.**  Garment rigging is not an add-on to this imported rig; it needs
+its own pass with a clean re-import (apply transform at import, then verify pose
+propagation with a single-parented-cube test **before** anything is built on
+top).  Patching around the rig cost more than the rig is worth.
+
+**Shipped state, re-verified after all of this:** `LMM_METRISE=0`, garment
+`bind=False`, coats parented to each character's anchor empty.  Shot s03
+re-rendered clean at 189.5 s with the crowd standing correctly
+(`creature_asset/REALISM_WARDROBE.png` is the current reference).
+
+### §18 Garment rigging — solved, in the right order this time
+
+**Step 1: prove the rig can carry anything.**  `3d/rig_probe.py` (new) imports
+one avatar under four configurations and measures two independent things for a
+1 rad arm swing — a mesh vertex near the hand (DEFORM) and a cube bone-parented
+to the same bone (PARENT):
+
+| import | arm scale | height | DEFORM | PARENT |
+|---|---|---|---|---|
+| default | 0.010 | 1.869 m | 0.279 m | 0.199 m |
+| **apply_transform** | **1.000** | **1.869 m** | **0.279 m** | **0.199 m** |
+| use_prepost_rot=False | 0.010 | 0.344 m | 0.279 m | 0.603 m |
+| global_scale=100 | 1.000 | 186.858 m | — | — |
+
+So: pose propagation was **never** broken on this rig — the earlier failures were
+my probes (quaternion bones silently ignoring `rotation_euler`, and a pivot axis
+that happened to be the bone's twist axis).  And `bpy.ops.object.transform_apply`
+is the correct way to get metres: it keeps both DEFORM and PARENT intact, which
+the hand-rolled `_metrise()` did not.
+
+**Step 2: fix the import.**  `avatars._apply_import_transform()` runs
+`transform_apply(scale=True)` on the armature *and* mesh at load time
+(`LMM_METRISE=1`, now the default).  Armatures and meshes are at scale 1.000,
+avatars still 1.869 m.
+
+**Step 3: attach the garment.**  `tailored_coat(bind=True)` records each
+section's offset in its bone's space and `idle()` re-applies
+`world = armature_world @ bone_pose_matrix @ offset` after a depsgraph update.
+Two things were needed beyond the units: the update (a pose bone's `matrix` does
+not refresh without it, so the garment never moved), and using the **X** axis
+for arm swing — Y is the bone's twist axis and moves the shoulder by 6 mm.
+
+Verified: sleeve follows a ~29 deg arm swing; coats sit at chest height
+(z 1.268 m); shot s03 renders clean at 195 s
+(`creature_asset/REALISM_WARDROBE_SKINNED.png`).
+
+The lesson worth keeping: probe the rig with a cube before building a garment on
+it.  Three rounds were spent on garments attached to a rig whose behaviour had
+never been measured.
+
+### §19 First look at the whole refreshed film
+
+`creature_asset/REALISM_CONTACT_SHEET.png` — one frame from each of the 24 shots,
+rendered at 400x225 / 12 spp (48 frames, ~70 min at ~6 min/shot on this machine).
+
+What holds up:
+* s01-s07 station: tiles, dado, coffers, posters, tactile paving, crowd in coats,
+  atmosphere unchanged from the approved cut;
+* s08 creature close-up unaffected;
+* s17-s24 retain the warm fire-lit palette exactly.
+
+What needs work, in priority order:
+1. **Carriage interior reads flat and blue at close range** (s09-s16). The
+   moquette and panels fill the frame as large pale slabs, and the window band is
+   a hard light strip. The block-out hid this by being dark; the detailed car
+   needs its surface values pulled down and its geometry broken up at camera
+   height.
+2. **s16 has a large black rectangle dead centre** — the door leaf, unlit and
+   detail-free at that framing.
+3. **s02: a coat sleeve hangs above a passenger's shoulder.** Sections bind
+   (verified: zero dropped sections across a 10-character crowd), so this is a
+   raised-arm pose carrying the sleeve where the bare arm is not visible; at
+   close range it reads as a floating shape. Coats are therefore **off by
+   default again** (`LMM_DRESS=off`) until the garment pass can handle raised
+   arms, and the casting fix remains as the wardrobe solution.
+
+The fail-safe added to `tailored_coat()` is still worth keeping: any section that
+cannot find its bone is deleted rather than left floating.
+
+### §20 Carriage look pass
+
+The car read as pale flat slabs in the contact sheet. Three changes, A/B'd on
+shots s09, s10 and s16 (`creature_asset/REALISM_CARRIAGE_LOOK.png`):
+
+* **Surfaces pulled down.** Carriage palette 0.45 -> 0.32 and the moquette
+  desaturated from a saturated teal (0.030, 0.070, 0.092) to dark slate
+  (0.017, 0.026, 0.030); ceiling practicals 22 -> 17 W; the outside band behind
+  the glass 0.7 -> 0.45 so the window is no longer a hard bright strip.
+  Measured: shot s10 mean luma 66.9 -> 51.9, which is the range the block-out
+  sat in.
+* **Wall relief at camera height.** Horizontal rails at 0.95 / 1.30 / 1.62 m, a
+  vertical seam every 0.65 m, window reveals around each glass bay and a
+  knee-height scuff band.  The single uninterrupted panel was the main reason
+  the interior read as scaffolding.
+* **Doors detailed**: kick plate, glazing frame, vision panel, rub rail, on top
+  of the existing seals, detection strips, indicator lamps and intercom — the
+  black rectangle that filled shot s16 now has structure inside it.
+
+Coats are off by default (`LMM_DRESS=off`); the casting fix carries the wardrobe.
+`creature_asset/REALISM_CONTACT_SHEET.png` was regenerated for all 24 shots with
+the new carriage.
+
+### §21 Render throughput — the honest numbers
+
+`film4.py` now supports `LMM_HERO=1` (one frame per shot), `LMM_RESUME=1`
+(skips frames already on disk) and `LMM_OUTDIR` (separate output tree).
+
+Measured on this box: **30 s/frame at 400x225 / 12 spp**.  Extrapolating to the
+approved 2,808-frame cut:
+
+| setting | per frame | total |
+|---|---|---|
+| 1280x720 / 32 spp (authorised master) | 13.7 min | **639 h** |
+| 1280x720 / 16 spp | 6.8 min | 320 h |
+| 960x540 / 16 spp | 3.8 min | 180 h |
+| 560x316 / 16 spp (approved size) | 1.3 min | 61 h |
+| 560x316 / 12 spp | 1.0 min | 46 h |
+
+The earlier "6-9 hours" estimate for the master was wrong by about two orders of
+magnitude; it is not achievable on two cores in any session.
+
+**Launched instead: a hero-frame master.**  One frame per shot at 1280x720 /
+32 spp into `3d/frames_master/` — 24 frames, ~5.5 h, resumable frame by frame,
+running in the background (`LMM_HERO=1 LMM_RESUME=1`).  That yields a true
+master-quality image of every shot: the review set you would sign off before
+committing days of machine time to every frame.
+
+### §22 First master-quality frame
+
+`3d/frames_master/s01_0001.png` — 1280x720, 32 spp, 26.7 min of machine time.
+Detail that the 400x225 previews could not show: tiled dado with grout lines,
+each pillar poster's colourway, platform number roundel, tactile paving studs,
+drainage grates, the bench and bins, and the crowd's coats reading as cloth.
+
+Revised throughput: **26.7 min/frame** for a busy station shot (my 13.7 min
+estimate was extrapolated from an empty carriage shot).  The 24-frame hero master
+is therefore ~10.7 h, not 5.5 h.  It runs with `LMM_RESUME=1`, one frame per
+shot, so it can be stopped and picked up without losing completed frames.
+
+### §23 Hero master complete
+
+All 24 shots rendered at **1280x720 / 32 spp** into `3d/frames_master/`
+(26 MB of PNGs).  Wall time **22:45 -> 00:22**, i.e. about **1 h 40 min** of
+machine time for the frames after the first, plus 27 min for s01 — **~2 h 05 min
+in total**, far faster than the 10.7 h projection from s01 alone.  Cost tracks
+crowd density per shot, not resolution: station frames with a dozen passengers
+were 10-27 min, carriage interiors 2.5-6 min.
+
+`creature_asset/MASTER_CONTACT_SHEET.png` (4x6, 640x360 halves) is the review
+sheet; `python3 3d/master_sheet.py --full` writes full-size tiles.
+
+**A real inconsistency this caught:** the hero render was made with
+`LMM_DRESS` still defaulting to `mesh`, i.e. **coats on**, while §19 documented
+them as off.  At 640x360 tiles the consequence was obvious — grey blobs on
+shoulders in s02 and s15.  The default is now genuinely `off`, s02/s14/s15 were
+re-rendered, and the sheet above reflects that.
+
+The dark mass at the right edge of s02 is **not** a bug: it is a commuter
+standing very close to the lens, and it survives coats being switched off.  Two
+things follow from it: it reads as a featureless silhouette at master scale, and
+switching coats off brings the t-shirt-and-shorts models back into frame (s15).
+That is the wardrobe trade-off stated plainly: casting fix vs garments, and
+neither is a finished solution.
+
+Remaining weak frames at master scale: **s11** (mostly a dark flat panel, the
+camera is inside a doorway), **s12** (a figure fills the frame with no readable
+detail).
+
+### §24 Wardrobe settled: casting, not garments
+
+Two candidates were rendered at master resolution and compared
+(`creature_asset/REALISM_WARDROBE_FINAL.png`):
+
+* **Tailored garment, pose-safe.** Coats re-enabled with a new rule: any
+  character wearing one is restricted to arms-down pose kinds (`stand`, `look`,
+  `lean`) and is re-posed *before* binding, so a sleeve can never be left where
+  the arm is not.  It works at mid-distance (s02) and fails in close-up (s15):
+  at 1280x720 the sections read as separate tubes strapped to the body, with a
+  bar across the waist and both sleeves detached at the shoulder.  The garment is
+  a set of lofted sections bound rigidly to bones, and no amount of pose
+  restriction makes that a continuous shell under rotation.
+* **Casting by distance, no garment.** `CAST` is now split into `SUITED`
+  (`Business_*`) and `CASUAL` (the `*_Adult_*` models, whose source textures are
+  short-sleeved).  Any character within 16 m of the camera end is drawn from
+  `SUITED` only; beyond that the casual models are allowed.  Short sleeves are
+  invisible at the far end of a platform and indefensible in a close-up, so the
+  fix is to place those models where it does not matter.
+
+**Decision: casting.** `LMM_DRESS` defaults to `off`; the pose-safe garment path
+remains behind `LMM_DRESS=mesh` for reference, with its limitation documented
+rather than hidden.  s15 now holds a suited passenger in a lit carriage interior,
+and s02's near figures are all business dress.
+
+Consequence: every shot with passengers changes, so the hero master and the
+24-shot sheet both need a re-render to reflect the final casting.
