@@ -1300,3 +1300,92 @@ For the film the rig gets levelled so all four contacts share one ground plane.
 
 Accuracy is about +/-0.03 m. These are inputs to be **verified with a bone-overlay
 render** before any animation is written, which is the next step.
+
+### §37 Rig built from measured anchors, and verified before animation
+
+The anchor file in §36 was wrong, and the reason was a bug in my own viewer rather
+than in my reading of it.  `anchor_views.py` aimed every camera the same way:
+
+    cam.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler()
+
+For the top view the up hint is parallel to the view direction, so the quaternion
+solve is degenerate and the roll falls back to an arbitrary value.  That camera
+was rotated by an unknown angle, and a square grid over a radially symmetric model
+hides rotation completely -- so every x/y I "read off the grid" was in a frame
+nobody had measured. **14 of 20 anchors were 0.1-0.38 m away from any surface.**
+The head anchor sat at z=+0.30 on a model whose entire height is 0.533 m centred
+on the origin, i.e. 3 cm above the top of the thing.  It could never have been
+right.
+
+**The fix is to stop reading coordinates and to measure them.** `3d/probe_mesh.py`
+prints a profile along each axis: lateral span, height span, 95th-percentile top
+surface and the lateral centre of that surface, per bin.  Feet come from
+clustering the lowest 6% of vertices.  `3d/ortho_views.py` replaces the old viewer
+and builds each camera basis as an explicit matrix, `xy` = +X right / +Y up, `yz` =
++Y right / +Z up, `xz` = +X right / +Z up, with the axis values printed on the
+image so the mapping is visible rather than assumed.
+
+What the measurements say about the animal (all metres, raw scan space):
+
+    four ground contacts at z = -0.25, clustered, n = 1171..1285 each
+      P1 ( 0.388,-0.266)   P2 ( 0.123,-0.445)     <- fore pair, at u = +0.44
+      P3 (-0.132,-0.045)   P4 ( 0.077, 0.135)     <- hind pair, at u = -0.05
+    body line runs withers (0.12,-0.20) -> rump (-0.16, 0.30); head at -Y
+    crest peaks z = +0.25 at y = -0.20, rump about z = -0.07
+    tail curls into a ring at +Y on the -X side, tip at (-0.37, 0.245)
+
+The body line *does* drift in X as it runs back, by 40 degrees -- which is why the
+top view looks diagonal and why a PCA of the whole cloud reports 40.1.  The drift
+is real and the rig follows it.  **Rotating the mesh to remove it was not real,
+and stays disabled.**
+
+Anchors are then projected onto the surface: anything more than 3 cm off is
+snapped to the nearest point of the mesh and the move printed, so it is auditable
+rather than silent.  Past 8 cm the anchor is in the wrong place, not imprecise,
+and is flagged instead.  Every anchor in the shipped file is within 3 cm of the
+surface; the one exception, `tail_1` at 9 cm, is inside the hole of the tail ring.
+
+Three rig bugs fixed on the way, all found by checking rather than by looking:
+
+  * `tail_1` was parented with `use_connect=True`, so its head snapped to the end
+    of `spine_1` instead of sitting at the rump where the tail actually leaves.
+  * the head chain overshot the bbox by a few cm; it now spans the measured
+    neck-base anchor to the snout in three bones.
+  * the GLB export ran *after* the diagnostic renders had replaced the creature's
+    PBR material with clay, and with `use_selection` on one object: the file came
+    out 4.3 MB with **no armature, no vertex groups and no textures**.  Export now
+    runs first, selects mesh and armature, and `3d/glb_info.py` re-imports the
+    written file to prove what is in it: 1 mesh, 21-joint skin, 3 PNG textures
+    (color, normal, ORM), 11.5 MB.
+
+**Deformation, measured rather than eyeballed.** `--stride-test` poses one walk
+key and reads the deformed foot tips out of the evaluated depsgraph, comparing
+them with the scan's ground plane:
+
+    rest    FL y-0.498 z-0.246   FR y-0.310 z-0.246   HL y-0.032 z-0.250   HR y+0.189 z-0.252
+    stride  FL y-0.583 z-0.152   FR y-0.276 z-0.236   HL y-0.023 z-0.255   HR y+0.104 z-0.227
+
+So the swinging forefoot travels 84 mm forward and lifts 94 mm, while both
+*planted* feet hold to within 11 mm.  Sign convention confirmed empirically:
+negative rotation about the leg bones' local X swings the foot toward the head,
+and the bone roll was set so local X is world X for exactly that reason.
+
+Two honest limits:
+
+  * the shoulder **shears** before it hinges, because a photogrammetry shell has
+    no edge loops at the joint.  Sharpening the weight falloff from 4 to 8 was
+    measured and changes nothing visible, so it is not the weights.  Without
+    retopology this cannot be fixed, only kept small at film scale.
+  * the hind legs are 40% shorter than the forelegs, so the same joint rotation
+    lifts a hind foot far less: 26 mm against 94 mm.  The first hind knee was also
+    0.103 m from the foot against 0.187 m from the hip, which left the joint no
+    leverage and the hind foot clearing the ground by 2 cm; both hind knees were
+    raised to about 45% of the span.  Gait code must ask for a larger hind swing.
+
+Review image: `creature_asset/REALISM_QUAD_RIG_OVERLAY.png` (bone overlay in two
+views, rest and walk key).  Rig: `creature_asset/creature_rigged_quad.glb`.
+
+Bone contract for the animation pass: `spine_1..3`, `chest`, `neck`, `head`,
+`skull`, `tail_1..2`, `leg_FL|FR|HL|HR_1..3` (hip, knee, foot/toe).  Face -Y.
+Ground at z = -0.25, so the root must be raised 0.25 m before it stands on a film
+floor.

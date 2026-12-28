@@ -1,175 +1,114 @@
 #!/usr/bin/env python3
 """
-Build a quadruped rig for the uploaded crawler scan (e722ab33) and bind it.
+Rig the quadruped (upload B, e722ab33) from hand-read metric anchors.
 
-The scan has no rig, so every bone position is derived from the geometry rather
-than guessed: feet are found where the mesh actually touches the floor, limb
-joints sit above those feet, the spine follows the body's centre line, and the
-head goes at the end with the smaller cross-section.
+Replaces the earlier heuristic version.  What changed and why:
 
-    python3 3d/rig_quad.py --in /tmp/model_b_lite.glb --out creature_asset/creature_rigged_quad.glb
+  * NO PCA ROTATION.  The scan is a diagonal stalking stance by design; the
+    +40.1 deg rotation that used to run here created a skew instead of removing
+    one and made every quadrant test meaningless.
+  * NO strip_ground().  It removed 3% of the faces and moved the bbox by 1 cm;
+    the low wide geometry is the animal's own sprawl.
+  * NO cluster_feet().  Lowest-point, free k-means and quadrant-lateral-tip
+    heuristics each produced wrong or asymmetric feet.  Limb positions now come
+    from `3d/anchors_quad.json`, read off the metric grid renders.
 
-Writes the rigged GLB and a rest-pose render so the bind can be inspected.
+The anchors are verified against the mesh numerically (distance to surface,
+inside/outside) and visually (bone overlay), because a rig built on a bad anchor
+inherits the error in every frame of animation.
+
+    export LD_LIBRARY_PATH=$PWD/3d/stublibs
+    python3 3d/rig_quad.py --in /tmp/model_b_lite.glb --no-bind --overlay creature_asset/_rigcheck
+    python3 3d/rig_quad.py --in /tmp/model_b_lite.glb --overlay creature_asset/_rigcheck
 """
 import argparse
+import json
 import math
 import os
 import sys
 
 import bpy
+from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Vector
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+
+LEG_COLOUR = {"FL": (255, 90, 80), "FR": (255, 170, 60),
+              "HL": (90, 220, 120), "HR": (240, 230, 70)}
+SPINE_COLOUR = (110, 200, 255)
+HEAD_COLOUR = (235, 110, 235)
 
 
 def clear():
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
-def strip_ground(ob, frac=0.035):
-    """Remove the slab of floor the photogrammetry captured with the creature.
+def bounds(ob):
+    vs = [ob.matrix_world @ v.co for v in ob.data.vertices]
+    lo = Vector((min(v.x for v in vs), min(v.y for v in vs), min(v.z for v in vs)))
+    hi = Vector((max(v.x for v in vs), max(v.y for v in vs), max(v.z for v in vs)))
+    return lo, hi
 
-    Measured before removal: the bottom 10% of vertices spans the whole 0.88 x
-    0.98 m footprint, so every "foot" landed on flat ground.  Faces whose
-    vertices all sit within `frac` of the minimum height are deleted; the
-    threshold is tightened if it would eat more than a third of the mesh.
+
+def load_anchors(path, ob, centre):
+    """anchor file holds bbox-centred metres; convert to world space"""
+    with open(path) as f:
+        a = json.load(f)
+    off = centre  # anchors were read against a bbox-centred origin
+
+    def w(p):
+        return Vector(p) + off
+
+    out = {"note": a.get("note", ""),
+           "spine": [w(p) for p in a["spine"]],
+           "head": w(a["head"]),
+           "tail": [w(p) for p in a["tail"]],
+           "limbs": {k: {j: w(p) for j, p in v.items()} for k, v in a["limbs"].items()}}
+    return out
+
+
+def check_anchors(ob, anch, snap=True, cap=0.08):
+    """numerical sanity, then projection onto the surface.
+
+    A joint floating 7 cm off its limb is one the animator cannot trust, so any
+    anchor further than 3 cm from the surface is projected onto the nearest
+    point of it, and the move is printed so it stays auditable.  Past `cap` the
+    anchor is in the wrong place entirely, not merely imprecise, and is left
+    alone and flagged.
     """
-    import bmesh
-    me = ob.data
     mw = ob.matrix_world
-    zs = [(mw @ v.co).z for v in me.vertices]
-    lo, hi = min(zs), max(zs)
-    H = hi - lo
-    for f in (frac, frac * 0.7, frac * 0.5):
-        thr = lo + H * f
-        bm = bmesh.new()
-        bm.from_mesh(me)
-        bm.verts.ensure_lookup_table()
-        doom = []
-        for face in bm.faces:
-            if all((mw @ v.co).z < thr for v in face.verts):
-                doom.append(face)
-        if not doom:
-            bm.free()
-            continue
-        frac_faces = len(doom) / max(1, len(bm.faces))
-        if frac_faces > 0.34 and f > frac * 0.5:
-            bm.free()
-            continue
-        bmesh.ops.delete(bm, geom=doom, context="FACES")
-        bm.to_mesh(me)
-        bm.free()
-        me.update()
-        print("stripped ground: %.0f%% of faces below z=%.3f" % (frac_faces * 100, thr))
-        return True
-    print("strip_ground: nothing removed")
-    return False
+    mw_inv = mw.inverted()
+    verts = [mw @ v.co for v in ob.data.vertices]
+
+    def probe(name, p):
+        res, loc, nor, idx = ob.closest_point_on_mesh(mw_inv @ p)
+        q = mw @ loc if res else p
+        d = (q - p).length
+        side = "out" if res and (p - q).dot((mw.to_3x3() @ nor).normalized()) > 0 else "in"
+        near = sum(1 for v in verts if (v - p).length < 0.06)
+        note = ""
+        if snap and d > 0.03:
+            if d <= cap:
+                note = "  -> snapped (%6.3f,%6.3f,%6.3f)" % (q.x, q.y, q.z)
+                p = q
+            else:
+                note = "  <-- %.0f cm off: TOO FAR, left alone" % (d * 100)
+        print("  %-9s (%6.3f,%6.3f,%6.3f)  surf %5.3f %s  verts<6cm %4d%s"
+              % (name, p.x, p.y, p.z, d, side, near, note))
+        return p
+
+    print("anchor check against the mesh (snap over 3 cm):")
+    anch["spine"] = [probe("spine_%d" % i, q) for i, q in enumerate(anch["spine"])]
+    anch["tail"] = [probe("tail_%d" % i, q) for i, q in enumerate(anch["tail"])]
+    anch["head"] = probe("head", anch["head"])
+    for k, l in anch["limbs"].items():
+        for j in ("hip", "knee", "foot"):
+            l[j] = probe("%s.%s" % (k, j), l[j])
+    return anch
 
 
-def world_verts(ob):
-    mw = ob.matrix_world
-    return [mw @ v.co for v in ob.data.vertices]
-
-
-def cluster_feet(verts, lo_z, hi_z):
-    """four limb tips, one per quadrant.
-
-    The lowest points are not the feet: this scan has the belly resting on the
-    floor and the limbs held out to the sides, so the lowest vertices cluster
-    under the body (measured: all four within 6 cm of each other).  The limbs are
-    found instead as the furthest-from-centre vertex in each quadrant, which is
-    where the claws actually are.
-    """
-    H = hi_z - lo_z
-    zmax = lo_z + H * 0.62                      # ignore the spine ridge
-    body = [v for v in verts if v.z < zmax]
-    if len(body) < 400:
-        return None
-    cx = sum(v.x for v in body) / len(body)
-    cy = sum(v.y for v in body) / len(body)
-    quads = {}
-    for v in body:
-        key = ("F" if v.y > cy else "B") + ("L" if v.x < cx else "R")
-        quads.setdefault(key, []).append(v)
-    if len(quads) < 4:
-        return None
-    out = {}
-    for key, vs in quads.items():
-        tip = max(vs, key=lambda v: (v.x - cx) ** 2 + (v.y - cy) ** 2 - 2.0 * (v.z - lo_z) ** 2)
-        near = [v for v in vs if (v - tip).length < 0.10]
-        acc = Vector((0, 0, 0))
-        for v in near:
-            acc += v
-        out[key] = acc / len(near)
-    return out if len(out) == 4 else None
-
-
-def section_width(verts, y, band=0.05):
-    sel = [v for v in verts if abs(v.y - y) < band]
-    if not sel:
-        return 1e9
-    return max(v.z for v in sel) - min(v.z for v in sel)
-
-
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--in", dest="src", required=True)
-    ap.add_argument("--out", default="creature_asset/creature_rigged_quad.glb")
-    ap.add_argument("--test-render", default=None)
-    a = ap.parse_args()
-
-    clear()
-    bpy.ops.import_scene.gltf(filepath=a.src)
-    ob = [o for o in bpy.data.objects if o.type == "MESH"][0]
-    bpy.context.view_layer.update()
-    vs = world_verts(ob)
-    lo = Vector((min(v.x for v in vs), min(v.y for v in vs), min(v.z for v in vs)))
-    hi = Vector((max(v.x for v in vs), max(v.y for v in vs), max(v.z for v in vs)))
-    print("geometry bbox %.2f x %.2f x %.2f" % (hi.x - lo.x, hi.y - lo.y, hi.z - lo.z))
-
-    # ---- align the body axis before anything is measured --------------------
-    # The scan sits diagonally in X-Y: the torso drifts from +X/-Y at the top to
-    # full width at the floor, so a rig built on the bounding box pointed the
-    # spine across the animal.  The principal axis becomes +Y.
-    import numpy as np
-    pts = np.array([[(ob.matrix_world @ v.co).x, (ob.matrix_world @ v.co).y]
-                    for v in ob.data.vertices])
-    pts = pts - pts.mean(axis=0)
-    evals, evecs = np.linalg.eigh(np.cov(pts.T))
-    major = evecs[:, int(np.argmax(evals))]
-    angle = math.atan2(major[1], major[0]) - math.pi / 2.0
-    ob.rotation_euler[2] += angle
-    bpy.context.view_layer.update()
-    ob.select_set(True)
-    bpy.context.view_layer.objects.active = ob
-    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-    bpy.context.view_layer.update()
-    vs = world_verts(ob)
-    lo = Vector((min(v.x for v in vs), min(v.y for v in vs), min(v.z for v in vs)))
-    hi = Vector((max(v.x for v in vs), max(v.y for v in vs), max(v.z for v in vs)))
-    print("aligned by %.1f deg -> bbox %.2f x %.2f x %.2f"
-          % (math.degrees(angle), hi.x - lo.x, hi.y - lo.y, hi.z - lo.z))
-
-    strip_ground(ob)
-    bpy.context.view_layer.update()
-    vs = world_verts(ob)
-    lo = Vector((min(v.x for v in vs), min(v.y for v in vs), min(v.z for v in vs)))
-    hi = Vector((max(v.x for v in vs), max(v.y for v in vs), max(v.z for v in vs)))
-    print("creature-only bbox %.2f x %.2f x %.2f"
-          % (hi.x - lo.x, hi.y - lo.y, hi.z - lo.z))
-
-    feet = cluster_feet(vs, lo.z, lo.z + (hi.z - lo.z) * 0.22)
-    if not feet or len(feet) < 4:
-        print("could not resolve four feet, got:", feet and list(feet.keys()))
-        return
-    print("feet:", {k: (round(v.x, 2), round(v.y, 2), round(v.z, 2)) for k, v in feet.items()})
-
-    # which end is the head: the end whose cross-section is smaller
-    y_lo_big = section_width(vs, lo.y + 0.12)
-    y_hi_big = section_width(vs, hi.y - 0.12)
-    forward = 1.0 if y_hi_big < y_lo_big else -1.0
-    print("head end: %s (section %.2f vs %.2f)"
-          % ("+Y" if forward > 0 else "-Y", y_hi_big, y_lo_big))
-
-    body_z = lo.z + (hi.z - lo.z) * 0.62
+def build_armature(anch):
     arm_data = bpy.data.armatures.new("quad_rig")
     arm = bpy.data.objects.new("quad_rig", arm_data)
     bpy.context.scene.collection.objects.link(arm)
@@ -177,83 +116,84 @@ def main():
     bpy.ops.object.mode_set(mode="EDIT")
     eb = arm_data.edit_bones
 
-    def bone(name, head, tail, parent=None, connect=False):
+    def bone(name, head, tail, parent=None, connect=False, roll_to=None):
         b = eb.new(name)
         b.head = Vector(head)
         b.tail = Vector(tail)
+        if (b.tail - b.head).length < 1e-4:
+            b.tail = b.head + Vector((0, 0.01, 0))
         if parent:
             b.parent = eb[parent]
             b.use_connect = connect
+        if roll_to is not None:
+            b.align_roll(Vector(roll_to))
         return b
 
-    # spine runs tail -> head along the body axis
-    y_back = (feet["BL"][1] + feet["BR"][1]) / 2.0
-    y_front = (feet["FL"][1] + feet["FR"][1]) / 2.0
-    y_tail = lo.y if forward > 0 else hi.y
-    y_head = hi.y if forward > 0 else lo.y
-    segs = 5
-    spine_names = []
-    for i in range(segs):
-        t0 = i / segs
-        t1 = (i + 1) / segs
-        y0 = y_tail + (y_head - y_tail) * t0
-        y1 = y_tail + (y_head - y_tail) * t1
-        z0 = body_z * (1.0 if 0 < i < segs - 1 else 0.92)
+    sp = anch["spine"]          # tail end -> head end, 5 points
+    d = (sp[-1] - sp[0]).normalized()   # body axis, tail toward head
+    up = Vector((0, 0, 1))
+
+    # spine_1..spine_3 cover anchors 0..3 (rump -> withers); the chest bone runs
+    # from the withers to the base of the skull, so the head chain has room.
+    names = []
+    for i in range(3):
         nm = "spine_%d" % (i + 1)
-        bone(nm, (0, y0, z0), (0, y1, z0), spine_names[-1] if spine_names else None,
-             connect=bool(spine_names))
-        spine_names.append(nm)
+        bone(nm, sp[i], sp[i + 1], names[-1] if names else None, connect=bool(names),
+             roll_to=up)
+        names.append(nm)
+    bone("chest", sp[3], sp[4], names[-1], connect=True, roll_to=up)
+    names.append("chest")
 
-    # neck + head + skull at the forward end
-    hy = y_head - forward * 0.10
-    bone("neck", (0, y_head - forward * 0.14, body_z * 0.95),
-         (0, hy, body_z * 0.88), spine_names[-1])
-    bone("head", (0, hy, body_z * 0.88),
-         (0, y_head + forward * 0.10, body_z * 0.72), "neck", True)
-    bone("skull", (0, y_head + forward * 0.10, body_z * 0.72),
-         (0, y_head + forward * 0.18, body_z * 0.62), "head", True)
+    # head chain spans the measured neck-base anchor -> snout, split three ways,
+    # so no part of it pokes out of the mesh the way the guessed overshoot did
+    hp = anch["head"]
+    pp = [sp[4].lerp(hp, t) for t in (0.0, 0.45, 0.78, 1.0)]
+    bone("neck", pp[0], pp[1], "chest", connect=True, roll_to=up)
+    bone("head", pp[1], pp[2], "neck", connect=True, roll_to=up)
+    bone("skull", pp[2], pp[3], "head", connect=True, roll_to=up)
 
-    # tail chain at the rear
-    prev = spine_names[0]
-    for i in range(1, 4):
-        y0 = y_tail - forward * 0.06 * (i - 1)
-        y1 = y_tail - forward * 0.16 * i
-        nm = "tail_%d" % i
-        bone(nm, (0, y0, body_z * 0.85), (0, y1, body_z * 0.62), prev,
-             connect=(i == 1))
+    # tail chain follows the measured curl (it loops up and back on the -X side)
+    prev = "spine_1"
+    tp = anch["tail"]
+    for i in range(len(tp) - 1):
+        nm = "tail_%d" % (i + 1)
+        bone(nm, tp[i], tp[i + 1], prev, connect=False, roll_to=up)
         prev = nm
 
-    # legs: hip/shoulder above each foot, knee between, then the foot itself
-    for key, foot in feet.items():
-        side = key[1]
-        front = key[0] == "F"
-        hip_y = y_front if front else y_back
-        hip_z = body_z * 0.95
-        knee = Vector(((foot.x + 0) * 0.5 + foot.x * 0.5, (hip_y + foot.y) * 0.5,
-                       (hip_z + foot.z) * 0.5 + 0.02))
-        up = "leg_%s%s_1" % ("F" if front else "H", side)
-        mid = "leg_%s%s_2" % ("F" if front else "H", side)
-        tip = "leg_%s%s_3" % ("F" if front else "H", side)
-        parent = "spine_4" if front else "spine_2"
-        bone(up, (foot.x * 0.45, hip_y, hip_z), knee, parent)
-        bone(mid, knee, (foot.x, foot.y, foot.z + 0.04), up, True)
-        bone(tip, (foot.x, foot.y, foot.z + 0.04),
-             (foot.x + (0.06 if foot.x > 0 else -0.06), foot.y - forward * 0.10,
-              foot.z - 0.01), mid, True)
+    # legs: hip -> knee -> foot -> toe, three bones plus a toe
+    for key, l in anch["limbs"].items():
+        hip, knee, foot = l["hip"], l["knee"], l["foot"]
+        # toe points forward along the leg's horizontal projection
+        h = Vector((foot.x - knee.x, foot.y - knee.y, 0))
+        if h.length < 1e-3:
+            h = d * 1.0
+        h.normalize()
+        toe = Vector((foot.x, foot.y, foot.z)) + h * 0.07
+        toe.z = foot.z
+        parent = "chest" if key[0] == "F" else "spine_1"
+        n1, n2, n3 = ("leg_%s_1" % key, "leg_%s_2" % key, "leg_%s_3" % key)
+        bone(n1, hip, knee, parent, roll_to=(0, 1, 0))
+        bone(n2, knee, foot, n1, connect=True, roll_to=(0, 1, 0))
+        bone(n3, foot, toe, n2, connect=True, roll_to=(0, 1, 0))
 
     bpy.ops.object.mode_set(mode="OBJECT")
     print("bones: %d" % len(arm_data.bones))
-
-    # ---- bind ---------------------------------------------------------------
-    # ARMATURE_AUTO returned 100% unweighted on this scan (it is non-manifold, so
-    # heat weighting has nothing to diffuse through).  Weights are computed from
-    # distance to the bone segments instead: every vertex takes the three nearest
-    # bones with an inverse-square falloff, which binds a scan reliably.
     for b in arm_data.bones:
-        ob.vertex_groups.new(name=b.name)
+        m = b.matrix_local.to_3x3()
+        print("  %-9s head (%6.3f,%6.3f,%6.3f) len %.3f  localX (%5.2f,%5.2f,%5.2f)"
+              % (b.name, b.head_local.x, b.head_local.y, b.head_local.z, b.length,
+                 m.col[0].x, m.col[0].y, m.col[0].z))
+    return arm
+
+
+def bind(ob, arm, falloff=4.0):
+    """computed weights: ARMATURE_AUTO leaves 100% unweighted on this scan"""
+    arm_data = arm.data
+    for b in arm_data.bones:
+        if b.name not in ob.vertex_groups:
+            ob.vertex_groups.new(name=b.name)
     segs = [(b.name, b.head_local.copy(), b.tail_local.copy()) for b in arm_data.bones]
     mw = ob.matrix_world
-    mw_inv = mw.inverted()
     for v in ob.data.vertices:
         wp = mw @ v.co
         ds = []
@@ -261,92 +201,260 @@ def main():
             ab = t - h
             ab_len2 = max(1e-9, ab.length_squared)
             tt = max(0.0, min(1.0, (wp - h).dot(ab) / ab_len2))
-            closest = h + ab * tt
-            ds.append(((wp - closest).length, name))
+            ds.append(((wp - (h + ab * tt)).length, name))
         ds.sort()
         dmin = ds[0][0]
-        # only bones competitive with the nearest one: an inverse-square blend
-        # over three nearest bones dragged the torso onto the leg bones and the
-        # body folded when a leg lifted
-        near = [(d, n) for d, n in ds if d <= max(dmin * 2.2, dmin + 0.02)][:4]
-        ws = [(1.0 / ((d + 0.015) ** 4), name) for d, name in near]
+        near = [(dd, n) for dd, n in ds if dd <= max(dmin * 2.2, dmin + 0.02)][:4]
+        ws = [(1.0 / ((dd + 0.015) ** falloff), n) for dd, n in near]
         tot = sum(w for w, _ in ws)
-        for w, name in ws:
-            ob.vertex_groups[name].add([v.index], w / tot, "REPLACE")
+        for w, n in ws:
+            ob.vertex_groups[n].add([v.index], w / tot, "REPLACE")
     mod = ob.modifiers.new("Armature", "ARMATURE")
     mod.object = arm
     ob.parent = arm
     ob.matrix_parent_inverse = arm.matrix_world.inverted()
-    print("vertex groups after bind: %d" % len(ob.vertex_groups))
-
-    # report weight coverage: any vertices with no group are frozen in space
-    unweighted = 0
-    for v in ob.data.vertices:
-        if not v.groups or sum(g.weight for g in v.groups) < 1e-4:
-            unweighted += 1
-    print("unweighted verts: %d / %d (%.2f%%)"
-          % (unweighted, len(ob.data.vertices), 100.0 * unweighted / len(ob.data.vertices)))
-
-    out = a.out if os.path.isabs(a.out) else os.path.join(
-        os.path.dirname(os.path.dirname(os.path.abspath(__file__))), a.out)
-    os.makedirs(os.path.dirname(out), exist_ok=True)
-    bpy.ops.export_scene.gltf(filepath=out, export_format="GLB", export_apply=False,
-                              export_yup=True, use_selection=True)
-    print("wrote %s (%.1f MB)" % (out, os.path.getsize(out) / 1e6))
-
-    if a.test_render:
-        render_test(arm, ob, a.test_render)
+    unweighted = sum(1 for v in ob.data.vertices
+                     if not v.groups or sum(g.weight for g in v.groups) < 1e-4)
+    print("bound: %d groups, unweighted verts %d / %d"
+          % (len(ob.vertex_groups), unweighted, len(ob.data.vertices)))
 
 
-def render_test(arm, ob, path):
-    """rest pose and a posed leg, so the bind can be judged before animating"""
-    import math
+# --------------------------------------------------------------------------- #
+# bone overlay: render the mesh, then draw the skeleton where the camera says it
+# is, so "does the bone sit inside the limb" can be judged from an image
+# --------------------------------------------------------------------------- #
+def setup_stage(ob, half=0.62, res=760):
     sc = bpy.context.scene
     sc.render.engine = "CYCLES"
-    sc.cycles.samples = 20
+    sc.cycles.samples = 16
     sc.cycles.device = "CPU"
-    sc.render.resolution_x, sc.render.resolution_y = 460, 380
-    w = bpy.data.worlds.new("w")
-    sc.world = w
-    w.use_nodes = True
-    w.node_tree.nodes["Background"].inputs[0].default_value = (0.06, 0.07, 0.09, 1)
-    bpy.ops.mesh.primitive_plane_add(size=6)
-    fl = bpy.context.object
-    fm = bpy.data.materials.new("f")
-    fm.use_nodes = True
-    fm.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.10, 0.10, 0.11, 1)
-    fl.data.materials.append(fm)
-    key = bpy.data.lights.new("k", "AREA")
-    key.energy = 500
-    key.size = 3
-    ko = bpy.data.objects.new("k", key)
-    sc.collection.objects.link(ko)
-    ko.location = (2.2, -2.4, 2.6)
-    ko.rotation_euler = (math.radians(55), 0, math.radians(45))
+    flat = bpy.data.materials.new("clay")
+    flat.use_nodes = True
+    nb = flat.node_tree.nodes["Principled BSDF"]
+    nb.inputs["Base Color"].default_value = (0.62, 0.60, 0.57, 1)
+    nb.inputs["Roughness"].default_value = 0.85
+    ob.data.materials.clear()
+    ob.data.materials.append(flat)
+    sc.render.resolution_x = sc.render.resolution_y = res
+    sc.world = bpy.data.worlds.new("w")
+    sc.world.use_nodes = True
+    sc.world.node_tree.nodes["Background"].inputs[0].default_value = (0.25, 0.26, 0.30, 1)
+    sc.world.node_tree.nodes["Background"].inputs[1].default_value = 1.6
     cd = bpy.data.cameras.new("c")
-    cd.lens = 52
     cam = bpy.data.objects.new("c", cd)
     sc.collection.objects.link(cam)
     sc.camera = cam
-    cam.location = (0.62, -0.86, 0.52)
-    cam.rotation_euler = (Vector((0, 0.02, 0.20)) - Vector(cam.location)).to_track_quat("-Z", "Y").to_euler()
+    return sc, cam
 
-    os.makedirs(path, exist_ok=True)
-    for tag, pose in (("rest", False), ("posed", True)):
-        if pose:
-            for nm, ang in (("leg_FL_1", -0.75), ("leg_FL_2", 1.0), ("leg_FL_3", -0.4),
-                            ("leg_HR_1", 0.45), ("spine_3", 0.12), ("head", 0.22)):
-                pb = arm.pose.bones.get(nm)
-                if pb:
-                    pb.rotation_mode = "XYZ"
-                    pb.rotation_euler.x = ang
+
+def draw_overlay(sc, cam, arm, anch, path, res=760):
+    from PIL import Image, ImageDraw
+    deps = bpy.context.evaluated_depsgraph_get()
+
+    def px(p):
+        co = world_to_camera_view(sc, cam, Vector(p))
+        return (co.x * res, (1.0 - co.y) * res)
+
+    def occluded(p):
+        o = Vector(cam.location)
+        dv = Vector(p) - o
+        dist = dv.length
+        hit, loc, nor, idx, obj, mw = sc.ray_cast(deps, o, dv.normalized(),
+                                                  distance=dist - 0.004)
+        return bool(hit)
+
+    bones = [(b.name, b.head_local, b.tail_local) for b in arm.data.bones]
+    img = Image.open(path).convert("RGB")
+    dr = ImageDraw.Draw(img, "RGBA")
+    # occluded bones first, dimmed, so nearer bones read on top
+    for dim in (True, False):
+        for name, h, t in bones:
+            if occluded((h + t) / 2) != dim:
+                continue
+            if name.startswith("leg_"):
+                col = LEG_COLOUR[name[4:6]]
+            elif name.startswith(("neck", "head", "skull")):
+                col = HEAD_COLOUR
+            else:
+                col = SPINE_COLOUR
+            a = 70 if dim else 235
+            x0, y0 = px(h)
+            x1, y1 = px(t)
+            dr.line([(x0, y0), (x1, y1)], fill=col + (a,), width=2 if dim else 4)
+            for x, y in ((x0, y0), (x1, y1)):
+                r = 2 if dim else 3
+                dr.ellipse([x - r, y - r, x + r, y + r], fill=col + (a,))
+    # anchors: white crosses, so a bad anchor is visible as one sitting off the limb
+    for key, l in anch["limbs"].items():
+        for j in ("hip", "knee", "foot"):
+            x, y = px(l[j])
+            dr.line([(x - 6, y), (x + 6, y)], fill=(255, 255, 255, 230), width=2)
+            dr.line([(x, y - 6), (x, y + 6)], fill=(255, 255, 255, 230), width=2)
+            dr.text((x + 7, y + 2), "%s.%s" % (key, j[0].upper()),
+                    fill=(255, 255, 255, 220))
+    img.save(path)
+    print("overlay:", path)
+
+
+STRIDE = {          # a walk key: diagonal pairs.  FL and HR swing, FR and HL plant
+    "leg_FL_1": -0.45, "leg_FL_2": 0.40, "leg_FL_3": -0.15,
+    "leg_FR_1": 0.16, "leg_FR_2": -0.20, "leg_FR_3": 0.06,
+    "leg_HL_1": 0.14, "leg_HL_2": -0.16, "leg_HL_3": 0.05,
+    "leg_HR_1": -0.42, "leg_HR_2": 0.36, "leg_HR_3": -0.14,
+    "spine_2": 0.03, "chest": -0.02, "head": 0.08,
+}
+
+
+def stride_test(ob, arm, outdir, lift=0.045):
+    """pose one walk key, then measure where the feet actually ended up.
+
+    Renders alone cannot answer 'is the foot on the ground' -- the mesh hides the
+    sole.  So the deformed foot bone tip is read out of the evaluated depsgraph
+    and compared with the scan's ground plane (z = -0.25).  A planted foot must
+    sit within a centimetre or two of it; a swinging foot must be clear of it.
+    """
+    import math
+    ground = -0.25
+    sc, cam = setup_stage(ob, res=760)
+    cd = cam.data
+
+    def foot_z():
+        bpy.context.view_layer.update()
+        out = {}
+        for k in ("FL", "FR", "HL", "HR"):
+            pb = arm.pose.bones["leg_%s_3" % k]
+            t = arm.matrix_world @ pb.tail
+            out[k] = (t.y, t.z)
+        return out
+
+    rest = foot_z()
+    print("\nstride test (ground plane z = %.3f)" % ground)
+    print("  rest   " + "  ".join("%s y%+.3f z%+.3f" % (k, v[0], v[1])
+                                   for k, v in rest.items()))
+
+    for nm, ang in STRIDE.items():
+        pb = arm.pose.bones.get(nm)
+        if pb:
+            pb.rotation_mode = "XYZ"
+            pb.rotation_euler.x = ang
+    bpy.context.view_layer.update()
+    posed = foot_z()
+
+    # the two planted feet in this key are FR and HL; their tips must stay put
+    print("  stride " + "  ".join("%s y%+.3f z%+.3f (dy %+.3f dz %+.3f)"
+                                  % (k, v[0], v[1], v[0] - rest[k][0], v[1] - rest[k][1])
+                                  for k, v in posed.items()))
+    for k, v in posed.items():
+        planted = k in ("FR", "HL")
+        note = ""
+        if planted and abs(v[1] - ground) > 0.05:
+            note = "  <-- PLANTED FOOT OFF THE GROUND by %.0f mm" % (abs(v[1] - ground) * 1000)
+        elif not planted and v[1] - ground < 0.01:
+            note = "  <-- SWINGING FOOT DRAGGING (%.0f mm)" % ((v[1] - ground) * 1000)
+        print("    %-3s %s" % (k, note or "ok"))
+
+    views = [("side", Vector((3, 0, 0))), ("three_q", Vector((0.72, -0.86, 0.46)))]
+    os.makedirs(outdir, exist_ok=True)
+    for name, off in views:
+        cd.type = "ORTHO" if name == "side" else "PERSP"
+        cd.ortho_scale = 1.15
+        cd.lens = 55
+        cam.location = off
+        cam.rotation_euler = (-off).to_track_quat("-Z", "Y").to_euler()
+        for tag in ("rest", "stride"):
+            if tag == "stride":
+                for nm, ang in STRIDE.items():
+                    pb = arm.pose.bones.get(nm)
+                    if pb:
+                        pb.rotation_euler.x = ang
+            else:
+                for pb in arm.pose.bones:
+                    pb.rotation_euler = (0, 0, 0)
             bpy.context.view_layer.update()
-        sc.render.filepath = os.path.join(path, "%s.png" % tag)
+            f = os.path.join(outdir, "stride_%s_%s.png" % (name, tag))
+            sc.render.filepath = f
+            bpy.ops.render.render(write_still=True)
+            print("  wrote", f)
+
+
+def render_overlays(ob, arm, anch, outdir):
+    os.makedirs(outdir, exist_ok=True)
+    res = 760
+    sc, cam = setup_stage(ob, res=res)
+    cd = cam.data
+    views = [
+        ("top", "ORTHO", Vector((0, 0, 3)), Vector((0, 1, 0))),
+        ("side", "ORTHO", Vector((3, 0, 0)), Vector((0, 0, 1))),
+        ("front", "ORTHO", Vector((0, -3, 0)), Vector((0, 0, 1))),
+        ("three_q", "PERSP", Vector((0.72, -0.86, 0.46)), None),
+    ]
+    for name, kind, off, up in views:
+        cd.type = kind
+        cd.ortho_scale = 1.24
+        cd.lens = 55
+        cam.location = off
+        cam.rotation_euler = (-off).to_track_quat("-Z", "Y").to_euler()
+        f = os.path.join(outdir, "overlay_%s.png" % name)
+        sc.render.filepath = f
         bpy.ops.render.render(write_still=True)
-    print("test renders in", path)
+        draw_overlay(sc, cam, arm, anch, f, res=res)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--in", dest="src", required=True)
+    ap.add_argument("--anchors", default=os.path.join(HERE, "anchors_quad.json"))
+    ap.add_argument("--out", default="creature_asset/creature_rigged_quad.glb")
+    ap.add_argument("--overlay", default=None)
+    ap.add_argument("--stride-test", default=None)
+    ap.add_argument("--no-bind", action="store_true")
+    ap.add_argument("--no-snap", action="store_true")
+    ap.add_argument("--falloff", type=float, default=4.0,
+                    help="weight falloff power; higher = more segmented joints")
+    ap.add_argument("--no-export", action="store_true")
+    a = ap.parse_args()
+
+    clear()
+    bpy.ops.import_scene.gltf(filepath=a.src)
+    ob = [o for o in bpy.data.objects if o.type == "MESH"][0]
+    bpy.context.view_layer.update()
+    lo, hi = bounds(ob)
+    centre = (lo + hi) / 2
+    print("geometry bbox %.3f x %.3f x %.3f  centre (%.3f, %.3f, %.3f)"
+          % (hi.x - lo.x, hi.y - lo.y, hi.z - lo.z, centre.x, centre.y, centre.z))
+    print("z range %.3f .. %.3f" % (lo.z, hi.z))
+
+    anch = load_anchors(a.anchors, ob, centre)
+    check_anchors(ob, anch)
+    arm = build_armature(anch)
+
+    if not a.no_bind:
+        bind(ob, arm, falloff=a.falloff)
+
+    # EXPORT FIRST.  Everything below replaces the creature's PBR material with a
+    # clay one for the diagnostic renders, and an earlier version exported after
+    # that -- the GLB came out with one flat material, no textures, no armature
+    # and no vertex groups (4.3 MB of unrigged mesh).
+    if not a.no_export:
+        out = a.out if os.path.isabs(a.out) else os.path.join(ROOT, a.out)
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        bpy.ops.object.select_all(action="DESELECT")
+        for o in (ob, arm):
+            o.select_set(True)
+        bpy.context.view_layer.objects.active = arm
+        bpy.ops.export_scene.gltf(filepath=out, export_format="GLB", export_apply=False,
+                                  export_yup=True, use_selection=True,
+                                  export_skins=True, export_animations=False)
+        print("wrote %s (%.1f MB)" % (out, os.path.getsize(out) / 1e6))
+
+    if a.overlay:
+        render_overlays(ob, arm, anch, a.overlay)
+    if a.stride_test:
+        stride_test(ob, arm, a.stride_test)
 
 
 if __name__ == "__main__":
-    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    args = (sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv
+            else sys.argv[1:])
     sys.argv = [sys.argv[0]] + args
     main()

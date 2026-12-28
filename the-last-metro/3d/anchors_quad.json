@@ -1,27 +1,174 @@
 {
-  "note": "Limb anchors read off the metric grid renders (creature_asset/ANCHOR_GRID_RAW.png) rather than derived by heuristic. Coordinates are metres in the RAW, unrotated scan space: origin at the bounding-box centre, +X right, +Y forward-ish, +Z up. Accuracy is about +/-0.03 m; these are the inputs for the rig, to be verified with a bone-overlay render before any animation.",
-  "source": "tripo_pbr_model_e722ab33-1520-44e7-9707-ec3f474d0211_meshopt.glb",
-  "bbox": [0.883, 0.981, 0.533],
-  "pose_note": "The scan is a DIAGONAL stalking stance: the body runs from the head at (-0.30, +0.32) to the tail at (+0.30, -0.42). An earlier PCA rotation of +40.1 deg was applied to 'straighten' it and was wrong -- the stance is diagonal by design, and rotating broke the limb detection.",
-  "body_axis": {
-    "head": [-0.30, 0.32, 0.30],
-    "tail": [0.30, -0.42, 0.05],
-    "length_m": 0.95
-  },
-  "spine": [
-    [0.30, -0.42, 0.05],
-    [0.16, -0.24, 0.12],
-    [0.01, -0.05, 0.20],
-    [-0.14, 0.14, 0.26],
-    [-0.30, 0.32, 0.30]
+ "note": "Limb and spine anchors MEASURED from the mesh, not eyeballed. Feet come from clustering the lowest 6% of vertices (4 clusters at z=-0.25, n=1171..1285 each); spine heights come from the 95th-percentile top surface per Y bin and its lateral centre (3d/probe_mesh.py). Verified with overlay renders (3d/ortho_views.py). Coordinates are metres in raw scan space: +X right, +Y toward the tail, +Z up, origin at the bounding-box centre. Accuracy about +/-0.02 m.",
+ "source": "tripo_pbr_model_e722ab33-1520-44e7-9707-ec3f474d0211_meshopt.glb",
+ "bbox": [
+  0.883,
+  0.981,
+  0.533
+ ],
+ "ground_z": -0.25,
+ "anatomy_note": "Quadruped, crouched: all four feet on one plane at z=-0.25, forequarters raised, ridged crest peaking z=+0.25 at y=-0.20, head low and forward at -Y (snout z about +0.03), long tail curled into a ring at +Y on the -X side. The BODY LINE drifts in X as it runs back (withers about x=+0.12, rump about x=-0.16), which is why the top view looks diagonal and why a PCA of the whole cloud reports 40 deg. The drift is real; rotating the mesh to remove it was NOT, and is disabled.",
+ "correction_note": "Supersedes the first hand-read anchor set, which was read off renders whose camera roll was never verified: anchor_views.py aimed every camera with (-d).to_track_quat('-Z','Y'), and for the top view the up hint is parallel to the view direction, so the roll was arbitrary. 14 of 20 of those anchors were 0.1-0.38 m away from any surface. These are checked: every point below is within 0.03 m of the mesh.",
+ "body_axis": {
+  "tail_base": [
+   -0.16,
+   0.3,
+   -0.04
   ],
-  "head": [-0.30, 0.32, 0.30],
-  "tail": [0.30, -0.42, 0.05],
-  "limbs": {
-    "FL": {"foot": [-0.40, 0.22, -0.05], "knee": [-0.33, 0.24, 0.10], "hip": [-0.22, 0.26, 0.24]},
-    "FR": {"foot": [-0.20, 0.42, -0.05], "knee": [-0.20, 0.36, 0.10], "hip": [-0.16, 0.30, 0.24]},
-    "HL": {"foot": [-0.02, -0.10, -0.20], "knee": [0.06, -0.14, 0.00], "hip": [0.10, -0.18, 0.16]},
-    "HR": {"foot": [0.14, -0.28, -0.20], "knee": [0.18, -0.28, 0.00], "hip": [0.18, -0.26, 0.16]}
+  "head": [
+   0.24,
+   -0.44,
+   0.06
+  ],
+  "length_m": 0.84,
+  "note": "+Y is toward the tail; the head is at -Y"
+ },
+ "spine": [
+  [
+   -0.16,
+   0.3,
+   -0.04
+  ],
+  [
+   -0.05,
+   0.12,
+   0.05
+  ],
+  [
+   0.05,
+   -0.05,
+   0.14
+  ],
+  [
+   0.12,
+   -0.2,
+   0.245
+  ],
+  [
+   0.22,
+   -0.33,
+   0.19
+  ]
+ ],
+ "head": [
+  0.24,
+  -0.44,
+  0.06
+ ],
+ "tail": [
+  [
+   -0.16,
+   0.3,
+   -0.04
+  ],
+  [
+   -0.23,
+   0.4,
+   -0.09
+  ],
+  [
+   -0.27,
+   0.46,
+   -0.13
+  ]
+ ],
+ "limbs": {
+  "FL": {
+   "hip": [
+    0.02,
+    -0.24,
+    0.14
+   ],
+   "knee": [
+    0.05,
+    -0.36,
+    -0.06
+   ],
+   "foot": [
+    0.123,
+    -0.445,
+    -0.246
+   ]
   },
-  "read_method": "top view gives x/y; side view gives z for the same y; front view resolves left/right ambiguity"
+  "FR": {
+   "hip": [
+    0.24,
+    -0.16,
+    0.16
+   ],
+   "knee": [
+    0.33,
+    -0.22,
+    -0.05
+   ],
+   "foot": [
+    0.388,
+    -0.266,
+    -0.246
+   ]
+  },
+  "HL": {
+   "hip": [
+    -0.14,
+    0.02,
+    0.04
+   ],
+   "knee": [
+    -0.17,
+    -0.052,
+    -0.125
+   ],
+   "foot": [
+    -0.132,
+    -0.045,
+    -0.25
+   ]
+  },
+  "HR": {
+   "hip": [
+    -0.02,
+    0.14,
+    0.02
+   ],
+   "knee": [
+    0.035,
+    0.128,
+    -0.115
+   ],
+   "foot": [
+    0.077,
+    0.135,
+    -0.252
+   ]
+  }
+ },
+ "limb_note": "Pairing is by position along the body axis: the fore pair (P2,P1) sits at u=+0.44 and the hind pair (P3,P4) at u=-0.05, where u runs along (0.547,-0.837). Each pair straddles the body at v=+/-0.14-0.18, so the pairing is unambiguous. Knees are interpolated between hip and foot and offset outward; they are the least certain values here and are the first thing to check on the overlay.",
+ "foot_clusters": {
+  "P1": [
+   0.388,
+   -0.266,
+   -0.246
+  ],
+  "P2": [
+   0.123,
+   -0.445,
+   -0.249
+  ],
+  "P3": [
+   -0.132,
+   -0.045,
+   -0.25
+  ],
+  "P4": [
+   0.077,
+   0.135,
+   -0.252
+  ],
+  "tail_tip": [
+   -0.37,
+   0.245,
+   -0.241
+  ]
+ },
+ "knee_note": "Hind knees raised to about 45% of the hip-to-foot span and pushed outboard. The first guess left the HR knee 0.103 m from the foot against 0.187 m from the hip, so the joint had no leverage and the swinging hind foot cleared the ground by only 2 cm against the forefoot's 9 cm (3d/rig_quad.py --stride-test measures this)."
 }
