@@ -1204,3 +1204,43 @@ with meshoptimizer, textures resized to 1024, orientation normalised. The usable
 asset is `3d/assets/creature_quad.glb` (4.1 MB, 129,817 tris). `prep_creature.py`
 documents the pipeline; note that Blender **OOM-kills on the 5M-triangle import**
 (exit 137), so decimation must happen in Node, not in Blender.
+
+### §34 Quadruped rig — progress and the blocker
+
+**The right file is B, `e722ab33`.** Rendered from six angles
+(`creature_asset/_creature_b_views.png`): a low, long-bodied quadruped —
+ridged spine, two forelimbs with long claws, hind limbs, tail. 0.98 m long,
+0.53 m tall. This is the creature the brief describes; A (`220f2591`) is the
+upright one already in the film.
+
+**Pipeline built and working** (`3d/prep_creature.py`, `3d/rig_quad.py`):
+
+1. meshopt decompression in Node — Blender's glTF importer cannot read
+   `EXT_meshopt_compression` at all, and Blender OOM-kills on the 5M-triangle
+   import (exit 137), so decimation must happen outside Blender.
+2. meshoptimizer simplify: 4,968,528 -> 140,000 triangles, textures to 1024.
+3. PCA body-axis alignment (the scan sits **40.1 degrees** off the Y axis — the
+   torso drifts from +X/-Y at the top to full width at the floor, so a rig built
+   on the bounding box pointed the spine across the animal).
+4. 23-bone armature: 5 spine, neck/head/skull, 3 tail, four 3-segment legs.
+5. Weights computed from distance to bone segments — `ARMATURE_AUTO` returned
+   **100% unweighted** on this scan because it is non-manifold and heat
+   weighting has no volume to diffuse through. The computed bind leaves
+   **0 / 82,111 vertices unweighted**.
+
+**The blocker.** The scan includes a **flat slab of ground**. Measured: the
+bottom 10% of vertices (9,296 of them) spans the entire 0.88 x 0.98 m footprint.
+So every "foot" the detector found was a point on flat floor, not a limb, and
+all four landed within 6 cm of each other. The leg bones therefore point at the
+floor under the belly instead of at the four limbs, and the test pose
+(`creature_asset/_rigtest/compare.png`) shows stretching at the shoulder rather
+than a jointed leg lift.
+
+**Fix, next:** delete the ground slab (faces whose vertices all sit within ~6% of
+minimum height and spread wider than the body), re-derive the four limbs from
+what remains, rebuild the leg chains, then write the gait layer
+(walk / crawl / stalk / lunge with planted feet) and swap it into the creature
+shots.
+
+Nothing has been integrated into the film yet: every creature shot still uses the
+old upright rig, so no shot is currently in a broken state.
