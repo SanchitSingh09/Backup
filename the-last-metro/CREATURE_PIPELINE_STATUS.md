@@ -1064,3 +1064,21 @@ the 90 minutes quoted earlier.
 
 **Where it does not help:** the darkest carriage shots still hide most of this.
 That is exposure, and lifting it would brighten the film — not done.
+
+### §29 Detail pass across all 24 shots (preview)
+
+`creature_asset/REALISM_ENV_DETAIL_ALL24.png` — every shot at 400x225 / 12 spp,
+two frames each, brightest frame selected per shot (s01 frame 0 is a fade from
+black). Wall time **2 h 40 min**, which confirms the cost estimate in §28:
+station shots dominate at ~9 min per frame, carriage shots ~1 min.
+
+City shots (s17-s22) were never passing through the emissive clamp, which is why
+they were the blown-out panels in every previous sheet. `polish.tame_emissives`
+is now applied there too: s20 100 -> 88, s21 86 -> 82, s19 92 -> 88. The lamp
+cores still read hot because they are geometry as well as emission, but the
+white holes are reduced.
+
+The two brightest frames left are **s04 (130)** and **s05 (130)** — the arrival
+and the claws-on-tunnel-wall shots. Those are local highlights (train lamp, wet
+wall under a practical), not whole-frame exposure, and they sit inside the
+approved look rather than outside it.

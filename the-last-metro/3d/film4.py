@@ -490,6 +490,7 @@ def s17_breakout(n):
     train = sets3.build_train(x=0.0, city=True)
     base = {o.name: o.location.y for o in train}
     setup_fog((0.115, 0.048, 0.021), 26.0, 150.0, fog_max=0.60)
+    polish.tame_emissives(limit=1.0, fixture_scale=0.85)
     cam = camera((9.0, 8.0, 5.0), lens=40)
     for f in range(n):
         u = f / (n - 1)
@@ -505,6 +506,7 @@ def s18_giant(n):
     """city wide: the giant between the towers"""
     L = sets3.build_city()
     setup_fog((0.120, 0.050, 0.022), 28.0, 170.0, fog_max=0.58)
+    polish.tame_emissives(limit=1.0, fixture_scale=0.85)
     cam = camera(lens=50)
     giant = Creature(location=(-9.0, 106.0, 0.0), yaw=math.pi * 0.75, scale=4.2)
     sets3.add_point((-26.0, 98.0, 34.0), 5200, (1.0, 0.50, 0.20), 3.0)
@@ -536,6 +538,7 @@ def s19_facade_watch(n):
     sets3.add_area((3.5, 38.0, 9.0), (0.9, 0.0, -0.9), 1200, 6.0, (0.42, 0.58, 0.90))
     cre = Creature(location=(11.5, 40.0, 6.2), yaw=math.pi * 1.5, scale=1.1)
     rim = creep_rim(cre, power=2000, offset=(1.6, 2.0, 1.2), color=(1.0, 0.55, 0.25))
+    polish.tame_emissives(limit=1.0, fixture_scale=0.85)
     cam = camera((2.0, 24.0, 3.0), lens=52)
     for f in range(n):
         u = f / (n - 1)
@@ -553,6 +556,7 @@ def s20_crawler(n):
     setup_fog((0.130, 0.052, 0.021), 18.0, 95.0, fog_max=0.55)
     cre = Creature(location=(0.0, 62.0, 0.0), yaw=0.0, scale=1.35)
     rim = creep_rim(cre, power=1600, offset=(1.2, 2.6, 1.6), color=(1.0, 0.58, 0.3))
+    polish.tame_emissives(limit=1.0, fixture_scale=0.85)
     cam = camera((3.2, 44.0, 1.5), lens=44)
     for f in range(n):
         u = f / (n - 1)
@@ -573,6 +577,7 @@ def s21_clinger_swipe(n):
     setup_fog((0.125, 0.050, 0.020), 16.0, 88.0, fog_max=0.52)
     cre = Creature(location=(6.4, 34.0, 0.4), yaw=math.pi * 1.5, scale=1.0)
     rim = creep_rim(cre, power=1500, offset=(-1.6, 1.6, 1.0), color=(1.0, 0.6, 0.3))
+    polish.tame_emissives(limit=1.0, fixture_scale=0.85)
     cam = camera((2.1, 22.0, 2.35), lens=40)
     for f in range(n):
         u = f / (n - 1)
@@ -602,6 +607,7 @@ def s22_roof(n):
     setup_fog((0.110, 0.045, 0.019), 12.0, 68.0, fog_max=0.50)
     cre = Creature(location=(0.0, 46.0, 3.45), yaw=0.0, scale=1.0)
     rim = creep_rim(cre, power=1800, offset=(0.0, 2.4, 1.0), color=(1.0, 0.55, 0.28))
+    polish.tame_emissives(limit=1.0, fixture_scale=0.85)
     cam = camera((6.2, 30.0, 1.6), lens=34)
     for f in range(n):
         u = f / (n - 1)
