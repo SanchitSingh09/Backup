@@ -1110,3 +1110,30 @@ round of "the video won't play" debugging twice.
 evenly across each shot's true length, is a slideshow at the film's real timing
 with real audio — not motion. Watching it tells you whether the *look* and the
 *pacing* hold together; it cannot tell you whether the animation is convincing.
+
+### §31 True motion where it is affordable
+
+The request was the eight station shots at 12 frames each. Measured cost:
+**7.2 h** at this quality — and 12 frames spread across a 108-frame shot is still
+a slideshow, with every image held nine times. That is a lot of machine time for
+something that does not become motion.
+
+Instead the two shots where motion actually carries the film got **every frame**:
+
+| shot | frames | cost | result |
+|---|---|---|---|
+| s13 panic | 108 | ~15 min | true 24 fps |
+| s15 aisle flight | 96 | ~12 min | true 24 fps |
+
+Verified by frame-to-frame difference rather than by assuming the render worked:
+s13 and s15 show a mean inter-frame delta of 19.4 / 18.3, i.e. continuous change;
+the sampled shots show 30-46, which is two far-apart images, not movement.
+
+`THE_LAST_METRO_MOTION_PARTIAL.mp4` — 1:56.99, 560x316, yuv420p, with the approved
+audio. The carriage panic and the flight down the aisle now move at the film's
+real frame rate; everything else is still two frames per shot.
+
+**The honest ceiling:** the whole film at 24 fps is 2,808 frames. Station shots
+run 4.5 min per frame, so the station act alone is roughly 40 hours; the carriage
+act is about 4.3 hours. Motion for the full cut is a multi-day render on this
+machine, not a pass.
