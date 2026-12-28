@@ -1775,3 +1775,50 @@ Render recipe for the extra angles (256x144, 6 spp, about 4 minutes each):
         --res 256 --samples 6 --cam side
     python3 3d/showcase_sheet.py creature_asset/_showcase_side \
         --mp4 creature_asset/CREATURE_SHOWCASE_SIDE.mp4
+
+## §46 — Refining the tucked stance, and two more measurement faults
+
+Section 45 exposed the cost of the tuck head-on: the forelimbs splayed wide and
+the chest rode low.  Two attempts to fix it, one kept and one reverted.
+
+**Reverted — IK pole targets.**  With legs this straight the bend plane is
+undefined and Blender picks the outward one, which is where the splay comes from.
+Poles placed behind each hip force the elbows to break backwards, which reads
+better, but the cost was measurable: worst edge stretch went from 9.2:1 to 16.4:1
+and the slide from 21.7 mm to 45.1 mm.  Not worth a cosmetic gain.
+
+**Kept — bias the tuck rearward.**  The span shrinks by the same amount whichever
+direction the foot comes toward its hip, so the tuck can be taken out of the
+fore-aft stance instead of out of the width.  `TUCK_WIDTH = 0.35` makes the tuck
+85% fore-aft:
+
+| | before | after |
+|---|---|---|
+| forefoot width change | 22 mm inward | **9 mm inward** |
+| foreleg stride budget | 109 / 124 mm | **107 / 122 mm** |
+
+Nearly all of the stride, a third of the narrowing.
+
+### Two measurement faults fixed on the way
+
+1. **The validator was reading a stale depsgraph.**  It reported 207 mm of
+   penetration on a frame where the mesh, evaluated directly, was 37 mm.  It now
+   forces a view-layer update before evaluating, and every number in this
+   document from here on is from the corrected harness.
+2. **The body was being jerked at behaviour boundaries.**  The intended speed
+   steps by 0.081 m/s in one 4 ms sample when a behaviour hands over, which
+   differentiates to 19.5 m/s^2; that pitched the chest and put the skull 208 mm
+   through the floor for two frames.  The drive is now low-passed at ~90 ms
+   before being differenced.  A body of this size cannot jerk, so this is a fix
+   to the model as much as to the code.
+
+### Current state of the whole take
+
+| measure | worst |
+|---|---|
+| slide while planted | 21.1 mm (both hits inside transition blends) |
+| planted foot off the floor | 4.8 mm |
+| penetration | -80.5 mm (the belly, in the run) |
+| strain | 0.95 of chain length |
+| worst edge stretch | 9.5:1 |
+| balance | inside the support polygon on every frame |

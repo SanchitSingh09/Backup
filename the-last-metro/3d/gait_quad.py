@@ -192,7 +192,10 @@ class Quad:
         """
         p = self.rest[k].copy()
         hip = self.hip[k]
-        d = Vector((p.x - hip.x, p.y - hip.y, 0.0))
+        # bias the tuck rearward: the span shrinks by the same amount whichever
+        # way the foot comes toward the hip, so take it out of the fore-aft
+        # stance rather than out of the width, which is what reads head-on
+        d = Vector(((p.x - hip.x) * TUCK_WIDTH, p.y - hip.y, 0.0))
         if d.length > 1e-6:
             d.normalize()
             p.x -= d.x * STANCE_TUCK.get(k, 0.0)
@@ -519,6 +522,7 @@ def main():
 # animal's legs are 0.452 m (fore) and 0.295 m (hind) and dead straight at rest.
 # stance refinement: how far each foot is tucked toward its hip (metres)
 STANCE_TUCK = {"FL": 0.050, "FR": 0.050, "HL": 0.015, "HR": 0.015}
+TUCK_WIDTH = 0.35      # share of the tuck taken out of the stance width
 
 LUNGE_T = 1.40
 

@@ -117,6 +117,9 @@ def main():
     for f in range(nframes):
         t = f / a.fps
         m.apply(t)
+        # without this the depsgraph can hand back the previous frame's mesh,
+        # which showed up as a phantom 207 mm of penetration at one boundary
+        bpy.context.view_layer.update()
         c = q.contact()
         stance = {}
         i, _ = m.sample(t)

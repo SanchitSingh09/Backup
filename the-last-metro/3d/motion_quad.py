@@ -380,16 +380,19 @@ class Motion:
         prev_v = 0.0
         for i in range(1, n):
             p = self.par[i]
-            # Body velocity and acceleration from the intended motion, not from
-            # frame-to-frame position deltas.  Differencing the pose made a step
-            # in speed at a behaviour boundary read as 175 m/s^2, which pitched
-            # the chest 0.33 rad down and drove the skull 243 mm under the floor
-            # for one frame.
-            v = p["speed"]
+            # Body velocity and acceleration from the intended motion, smoothed
+            # before differencing.  The intended speed can still step by 0.081
+            # m/s in one sample at a behaviour boundary, which differentiates to
+            # 19.5 m/s^2 and pitched the skull 208 mm under the floor for a
+            # frame.  A body of this size cannot jerk, so the drive is low-passed
+            # with a ~90 ms constant and nothing downstream sees the step.
+            a = min(1.0, dt / 0.09)
+            v = prev_v + (p["speed"] - prev_v) * a
             acc = (v - prev_v) / dt
             prev_v = v
-            yaw_rate = p["yaw_rate"]
-            dyaw = (yaw_rate - getattr(self, "_lyaw", 0.0)) / dt
+            lyaw = getattr(self, "_lyaw", p["yaw_rate"])
+            yaw_rate = lyaw + (p["yaw_rate"] - lyaw) * a
+            dyaw = (yaw_rate - getattr(self, "_lyaw", yaw_rate)) / dt
             self._lyaw = yaw_rate
             # the drive: what the body does to the things hanging off it
             # a one-sample spike in acc or dyaw throws the whole tail; these
