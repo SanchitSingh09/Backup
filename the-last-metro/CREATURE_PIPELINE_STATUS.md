@@ -1013,3 +1013,54 @@ Preview only: `3d/frames_polish/s08_0001.png`, compared in
 The carriage still reads dark. That is deliberate — the grade and the blackout
 beat depend on it — but if faces need to read harder, the fill is the dial, not
 the exposure.
+
+### §28 Environmental detail pass (all shots)
+
+New module `3d/detail.py`, called from the *shared* builders so every shot
+inherits it without touching a single camera or layout:
+
+    station.build_station   -> detail.station_deep(P, length)
+    interior.build_carriage -> detail.carriage_deep(P, length, origin)
+    sets3.build_train       -> detail.train_exterior(P, length, x)
+
+**Station.** Ceiling services (three pipe runs with brackets, a cable tray on
+hangers, junction boxes with indicator lamps, louvred vents), wall pathology
+(water seepage streaks with wet tips under the ceiling, kinked hairline cracks,
+chipped tile arrises, knee-height grime bands), floor (tile seams every 1.2 m, a
+worn walking lane, a drainage channel with a grated cover), track level
+(maintenance crates, spare sleepers over the rail, service lamps, oily puddles on
+the ballast) and platform-end railings.
+
+**Carriage.** Grab handles, bell pushes with indicator LEDs, ceiling diffuser
+grilles, a route display strip, window gasket frames, vertical panel joints,
+a worn lino lane with door scuffs, moquette wear patches on the cushions.
+
+**Train exterior.** Panel joints, rivet rows, door gaskets, destination blind,
+skirt grime and scrape marks.
+
+Two defects this pass produced, both caught by measuring rather than eyeballing:
+
+* **Window gaskets built as solid panels** covered the glass and cut the outside
+  light in the carriage — s09 fell from ~35 to **16.6** luma. Rebuilt as four
+  thin strips per window; it recovered to 18.2, which is where that shot
+  actually sits.
+* **The worn walking lane was brighter than the floor it sat on** (0.098 vs 0.082
+  base, roughness 0.42), so it read as a polished stripe down the platform.
+  Dropped to 0.080 at roughness 0.55.
+
+Measured preview luma, all within the established cold range and none brightened:
+
+| shot | luma | what reads |
+|---|---|---|
+| s01 platform wide | 47.6 | ceiling services, seams, wear lane |
+| s02 bench detail | 45.8 | pipes, junction boxes, vents, benches |
+| s10 window | 48.5 | train joints behind glass |
+| s16 aisle lunge | 36.4 | grab poles, diffusers, floor wear |
+| s09 seated car | 18.2 | gasket frames, handles, seat wear |
+
+**Cost note:** station shots went from ~3 min to ~8-9 min per frame at 400x225
+because of the object count, so a full 24-shot preview is nearer 2.5-3 hours than
+the 90 minutes quoted earlier.
+
+**Where it does not help:** the darkest carriage shots still hide most of this.
+That is exposure, and lifting it would brighten the film — not done.

@@ -17,6 +17,7 @@ import bpy
 
 import lookdev
 import materials2 as M2
+import detail
 from geom import mat_basic
 from setkit import box, cyl
 
@@ -546,4 +547,5 @@ def build_station(length=70.0, detailed=True):
 
     lookdev.haze(size=(25, length + 4, 9), loc=(0, cy, 4.5),
                  density=float(os.environ.get("LMM_HAZE", "0.016")))
+    detail.station_deep(P, length)
     return length, lights

@@ -18,6 +18,8 @@ from mathutils import Vector
 from geom import mesh_object, mat_basic, mat_emit, mat_concrete, tube
 from creature import passenger_mesh
 import lookdev
+import materials2 as M2
+import detail
 
 
 # ------------------------------------------------------------------ helpers
@@ -230,8 +232,13 @@ def _crowd_silhouette(n=20, length=50.0, seed=3, xr=(-1.2, 3.0), yr=(4.0, None),
 
 
 # -------------------------------------------------------------------- train
+_TRAIN_P = None
+
+
 def build_train(length=26.0, x=-5.2, city=False):
     init_materials()
+    global _TRAIN_P
+    _TRAIN_P = M2.build_palette(0.7)
     body_m = mat_basic("trainbody", (0.26, 0.28, 0.30), rough=0.32, metal=0.6)
     win_m = mat_emit("trainwin", (0.85, 0.90, 0.98), 1.15) if not city else \
         mat_emit("trainwin_city", (1.0, 0.62, 0.30), 1.0)
@@ -248,6 +255,7 @@ def build_train(length=26.0, x=-5.2, city=False):
     for y in (-length / 2 + 4, length / 2 - 4):
         objs.append(box(f"bogie{y}", (x, y, 0.55), (2.2, 2.0, 0.7),
                         mat_basic("bogie", (0.06, 0.06, 0.07), rough=0.7)))
+    detail.train_exterior(_TRAIN_P, length, x)
     return objs
 
 

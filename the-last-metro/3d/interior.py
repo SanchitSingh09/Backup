@@ -29,6 +29,7 @@ API mirrors the block-out so shots do not change:
 """
 import bpy, math, os, random
 import materials2 as M2
+import detail
 
 TAU = math.pi * 2
 
@@ -420,4 +421,5 @@ def build_carriage(length=18.0, origin=(0.0, 0.0, 0.0), clear_glass=False,
         for side in (-1, 1):
             o.append(box("os_band%d" % side, (ox + side * 6.0, oy, oz + 1.6),
                          (0.1, length * 2.2, 3.2), em))
+    detail.carriage_deep(P, length, origin)
     return o
