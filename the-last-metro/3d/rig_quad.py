@@ -24,32 +24,77 @@ def clear():
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
+def strip_ground(ob, frac=0.035):
+    """Remove the slab of floor the photogrammetry captured with the creature.
+
+    Measured before removal: the bottom 10% of vertices spans the whole 0.88 x
+    0.98 m footprint, so every "foot" landed on flat ground.  Faces whose
+    vertices all sit within `frac` of the minimum height are deleted; the
+    threshold is tightened if it would eat more than a third of the mesh.
+    """
+    import bmesh
+    me = ob.data
+    mw = ob.matrix_world
+    zs = [(mw @ v.co).z for v in me.vertices]
+    lo, hi = min(zs), max(zs)
+    H = hi - lo
+    for f in (frac, frac * 0.7, frac * 0.5):
+        thr = lo + H * f
+        bm = bmesh.new()
+        bm.from_mesh(me)
+        bm.verts.ensure_lookup_table()
+        doom = []
+        for face in bm.faces:
+            if all((mw @ v.co).z < thr for v in face.verts):
+                doom.append(face)
+        if not doom:
+            bm.free()
+            continue
+        frac_faces = len(doom) / max(1, len(bm.faces))
+        if frac_faces > 0.34 and f > frac * 0.5:
+            bm.free()
+            continue
+        bmesh.ops.delete(bm, geom=doom, context="FACES")
+        bm.to_mesh(me)
+        bm.free()
+        me.update()
+        print("stripped ground: %.0f%% of faces below z=%.3f" % (frac_faces * 100, thr))
+        return True
+    print("strip_ground: nothing removed")
+    return False
+
+
 def world_verts(ob):
     mw = ob.matrix_world
     return [mw @ v.co for v in ob.data.vertices]
 
 
 def cluster_feet(verts, lo_z, hi_z):
-    """four feet: one per quadrant, refined inside that quadrant only.
+    """four limb tips, one per quadrant.
 
-    Free k-means collapsed two centroids into the same quadrant and the limbs
-    sprawl diagonally, so each quadrant is seeded with its own lowest vertex and
-    stays there."""
-    low = [v for v in verts if v.z <= lo_z + (hi_z - lo_z) * 0.20]
-    if len(low) < 400:
+    The lowest points are not the feet: this scan has the belly resting on the
+    floor and the limbs held out to the sides, so the lowest vertices cluster
+    under the body (measured: all four within 6 cm of each other).  The limbs are
+    found instead as the furthest-from-centre vertex in each quadrant, which is
+    where the claws actually are.
+    """
+    H = hi_z - lo_z
+    zmax = lo_z + H * 0.62                      # ignore the spine ridge
+    body = [v for v in verts if v.z < zmax]
+    if len(body) < 400:
         return None
-    cx = sum(v.x for v in low) / len(low)
-    cy = sum(v.y for v in low) / len(low)
+    cx = sum(v.x for v in body) / len(body)
+    cy = sum(v.y for v in body) / len(body)
     quads = {}
-    for v in low:
+    for v in body:
         key = ("F" if v.y > cy else "B") + ("L" if v.x < cx else "R")
         quads.setdefault(key, []).append(v)
     if len(quads) < 4:
         return None
     out = {}
     for key, vs in quads.items():
-        tip = min(vs, key=lambda v: v.z)
-        near = [v for v in vs if (v - tip).length < 0.18]
+        tip = max(vs, key=lambda v: (v.x - cx) ** 2 + (v.y - cy) ** 2 - 2.0 * (v.z - lo_z) ** 2)
+        near = [v for v in vs if (v - tip).length < 0.10]
         acc = Vector((0, 0, 0))
         for v in near:
             acc += v
@@ -102,6 +147,14 @@ def main():
     hi = Vector((max(v.x for v in vs), max(v.y for v in vs), max(v.z for v in vs)))
     print("aligned by %.1f deg -> bbox %.2f x %.2f x %.2f"
           % (math.degrees(angle), hi.x - lo.x, hi.y - lo.y, hi.z - lo.z))
+
+    strip_ground(ob)
+    bpy.context.view_layer.update()
+    vs = world_verts(ob)
+    lo = Vector((min(v.x for v in vs), min(v.y for v in vs), min(v.z for v in vs)))
+    hi = Vector((max(v.x for v in vs), max(v.y for v in vs), max(v.z for v in vs)))
+    print("creature-only bbox %.2f x %.2f x %.2f"
+          % (hi.x - lo.x, hi.y - lo.y, hi.z - lo.z))
 
     feet = cluster_feet(vs, lo.z, lo.z + (hi.z - lo.z) * 0.22)
     if not feet or len(feet) < 4:

@@ -1244,3 +1244,30 @@ shots.
 
 Nothing has been integrated into the film yet: every creature shot still uses the
 old upright rig, so no shot is currently in a broken state.
+
+### §35 Quadruped rig, iteration 2
+
+Ground strip added and run: only **3% of faces** removed below z=-0.248 and the
+bbox barely moved (0.53 -> 0.52 m), so the wide low geometry was **not** a floor
+slab — it is the creature's own sprawl: the belly rests on the ground and the
+limbs are held out sideways. That kills the earlier "floor slab" reading.
+
+Feet were therefore re-derived as **lateral limb tips** (furthest-from-centre
+vertex per quadrant, spine ridge excluded above 62% height). Result:
+
+    BR (0.40, -0.25)   BL (0.09, -0.45)
+    FL (-0.41, 0.45)   FR (0.10, 0.14)
+
+Better than the previous collapse, but still wrong: a quadruped's four contacts
+should be roughly symmetric about the centre line, and two of these (BL, FR) sit
+near the middle of the body. The quadrant split cannot tell a limb from a tail or
+a claw, and this animal's geometry is asymmetric in its scan pose.
+
+Deformation (`creature_asset/REALISM_QUAD_RIGTEST.png`) reflects that: the posed
+frame lifts the front-right limb with visible soft stretching at the shoulder
+instead of a jointed swing. A photogrammetry shell has no edge loops at the
+joints, so weights alone cannot give a clean elbow.
+
+**Next step is explicit, not statistical:** place the twelve limb anchor points by
+hand from a bone-overlay render, verify each on top of the mesh, then build the
+chains from those anchors. That is a visual iteration, not another heuristic.
