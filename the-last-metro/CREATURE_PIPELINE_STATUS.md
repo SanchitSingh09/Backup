@@ -967,3 +967,24 @@ posture and pose, not from new faces. Station surfaces were already detailed
 (tiles, dado, cable tray, tactile edge, rails, sleepers, conductor rail, relay
 boxes, benches, posters, signage); the remaining flatness in s08's background is
 the bare platform-end wall, which is scene dressing rather than a missing system.
+
+### §26 Platform-end wall / tunnel portal dressing
+
+The wall behind the re-staged reveal was bare concrete — the one genuinely flat
+surface left in the station, and the one the camera stares at in s08.
+
+`station._dress_portal()` now runs at both platform ends and adds: a projecting
+portal surround (lintel, jambs, keystone), three nested stain collars that step
+darker toward the opening so the soot reads as a gradient without a translucent
+shader, hooded service ducts with hangers, cable bundles sagging down the jamb
+into the tunnel, a grime band and drain channel at the floor, and a warning plate.
+
+Because the track-side portal is off-frame in this shot, the **platform-side end
+wall** is dressed too: overhead duct with brackets, conduit drops, a red fire
+cabinet with cross panel, two notice boards carrying re-pinned paper, a louvred
+vent, a services door with handle, and a skirting line. `_soot()` is a procedural
+material — noise blotches over an uneven dark base at roughness 0.92, so it never
+takes a highlight.
+
+Preview only: `3d/frames_polish/s08_0001.png`, compared in
+`creature_asset/REALISM_PORTAL_DRESSING.png`.

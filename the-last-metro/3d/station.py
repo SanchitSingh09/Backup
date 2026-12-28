@@ -87,6 +87,139 @@ def _poster(name, loc, size, base, art, accent, facing=1, lit=0.0):
             M2.sign(name + "_r%d" % k, (0.78, 0.80, 0.84), 0.45, 0.5))
 
 
+# ------------------------------------------------------------------ portal
+def _soot(name, base=(0.055, 0.052, 0.048)):
+    """Concrete that has been breathing tunnel air for forty years: soot blotches
+    over an uneven base, roughness high so it never catches a highlight."""
+    m = bpy.data.materials.get(name) or bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    for n in list(nt.nodes):
+        nt.nodes.remove(n)
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    bsdf.inputs["Roughness"].default_value = 0.92
+    bsdf.inputs["Metallic"].default_value = 0.0
+    coord = nt.nodes.new("ShaderNodeTexCoord")
+    n1 = nt.nodes.new("ShaderNodeTexNoise")
+    n1.inputs["Scale"].default_value = 11.0
+    n1.inputs["Detail"].default_value = 9.0
+    n1.inputs["Roughness"].default_value = 0.72
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    ramp.color_ramp.elements[0].position = 0.34
+    ramp.color_ramp.elements[0].color = (0.012, 0.011, 0.011, 1)
+    ramp.color_ramp.elements[1].position = 0.72
+    ramp.color_ramp.elements[1].color = (*base, 1)
+    nt.links.new(coord.outputs["Object"], n1.inputs["Vector"])
+    nt.links.new(n1.outputs["Fac"], ramp.inputs["Fac"])
+    nt.links.new(ramp.outputs["Color"], bsdf.inputs["Base Color"])
+    nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    return m
+
+
+def _dress_portal(end, length, P):
+    """The tunnel mouth had a bare concrete face behind it.
+
+    Adds the things a real portal carries: a projecting surround with jambs and a
+    lintel, soot staining that darkens toward the opening, service ducts running
+    in overhead, cable bundles hanging down into the tunnel, a grime band at the
+    floor, and the warning plate nobody reads.
+    """
+    y = -4.0 if end == 0 else length - 6.0
+    face = y + (0.46 if end == 0 else -0.46)      # platform-facing side
+    inward = 1.0 if end == 0 else -1.0
+    soot = _soot("soot_%d" % end)
+    dark = P["concrete_dark"]
+
+    # stain collar: three nested frames stepping darker toward the opening, which
+    # reads as a gradient at distance without a translucent shader
+    for k, (w, h, tone) in enumerate([(9.4, 6.2, 0.9), (8.4, 5.6, 0.72), (7.6, 5.1, 0.55)]):
+        mm = mat_basic("stain_%d_%d" % (end, k), (0.02 * tone, 0.019 * tone, 0.018 * tone), rough=0.95)
+        box("stain_%d_%d" % (end, k), (TRACK_X, face + inward * 0.012 * (k + 1), 2.35),
+            (w, 0.02, h), mm)
+
+    # projecting surround
+    box("port_lintel_%d" % end, (TRACK_X, face + inward * 0.14, 4.62),
+        (10.2, 0.30, 0.42), dark)
+    for sx in (-1, 1):
+        box("port_jamb_%d_%d" % (end, sx), (TRACK_X + sx * 4.6, face + inward * 0.14, 2.30),
+            (0.42, 0.30, 4.7), dark)
+    box("port_key_%d" % end, (TRACK_X, face + inward * 0.30, 4.28), (1.5, 0.16, 0.30),
+        P["steel_dark"])
+
+    # service ducts crossing the face, with hangers, running into the tunnel
+    for k, (z, r, col) in enumerate([(4.15, 0.11, P["rust"]), (3.86, 0.08, P["steel_dark"])]):
+        box("duct_%d_%d" % (end, k), (0, face + inward * 0.05, z), (16.0, 0.16, 2 * r), col)
+        for i in range(6):
+            box("duct_h_%d_%d_%d" % (end, k, i), (-9.0 + i * 3.6, face + inward * 0.10, z + r + 0.10),
+                (0.05, 0.10, 0.24), P["steel_dark"])
+
+    # cable bundles hanging down the jamb into the tunnel, sagging
+    for k in range(5):
+        x = TRACK_X - 3.0 + k * 0.13
+        for i in range(7):
+            z = 4.0 - i * 0.42
+            sag = 0.06 * math.sin(i / 6.0 * math.pi)
+            box("cb_%d_%d_%d" % (end, k, i), (x + sag, face + inward * (0.05 + 0.02 * k), z),
+                (0.045, 0.045, 0.44), P["rubber"])
+
+    # grime band where the platform meets the wall, and a drain channel
+    box("grime_%d" % end, (0, face + inward * 0.03, 0.20), (16.0, 0.03, 0.40), soot)
+    box("drain_%d" % end, (TRACK_X, face + inward * 0.05, 0.03), (6.0, 0.30, 0.06),
+        P["steel_dark"])
+
+    # warning plate + plan number plate beside the mouth
+    box("warn_%d" % end, (TRACK_X + 4.05, face + inward * 0.06, 1.55), (0.44, 0.02, 0.34),
+        mat_basic("warnm_%d" % end, (0.62, 0.42, 0.06), rough=0.5))
+    box("warn_ink_%d" % end, (TRACK_X + 4.05, face + inward * 0.08, 1.62), (0.30, 0.01, 0.05),
+        mat_basic("warnink_%d" % end, (0.03, 0.03, 0.03), rough=0.4))
+    box("warn_ink2_%d" % end, (TRACK_X + 4.05, face + inward * 0.08, 1.50), (0.34, 0.01, 0.04),
+        mat_basic("warnink2_%d" % end, (0.03, 0.03, 0.03), rough=0.4))
+
+    # --- the platform-side end wall: what actually fills the frame here -------
+    px = TRACK_X + 5.2                     # start of the platform-side wall run
+    box("end_duct_%d" % end, (px + 3.6, face + inward * 0.10, 3.34),
+        (8.4, 0.14, 0.22), P["steel_dark"])
+    for i in range(5):
+        box("end_ducth_%d_%d" % (end, i), (px + 0.4 + i * 1.9, face + inward * 0.16, 3.20),
+            (0.05, 0.12, 0.26), P["steel_dark"])
+    for i in range(4):                     # conduit drops to the fittings below
+        x = px + 0.8 + i * 2.1
+        box("end_conduit_%d_%d" % (end, i), (x, face + inward * 0.06, 1.95),
+            (0.05, 0.05, 2.6), P["steel_dark"])
+    box("end_cab_%d" % end, (px + 1.1, face + inward * 0.12, 1.30), (0.62, 0.22, 0.86),
+        mat_basic("end_cabm_%d" % end, (0.32, 0.045, 0.045), rough=0.55))
+    box("end_cab_x_%d" % end, (px + 1.1, face + inward * 0.24, 1.30), (0.34, 0.01, 0.12),
+        mat_basic("end_cabxm_%d" % end, (0.82, 0.82, 0.80), rough=0.4))
+    box("end_cab_y_%d" % end, (px + 1.1, face + inward * 0.24, 1.30), (0.12, 0.01, 0.34),
+        mat_basic("end_cabym_%d" % end, (0.82, 0.82, 0.80), rough=0.4))
+    # notice boards: paper that has been re-pinned for years
+    for i in range(2):
+        nx = px + 3.0 + i * 1.5
+        box("end_notice_f_%d_%d" % (end, i), (nx, face + inward * 0.10, 2.05),
+            (1.10, 0.10, 0.78), P["steel_dark"])
+        box("end_notice_p_%d_%d" % (end, i), (nx, face + inward * 0.16, 2.05),
+            (1.00, 0.02, 0.68), mat_basic("end_noticepm_%d_%d" % (end, i),
+                                          (0.72, 0.70, 0.64), rough=0.85))
+        for k in range(4):
+            box("end_notice_s_%d_%d_%d" % (end, i, k),
+                (nx, face + inward * 0.175, 2.30 - k * 0.15),
+                (0.72 - 0.12 * (k % 2), 0.006, 0.05),
+                mat_basic("end_noticesm_%d_%d_%d" % (end, i, k), (0.14, 0.14, 0.16), rough=0.7))
+    # vent grille and a services door
+    box("end_vent_%d" % end, (px + 6.6, face + inward * 0.10, 3.55), (1.20, 0.10, 0.44),
+        P["steel_dark"])
+    for k in range(6):
+        box("end_ventl_%d_%d" % (end, k), (px + 6.6, face + inward * 0.16, 3.40 + k * 0.06),
+            (1.10, 0.02, 0.02), mat_basic("end_ventm_%d_%d" % (end, k), (0.05, 0.05, 0.055), rough=0.8))
+    box("end_door_%d" % end, (px + 8.3, face + inward * 0.09, 1.10), (0.92, 0.12, 2.10),
+        P["steel_dark"])
+    box("end_door_h_%d" % end, (px + 8.62, face + inward * 0.20, 1.05), (0.05, 0.05, 0.22),
+        P["rust"])
+    box("end_skirt_%d" % end, (px + 4.4, face + inward * 0.05, 0.09), (9.6, 0.05, 0.18),
+        P["steel_dark"])
+
+
 def build_station(length=70.0, detailed=True):
     P = M2.build_palette(0.62)
     P_POST.update(P)
@@ -261,6 +394,10 @@ def build_station(length=70.0, detailed=True):
                    0.25, (1.0, 0.25, 0.12) if end else (0.3, 1.0, 0.4), 14.0,
                    radius=0.06)
 
+
+    # --------------------------------------------------------- portal dressing
+    for end in (0, 1):
+        _dress_portal(end, length, P)
 
     # ------------------------------------------------- platform edge warnings
     # Nosing, white line, dashed warning paint and stencilled text.  These are
