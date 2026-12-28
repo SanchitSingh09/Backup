@@ -1705,3 +1705,37 @@ teleporting to it in a single frame (119 mm of slide), because the interval from
 the idle to the first real plant is not a cycle.  Seeding a plant at the moment
 the animal first moves turns it into a step; worst slide is now 63 mm, and all of
 it is inside the strike.
+
+## §44 — The strike, rebuilt
+
+The strike was the last beat with a real defect: 63 mm of slide and the shoulder
+pinching.  The cause was timing, not keyframe values.  `LUNGE_BODY` started
+pushing off at 0.50 s while all four feet were still marked planted, so the body
+travelled ~30 mm over soles that were nailed down, and the compensation that
+keeps a planted foot still only works while the body is not moving.
+
+Re-authored so that **no body translation happens while a foot is planted**:
+
+| | old | new |
+|---|---|---|
+| front feet lift | 0.60 | 0.56 |
+| front feet land | 0.84 | 0.86 |
+| hind feet lift | 0.58 | 0.58 |
+| hind feet land | 1.00 | 1.02 |
+| body holds | until 0.50 | until 0.58 |
+| drive | 0.62 | 0.70 |
+| surge | 0.84 | 0.86 |
+
+The windows now overlap, so the animal is genuinely airborne through the drive
+and the surge, which is what a pounce is.
+
+| strike | before | after |
+|---|---|---|
+| slide while planted | 62.9 mm | 21.7 mm |
+| planted foot off the floor | 0.0 mm | 0.0 mm |
+| strain while planted | 0.95 | 0.95 |
+
+Timeline worst over the whole 14.9 s: slide 21.7 mm, foot-to-floor 5.0 mm,
+penetration -83 mm (belly, crawl), strain 0.95, balance inside on every frame.
+What is left of the slide is inside the 0.35 s blend into the strike, where the
+gathered stance hands over to the scripted sequence.

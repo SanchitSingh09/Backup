@@ -529,11 +529,15 @@ LUNGE_T = 1.40
 # below the sole plane, so the old 112 mm coil put the underside 129 mm under
 # the floor -- measured, not guessed.  A coil still reads at this depth because
 # the chest is low and the haunches load visibly.
+# The body must not translate while a foot is planted: the coil used to push off
+# from 0.50 onwards with all four feet still down, which dragged every sole 60 mm
+# through the floor.  Every translation below now starts after the feet that
+# would resist it have left the ground.
 LUNGE_BODY = [(0.00, 0.000, -0.030),   # settled
               (0.22, 0.030, -0.045),   # coil: weight back and down
-              (0.50, 0.032, -0.047),   # hold, haunches loaded
-              (0.62, -0.040, -0.042),  # drive
-              (0.84, -0.280, -0.036),  # surge and land
+              (0.58, 0.032, -0.047),   # hold until the feet leave (front 0.56, hind 0.58)
+              (0.70, -0.055, -0.042),  # drive, airborne
+              (0.86, -0.280, -0.036),  # surge and land
               (1.05, -0.280, -0.032),  # settle onto the forefeet
               (1.40, -0.280, -0.026)]
 
@@ -550,35 +554,35 @@ LUNGE_SPINE = [(0.00, 0.00), (0.22, 0.05), (0.50, 0.06),
 
 #            t     x       y       z      contacts
 LUNGE_KEYS = {
-    # forefeet land 0.26 m ahead of the hip: 0.30 m is past this leg's reach, and
-    # landing them where they already were meant the body slid over planted feet
-    # FL lands 0.19 m ahead of its hip, not 0.26: at the shallow coil the extra
-    # 7 cm was the difference between a planted foot and one hanging 23 mm up
+    # front feet lift at 0.56 and land at 0.86; hind lift at 0.58, land at 1.02.
+    # The windows overlap so the animal is briefly airborne, and every body
+    # translation in LUNGE_BODY happens inside those windows.
+    # FL lands 0.19 m ahead of its hip: 0.26 m was past this leg's reach at a
+    # shallow coil, and the difference was a planted foot against one hanging up.
     "FL": [(0.00, 0.123, -0.445, 0.000, 1),
-           (0.60, 0.123, -0.445, 0.000, 1),
-           (0.70, 0.150, -0.505, 0.140, 0),
+           (0.56, 0.123, -0.445, 0.000, 1),
+           (0.68, 0.150, -0.505, 0.140, 0),
            (0.78, 0.165, -0.615, 0.090, 0),
-           (0.84, 0.175, -0.680, 0.000, 1),
+           (0.86, 0.175, -0.680, 0.000, 1),
            (1.40, 0.175, -0.680, 0.000, 1)],
     "FR": [(0.00, 0.388, -0.266, 0.000, 1),
-           (0.60, 0.388, -0.266, 0.000, 1),
-           (0.70, 0.398, -0.350, 0.145, 0),
+           (0.56, 0.388, -0.266, 0.000, 1),
+           (0.68, 0.398, -0.350, 0.145, 0),
            (0.78, 0.408, -0.500, 0.095, 0),
-           (0.84, 0.415, -0.590, 0.000, 1),
+           (0.86, 0.415, -0.590, 0.000, 1),
            (1.40, 0.415, -0.590, 0.000, 1)],
-    # hind feet push, then leave the ground at 0.58: 0.30 m of body travel against
-    # a 0.295 m leg over-extended them by 28% when they were held down
+    # hind feet push the animal off, then leave the ground at 0.58
     "HL": [(0.00, -0.132, -0.045, 0.000, 1),
            (0.58, -0.132, -0.045, 0.000, 1),
-           (0.68, -0.140, -0.090, 0.075, 0),
-           (0.86, -0.146, -0.180, 0.065, 0),
-           (1.00, -0.150, -0.235, 0.000, 1),
+           (0.70, -0.140, -0.090, 0.075, 0),
+           (0.88, -0.146, -0.180, 0.065, 0),
+           (1.02, -0.150, -0.235, 0.000, 1),
            (1.40, -0.150, -0.235, 0.000, 1)],
     "HR": [(0.00, 0.077, 0.135, 0.000, 1),
            (0.58, 0.077, 0.135, 0.000, 1),
-           (0.68, 0.082, 0.090, 0.080, 0),
-           (0.86, 0.088, 0.000, 0.070, 0),
-           (1.00, 0.092, -0.055, 0.000, 1),
+           (0.70, 0.082, 0.090, 0.080, 0),
+           (0.88, 0.088, 0.000, 0.070, 0),
+           (1.02, 0.092, -0.055, 0.000, 1),
            (1.40, 0.092, -0.055, 0.000, 1)],
 }
 
