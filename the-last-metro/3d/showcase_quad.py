@@ -21,6 +21,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import gait_quad as G            # noqa: E402
 import motion_quad as M          # noqa: E402
+import detail_look as D          # noqa: E402
 
 CAMS = {
     # three-quarter rear-left, low: reads the splay, the tail drag and the feet
@@ -90,6 +91,8 @@ def main():
     ap.add_argument("--cam", default="hero")
     ap.add_argument("--start", type=float, default=0.0)
     ap.add_argument("--end", type=float, default=None)
+    ap.add_argument("--detail", action="store_true",
+                    help="apply the section 47 skin treatment")
     a = ap.parse_args()
 
     G.clear()
@@ -99,6 +102,8 @@ def main():
     t0, t1 = a.start, (a.end if a.end is not None else total)
 
     sc = scene(a.res, a.samples)
+    if a.detail:
+        D.shading(True)
     off, ortho, lens = CAMS[a.cam]
     cd = bpy.data.cameras.new("c")
     cd.type = "PERSP"

@@ -1822,3 +1822,32 @@ Nearly all of the stride, a third of the narrowing.
 | strain | 0.95 of chain length |
 | worst edge stretch | 9.5:1 |
 | balance | inside the support polygon on every frame |
+
+## §47 — Skin, imperfections and material response (requirement 9)
+
+The asset ships with a 1024^2 colour map, an ORM map and a tangent normal map, and
+a Principled BSDF with **zero subsurface and a flat specular** — which is exactly
+why it read as a grey sculpt rather than a wet animal.  All three authored maps
+are kept as the base; nothing replaces them, and no geometry is touched, which is
+the constraint the brief sets.
+
+Added, in `3d/detail_look.py`:
+
+| layer | setting | what it does |
+|---|---|---|
+| subsurface | weight 0.30, radius (0.55, 0.18, 0.10), scale 0.03 | thin edges glow red instead of going grey; the strongest single change |
+| sheen | weight 0.15, roughness 0.35 | a damp highlight on the wet patches, catching the rim |
+| roughness mottling | noise scale 26, multiplied at 0.65 | patchy wet and dry, roughly 4 cm features |
+| fine normal | noise scale 210, bump 0.16 at 1.6 mm | pores and fine wrinkles at close range, chained after the authored normal |
+| crevice darkening | from the AO channel already in the ORM map | anatomical definition in the recesses without repainting |
+
+The authored normal is preserved by chaining the fine bump's Normal input from
+the existing normal-map node, so the sculpted forms read exactly as scanned and
+only the micro-detail is new.
+
+Deliverables: `creature_asset/REALISM_QUAD_SKIN.png` (before/after at two
+framings, same lighting and pose), and `creature_asset/CREATURE_DETAIL_MOTION.mp4`
+(the stalk and strike rendered with the treatment on, 4.9 s).
+
+The treatment is opt-in on the motion renderer (`--detail`) so the clean pass can
+still be rendered for comparison, and it is not applied to the in-film engine.
