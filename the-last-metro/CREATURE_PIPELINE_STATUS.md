@@ -868,3 +868,32 @@ Revised throughput: **26.7 min/frame** for a busy station shot (my 13.7 min
 estimate was extrapolated from an empty carriage shot).  The 24-frame hero master
 is therefore ~10.7 h, not 5.5 h.  It runs with `LMM_RESUME=1`, one frame per
 shot, so it can be stopped and picked up without losing completed frames.
+
+### §23 Hero master complete
+
+All 24 shots rendered at **1280x720 / 32 spp** into `3d/frames_master/`
+(26 MB of PNGs).  Wall time **22:45 -> 00:22**, i.e. about **1 h 40 min** of
+machine time for the frames after the first, plus 27 min for s01 — **~2 h 05 min
+in total**, far faster than the 10.7 h projection from s01 alone.  Cost tracks
+crowd density per shot, not resolution: station frames with a dozen passengers
+were 10-27 min, carriage interiors 2.5-6 min.
+
+`creature_asset/MASTER_CONTACT_SHEET.png` (4x6, 640x360 halves) is the review
+sheet; `python3 3d/master_sheet.py --full` writes full-size tiles.
+
+**A real inconsistency this caught:** the hero render was made with
+`LMM_DRESS` still defaulting to `mesh`, i.e. **coats on**, while §19 documented
+them as off.  At 640x360 tiles the consequence was obvious — grey blobs on
+shoulders in s02 and s15.  The default is now genuinely `off`, s02/s14/s15 were
+re-rendered, and the sheet above reflects that.
+
+The dark mass at the right edge of s02 is **not** a bug: it is a commuter
+standing very close to the lens, and it survives coats being switched off.  Two
+things follow from it: it reads as a featureless silhouette at master scale, and
+switching coats off brings the t-shirt-and-shorts models back into frame (s15).
+That is the wardrobe trade-off stated plainly: casting fix vs garments, and
+neither is a finished solution.
+
+Remaining weak frames at master scale: **s11** (mostly a dark flat panel, the
+camera is inside a doorway), **s12** (a figure fills the frame with no readable
+detail).

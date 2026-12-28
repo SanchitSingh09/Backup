@@ -801,7 +801,8 @@ def _dress_all(chars, rnd):
     """LMM_DRESS: off (none), mesh (tailored coats on casual models only).
     The suited models are already dressed; coating them as well produced a
     jacket over a suit."""
-    mode = os.environ.get("LMM_DRESS", "mesh")
+    mode = os.environ.get("LMM_DRESS", "off")   # coats off: raised-arm
+    # poses put a sleeve where the arm is not, visible in s02/s15 at 1280x720
     if mode == "mesh":
         for i, c in enumerate(chars):
             if c.get("style", "").startswith("Business"):
