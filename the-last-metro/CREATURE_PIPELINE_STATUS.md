@@ -1851,3 +1851,30 @@ framings, same lighting and pose), and `creature_asset/CREATURE_DETAIL_MOTION.mp
 
 The treatment is opt-in on the motion renderer (`--detail`) so the clean pass can
 still be rendered for comparison, and it is not applied to the in-film engine.
+
+## §48 — The final showcase
+
+`creature_asset/CREATURE_FINAL_SHOWCASE.mp4` — 960 x 540, 24 fps, 24.9 s.
+
+Cut order: title card; the full 14.9 s take with the skin treatment on and a
+behaviour caption on every beat, each carrying a figure that came out of the
+validator or the fitted tables; two deformation tests locked to a joint rather
+than the body (the foreleg shoulder through the run, the hip through the turn);
+and a card of measured numbers that ends on what is still wrong.
+
+| | |
+|---|---|
+| slide while planted | 21.1 mm, both inside transition blends |
+| planted foot off the floor | 4.8 mm |
+| penetration | -80.5 mm, the belly in the run |
+| chain strain | 0.95 of length |
+| worst edge stretch | 9.5:1, at the shoulder |
+| balance | inside the support polygon on every frame |
+
+The last card states the three limits plainly rather than leaving them to be
+found: no joint loops so the shoulder takes 9.5:1; the belly clears by 80 mm in
+the run; a raised strike is impossible at 0.53 m and stays a lunge.
+
+Close-up cameras are `--close shoulder|hip` in `showcase_quad.py`; the cut is
+`3d/final_cut.py`, which reads `timeline.txt` from the hero pass so the beat
+captions cannot drift out of sync with the animation.

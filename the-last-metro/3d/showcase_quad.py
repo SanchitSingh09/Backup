@@ -35,6 +35,13 @@ CAMS = {
     "top":   (Vector((0.05, 0.05, 3.20)), 0.95, 55.0),
 }
 
+# close-ups lock to a bone instead of the armature origin, so a deformation test
+# stays framed on the joint being tested rather than drifting with the body
+CLOSE = {
+    "shoulder": ("leg_FL_1", Vector((0.92, 1.00, 0.30)), 72.0),
+    "hip":      ("leg_HL_1", Vector((-0.95, 0.88, 0.28)), 72.0),
+}
+
 
 def scene(res, samples):
     sc = bpy.context.scene
@@ -89,6 +96,8 @@ def main():
     ap.add_argument("--samples", type=int, default=10)
     ap.add_argument("--fps", type=float, default=24.0)
     ap.add_argument("--cam", default="hero")
+    ap.add_argument("--close", default=None, choices=tuple(CLOSE),
+                    help="lock the camera to a joint for a deformation test")
     ap.add_argument("--start", type=float, default=0.0)
     ap.add_argument("--end", type=float, default=None)
     ap.add_argument("--detail", action="store_true",
@@ -105,6 +114,8 @@ def main():
     if a.detail:
         D.shading(True)
     off, ortho, lens = CAMS[a.cam]
+    if a.close:
+        lens = CLOSE[a.close][2]
     cd = bpy.data.cameras.new("c")
     cd.type = "PERSP"
     cd.lens = lens
@@ -115,15 +126,22 @@ def main():
     os.makedirs(a.out, exist_ok=True)
     n = int((t1 - t0) * a.fps)
     print("rendering %d frames (%.1f-%.1f s) at %dx%d, %d spp, cam %s"
-          % (n, t0, t1, a.res, int(a.res * 0.5625), a.samples, a.cam))
+          % (n, t0, t1, a.res, int(a.res * 0.5625), a.samples,
+             a.close or a.cam))
     lines = []
     for f in range(n):
         t = t0 + f / a.fps
         m.apply(t)
-        # follow the body, keeping the camera's angle fixed
-        eye = q.arm.location + off
+        bpy.context.view_layer.update()
+        if a.close:
+            pb = q.arm.pose.bones[CLOSE[a.close][0]]
+            look = q.arm.matrix_world @ pb.head
+            eye = look + CLOSE[a.close][1]
+        else:
+            # follow the body, keeping the camera's angle fixed
+            eye = q.arm.location + off
+            look = q.arm.location + Vector((0.0, -0.10, 0.03))
         cam.location = eye
-        look = q.arm.location + Vector((0.0, -0.10, 0.03))
         cam.rotation_euler = (look - eye).to_track_quat("-Z", "Y").to_euler()
         sc.render.filepath = os.path.join(a.out, "f%04d.png" % f)
         bpy.ops.render.render(write_still=True)
