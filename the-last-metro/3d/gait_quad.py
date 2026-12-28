@@ -501,13 +501,17 @@ LUNGE_T = 1.40
 # Deep enough that the knees keep a bend while feet are planted.  At a 0.94
 # strain the two-bone chain is nearly straight, the IK solve is singular, and the
 # soles floated 26 mm with the leg reporting only 90% extension.
-LUNGE_BODY = [(0.00, 0.000, -0.060),   # settled
-              (0.22, 0.040, -0.110),   # coil: weight back and down
-              (0.50, 0.045, -0.112),   # hold, haunches loaded
-              (0.62, -0.040, -0.100),  # drive
-              (0.84, -0.280, -0.095),  # surge and land
-              (1.05, -0.280, -0.085),  # settle onto the forefeet
-              (1.40, -0.280, -0.070)]
+# The drop here is limited to ~45 mm.  The scan's belly already sits 17 mm
+# below the sole plane, so the old 112 mm coil put the underside 129 mm under
+# the floor -- measured, not guessed.  A coil still reads at this depth because
+# the chest is low and the haunches load visibly.
+LUNGE_BODY = [(0.00, 0.000, -0.030),   # settled
+              (0.22, 0.030, -0.045),   # coil: weight back and down
+              (0.50, 0.032, -0.047),   # hold, haunches loaded
+              (0.62, -0.040, -0.042),  # drive
+              (0.84, -0.280, -0.036),  # surge and land
+              (1.05, -0.280, -0.032),  # settle onto the forefeet
+              (1.40, -0.280, -0.026)]
 
 LUNGE_HEAD = [(0.00, 0.00, 0.00, 0.00),    # neck, head, skull
               (0.22, -0.30, -0.18, -0.10),  # draw back
@@ -524,12 +528,14 @@ LUNGE_SPINE = [(0.00, 0.00), (0.22, 0.05), (0.50, 0.06),
 LUNGE_KEYS = {
     # forefeet land 0.26 m ahead of the hip: 0.30 m is past this leg's reach, and
     # landing them where they already were meant the body slid over planted feet
+    # FL lands 0.19 m ahead of its hip, not 0.26: at the shallow coil the extra
+    # 7 cm was the difference between a planted foot and one hanging 23 mm up
     "FL": [(0.00, 0.123, -0.445, 0.000, 1),
            (0.60, 0.123, -0.445, 0.000, 1),
-           (0.70, 0.150, -0.520, 0.140, 0),
-           (0.78, 0.165, -0.680, 0.090, 0),
-           (0.84, 0.175, -0.760, 0.000, 1),
-           (1.40, 0.175, -0.760, 0.000, 1)],
+           (0.70, 0.150, -0.505, 0.140, 0),
+           (0.78, 0.165, -0.615, 0.090, 0),
+           (0.84, 0.175, -0.680, 0.000, 1),
+           (1.40, 0.175, -0.680, 0.000, 1)],
     "FR": [(0.00, 0.388, -0.266, 0.000, 1),
            (0.60, 0.388, -0.266, 0.000, 1),
            (0.70, 0.398, -0.350, 0.145, 0),
@@ -552,6 +558,37 @@ LUNGE_KEYS = {
            (1.40, 0.092, -0.055, 0.000, 1)],
 }
 
+# The coil needs reach it no longer gets from sinking the body.  Tucking the feet
+# toward their hips through the coil buys the same slack in the direction the
+# legs can actually give it, and it is what a gathering animal does anyway.
+LUNGE_TUCK = {"FL": (0.02, 0.123), "FR": (0.24, 0.388),
+              "HL": (-0.14, -0.132), "HR": (-0.02, 0.077)}
+
+
+LUNGE_KEYS_ORIG = {k: list(v) for k, v in LUNGE_KEYS.items()}
+
+
+def _tuck_lunge_keys(tuck=0.018, unpull=0.012, per_leg=None):
+    """rebuild the coil keys from the authored originals, so this is idempotent
+
+    FR gets a larger tuck: its hip-to-foot span is the widest of the four
+    (0.148 m of lateral offset), so it runs out of reach first -- measured at
+    1.017 of leg length through the coil before this.
+    """
+    per_leg = per_leg or {"FR": 0.045}
+    for k, (hx, fx) in LUNGE_TUCK.items():
+        tuck = per_leg.get(k, tuck)
+        rows = []
+        for (t, x, y, z, on) in LUNGE_KEYS_ORIG[k]:
+            if 0.10 <= t <= 0.66:
+                x = x - math.copysign(tuck, fx - hx)
+                y = y + unpull
+            rows.append((t, x, y, z, on))
+        LUNGE_KEYS[k] = rows
+
+
+_tuck_lunge_keys()
+
 
 def _lerp_keys(keys, t):
     if t <= keys[0][0]:
@@ -563,7 +600,56 @@ def _lerp_keys(keys, t):
     return keys[-1]
 
 
-def lunge_pose(q, t, root=None, yaw=0.0):
+def snap_feet(q, keys, iters=3, tol=0.0004):
+    """drive planted soles onto the floor by correcting the IK target height
+
+    The sole is the far end of the foot bone, so its height depends on how the
+    knee happened to bend; a target at floor height does not put the sole there.
+    Two or three passes converge to well under a millimetre.
+    """
+    err = {}
+    for _ in range(iters):
+        bpy.context.view_layer.update()
+        c = q.contact()
+        worst = 0.0
+        for k in keys:
+            e = c[k].z
+            if abs(e) <= tol:
+                continue
+            # never snap a foot the chain cannot reach: the correction would be
+            # applied again and again and pull the leg straight down through the
+            # floor (measured: targets at -0.65 m, 812 mm of penetration)
+            hipw = q.arm.matrix_world @ q.hip[k]
+            if (q.ik[k].matrix_world.translation - hipw).length > 0.985 * q.reach[k]:
+                continue
+            # local z equals world z: the armature is only ever yawed
+            q.ik[k].location.z -= max(-0.02, min(0.02, e))
+            worst = max(worst, abs(e))
+        err = {k: c[k].z for k in keys}
+        if worst <= tol:
+            break
+    bpy.context.view_layer.update()
+    return err
+
+
+def lunge_state(q, t):
+    """(body offset, {leg: target in body axes}, head angles) for a strike frame.
+
+    Split out of lunge_pose so the motion engine can blend a strike against a
+    walking gait instead of cutting to it.
+    """
+    by, vz = _lerp_keys([(k[0], k[1], k[2]) for k in LUNGE_BODY], t)[1:]
+    targets = {}
+    for k in LEGS:
+        x, y, z, on = _lerp_keys(LUNGE_KEYS[k], t)[1:]
+        targets[k] = Vector((x, y - by, GROUND_LOCAL_Z - vz + z))
+    nk, hd, sk = _lerp_keys(LUNGE_HEAD, t)[1:]
+    sx = _lerp_keys(LUNGE_SPINE, t)[1]
+    return (Vector((0.0, by, -GROUND_LOCAL_Z + vz)), targets, (nk, hd, sk, sx),
+            by, vz)
+
+
+def lunge_pose(q, t, root=None, yaw=0.0, snap=True):
     """one frame of the strike"""
     base = Vector(root) if root is not None else Vector((0.0, 0.0, 0.0))
     arm = q.arm
@@ -596,6 +682,10 @@ def lunge_pose(q, t, root=None, yaw=0.0):
         if pb:
             pb.rotation_euler.z = -0.16 * sx * (1.0 + i)
     bpy.context.view_layer.update()
+    if snap:
+        planted = [k for k in LEGS if _lerp_keys(LUNGE_KEYS[k], t)[4] >= 0.999]
+        if planted:
+            snap_feet(q, planted)
 
 
 if __name__ == "__main__":

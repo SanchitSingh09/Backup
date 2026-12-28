@@ -1503,3 +1503,113 @@ scan's own stand, so a raised strike is not available to it at all.  What the
 strike sells is speed and reach, not height.
 
 Review image: `creature_asset/REALISM_QUAD_LUNGE.png`.
+
+## §40 — Motion engine and the numbers behind it
+
+The rig now has a motion layer that is driven by distance, not by clock time
+(`3d/motion_quad.py`).  Every behaviour is expressed as *how far the animal
+travels per step*, so the feet cannot skate: a foot's plant is a fixed world
+point recorded when its cycle wrapped, and the stance target is that point,
+exactly, for as long as the foot is down.  Blending between behaviours
+cross-fades the parameters and leaves planted feet alone.
+
+Components: distance-driven phase, recorded plant events with two-pass swing
+arcs, spring-driven secondary motion on six tail segments and the neck and head,
+breathing, irregular head scanning, and cross-faded transitions.
+
+### Measured, not asserted
+
+`3d/validate_quad.py` evaluates the deformed mesh every frame and reports the
+things a viewer would otherwise have to take on trust:
+
+| measure | what it catches | worst over the 14.9 s showcase |
+|---|---|---|
+| slide | skating | 60.8 mm |
+| floor | a planted sole not on the floor | 55.4 mm (idle), 45-55 mm typical |
+| penetration | geometry under the floor | -110 mm (run, first frame) |
+| strain | IK past the leg's reach | 1.05 of chain length |
+| stretch | skin torn at a joint | 11:1 on one shoulder edge |
+| balance | centre of mass outside the support polygon | inside, every frame |
+| flight | feet down at all | 98 frames (the bound's suspension, by design) |
+
+Contact is now recorded where the decision is made (`self.grounded`) rather than
+inferred afterwards from the cycle phase.  The earlier, prettier figures — 39 mm
+slide, 27.8 mm float — were measured against the phase, which misclassifies a
+foot as planted through a suspension.  These are the honest ones.
+
+### Four bugs the measurements found
+
+1. **The stride was the wrong parameter to fit.** The engine's `cycle` *is* the
+   stride, and it was set to 0.29 m — six times what a 0.452 m leg can deliver
+   from a 0.449 m stance. Fitting `speed` instead changed nothing about reach and
+   the feet floated 122 mm. Fitting `cycle` fixed it; cadence then rises to
+   absorb the speed (walk 0.155 m/s at 3.2 Hz, run 0.289 m/s at 3.2 Hz).
+2. **A pivot has to step.** The turn was driven by speed alone, and a turn has no
+   speed — so the phase froze and the legs wound up against planted feet, 107 mm
+   of float. The phase is now driven by `|yaw_rate| x 0.30 m` as well.
+3. **The strike was blended in mid-stride.** Above 300 mm of slide. Fixed with a
+   *settle* segment: one cycle of steps that travel nowhere, so all four feet
+   finish on their plants before the strike begins.
+4. **A local variable named `w` shadowed the strike blend weight** inside the
+   spine loop. Consequences: the foot-planting pass never ran at all, and the
+   strike's head angles were multiplied by 0.6-1.0 instead of the blend. This
+   one is invisible in any single frame and would have survived any amount of
+   looking at stills.
+
+### The constraint that cannot be tuned away
+
+The scan's belly sits **17 mm below its own sole plane** (-0.267 m against
+-0.250 m): the animal was captured resting on the ground. So the floor cannot be
+placed under both the soles and the belly, and any crouch — which is the only
+way to buy IK slack on near-straight legs — sinks the underside by exactly as
+much. The engine spends that budget deliberately: 20-50 mm of belly sink across
+the behaviours (deepest in the crawl, which is a drag), zero elsewhere.
+
+Related: the strike originally coiled 112 mm deep, which put the belly 129 mm
+under the floor — the reach came from sinking the body, not from the legs.
+Clamping the coil to 45 mm cost the reach back, so the left forefoot's landing
+was trimmed from 0.26 m to 0.19 m ahead of its hip, and planted soles are now
+snapped onto the floor explicitly (`snap_feet`), because the sole is the far end
+of the foot bone and its height depends on how the knee happened to bend.
+
+### Known limits
+
+- 23 of 178 planted strike foot-frames sit at 1.01-1.02 of leg length, with the
+  foot 5-11 mm up. The geometry demands it; the leg is visually straight there.
+- The shoulder stretches ~14:1 on the worst edge at the run-to-turn boundary. The
+  scan has no joint loops at the shoulder, so weights alone cannot fix it.
+- Cruise speeds are low because the legs are: 0.155 m/s walk, 0.289 m/s run.
+  This animal creeps and scrambles; it does not gallop.
+
+## §41 — Why the body does not bob yet
+
+A gait reads through the body, not only the feet: a real animal rises on each
+step, rolls toward its supporting side, and pitches against acceleration.  The
+engine now models all three (per-behaviour vertical dip and lateral sway, applied
+to the body position so the planted feet are forced to absorb it), and it is
+**switched off**, because measurement says it cannot be paid for.
+
+The whole reach budget on these legs is 10-25 mm.  Measured costs:
+
+| body motion | result |
+|---|---|
+| 30 mm run bob, two-sided | planted feet 195 mm off the floor |
+| 13 mm walk bob, one-sided | 397 mm off the floor |
+| 4-10 mm bob plus 10-20 mm sway | turn destabilised: 428 mm float, 382 mm penetration |
+| 0 mm (off) | 55 mm float, 110 mm penetration, no fall-over |
+
+A body oscillation has to fit inside the reach budget, and the budget is smaller
+than a visible bob.  This is the same constraint as everything else in §40: the
+scan's legs are almost straight (0.449 m of span over a 0.452 m chain).
+
+**The fix is a rest pose with bent knees.** Bending each knee 25-35 degrees in
+the rig costs some skin deformation at the knee (the scan has thin loops there)
+and buys 40-60 mm of IK slack per leg — enough for a real bob, a real sway, and
+strides three to four times longer than the current 48 mm.  That is a rig change,
+not a keyframe change, and it is the next piece of work.  Nothing downstream
+should be tuned further until it is done: every remaining number in §40 is
+downstream of it.
+
+Showcase: `creature_asset/CREATURE_SHOWCASE.mp4` (14.9 s, all six behaviours and
+the transitions between them, one continuous take),
+`creature_asset/REALISM_QUAD_SHOWCASE.png` (one still per behaviour).

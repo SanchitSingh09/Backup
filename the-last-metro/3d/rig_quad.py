@@ -68,6 +68,34 @@ def load_anchors(path, ob, centre):
     return out
 
 
+def trace_tail(verts, base, step=0.055, n=6, region_y=0.13):
+    """walk along the tail's measured curl, one step at a time.
+
+    The tail curls into a ring on the ground (probe_detail.py: centre
+    (-0.201,+0.245), mean radius 0.151), so a straight stub from the rump leaves
+    most of it rigid.  Each step predicts the next point from the current
+    direction and averages the tail vertices near it -- a walk along the actual
+    geometry rather than a guess at its shape.
+    """
+    tail = [v for v in verts if v.y > region_y and v.z < 0.02]
+    if len(tail) < 50:
+        return [base]
+    path = [base.copy()]
+    d = Vector((-0.35, 0.90, -0.25))
+    d.z = 0.0
+    d.normalize()
+    for _ in range(n):
+        pred = path[-1] + d * step
+        near = [v for v in tail if (v - pred).length < step * 1.5]
+        if len(near) < 5:
+            near = sorted(tail, key=lambda v: (v - pred).length)[:40]
+        c = sum(near, Vector()) / len(near)
+        nxt = path[-1] + (c - path[-1]).normalized() * step
+        d = (nxt - path[-1]).normalized()
+        path.append(nxt)
+    return path
+
+
 def check_anchors(ob, anch, snap=True, cap=0.08):
     """numerical sanity, then projection onto the surface.
 
@@ -100,7 +128,7 @@ def check_anchors(ob, anch, snap=True, cap=0.08):
 
     print("anchor check against the mesh (snap over 3 cm):")
     anch["spine"] = [probe("spine_%d" % i, q) for i, q in enumerate(anch["spine"])]
-    anch["tail"] = [probe("tail_%d" % i, q) for i, q in enumerate(anch["tail"])]
+    anch["tail_path"] = [probe("tail_%d" % i, q) for i, q in enumerate(anch["tail_path"])]
     anch["head"] = probe("head", anch["head"])
     for k, l in anch["limbs"].items():
         for j in ("hip", "knee", "foot"):
@@ -152,9 +180,10 @@ def build_armature(anch):
     bone("head", pp[1], pp[2], "neck", connect=True, roll_to=up)
     bone("skull", pp[2], pp[3], "head", connect=True, roll_to=up)
 
-    # tail chain follows the measured curl (it loops up and back on the -X side)
+    # tail: traced along the curl at build time, 6 segments so it can carry
+    # secondary motion instead of swinging as one rigid stick
     prev = "spine_1"
-    tp = anch["tail"]
+    tp = anch["tail_path"]
     for i in range(len(tp) - 1):
         nm = "tail_%d" % (i + 1)
         bone(nm, tp[i], tp[i + 1], prev, connect=False, roll_to=up)
@@ -186,7 +215,7 @@ def build_armature(anch):
     return arm
 
 
-def bind(ob, arm, falloff=4.0):
+def bind(ob, arm, falloff=4.0, smooth=3):
     """computed weights: ARMATURE_AUTO leaves 100% unweighted on this scan"""
     arm_data = arm.data
     for b in arm_data.bones:
@@ -209,6 +238,18 @@ def bind(ob, arm, falloff=4.0):
         tot = sum(w for w, _ in ws)
         for w, n in ws:
             ob.vertex_groups[n].add([v.index], w / tot, "REPLACE")
+    # Laplacian smoothing of the weights across the mesh.  Inverse-distance weights
+    # are hard-edged, which is most of why the shoulder sheared before it hinged;
+    # smoothing blends each vertex towards its neighbours' weights so the joint
+    # transition spans more than one edge loop's worth of surface.
+    if smooth:
+        bpy.ops.object.select_all(action="DESELECT")
+        ob.select_set(True)
+        bpy.context.view_layer.objects.active = ob
+        for _ in range(smooth):
+            bpy.ops.object.vertex_group_smooth(group_select_mode="ALL",
+                                              factor=0.5, repeat=1)
+        print("weights smoothed: %d passes" % smooth)
     mod = ob.modifiers.new("Armature", "ARMATURE")
     mod.object = arm
     ob.parent = arm
@@ -425,7 +466,13 @@ def main():
     print("z range %.3f .. %.3f" % (lo.z, hi.z))
 
     anch = load_anchors(a.anchors, ob, centre)
-    check_anchors(ob, anch)
+    # trace the tail through the actual geometry, then check/snap every anchor.
+    # NOTE the assignment: check_anchors RETURNS the snapped anchors, and the
+    # earlier call dropped the return value, so several runs printed "-> snapped"
+    # and then built the rig from the unsnapped originals.
+    anch["tail_path"] = trace_tail([ob.matrix_world @ v.co for v in ob.data.vertices],
+                                   anch["tail"][0].copy(), n=6)
+    anch = check_anchors(ob, anch, snap=not a.no_snap)
     arm = build_armature(anch)
 
     if not a.no_bind:
