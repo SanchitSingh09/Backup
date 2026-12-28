@@ -63,16 +63,65 @@ def sheet(frames, out, cols=4):
     print("wrote %s (%dx%d)" % (out, W, H))
 
 
+def multi(dirs, out, fps=24):
+    """one row per behaviour, one column per camera
+
+    The same instant seen from every angle: a foot that looks planted from the
+    three-quarter rear is not necessarily planted, and this is the sheet that
+    shows it.
+    """
+    cams = [d for d in dirs if os.path.isdir(d)]
+    if not cams:
+        return
+    rows = []
+    for nm, t in BEATS:
+        f = int(round(t * fps))
+        ims = []
+        for d in cams:
+            p = os.path.join(d, "f%04d.png" % f)
+            if os.path.exists(p):
+                ims.append(Image.open(p).convert("RGB"))
+            else:
+                ims.append(None)
+        rows.append((nm, t, ims))
+    first = next((i for _, _, ims in rows for i in ims if i), None)
+    if first is None:
+        return
+    w, h = first.size
+    sc = 2
+    w, h = w * sc, h * sc
+    pad, lab = 6, 16
+    ncol = len(cams)
+    W = pad + ncol * (w + pad)
+    H = pad + len(rows) * (h + lab + pad)
+    im = Image.new("RGB", (W, H), (10, 10, 12))
+    d = ImageDraw.Draw(im)
+    for r, (nm, t, ims) in enumerate(rows):
+        y = pad + r * (h + lab + pad)
+        for c, src in enumerate(ims):
+            x = pad + c * (w + pad)
+            if src is not None:
+                im.paste(src.resize((w, h), Image.LANCZOS), (x, y))
+            d.text((x + 3, y + h + 3), "%s  %.2fs" % (nm.upper(), t)
+                   if c == 0 else nm.upper(), fill=(210, 210, 215))
+    # column titles
+    im.save(out)
+    print("wrote %s (%dx%d, %d angles)" % (out, W, H, ncol))
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("frames")
+    ap.add_argument("frames", nargs="+")
     ap.add_argument("--mp4", default=None)
     ap.add_argument("--sheet", default=None)
+    ap.add_argument("--multi", default=None)
     a = ap.parse_args()
     if a.mp4:
-        video(a.frames, a.mp4)
+        video(a.frames[0], a.mp4)
     if a.sheet:
-        sheet(a.frames, a.sheet)
+        sheet(a.frames[0], a.sheet)
+    if a.multi:
+        multi(a.frames, a.multi)
 
 
 if __name__ == "__main__":

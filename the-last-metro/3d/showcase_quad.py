@@ -29,6 +29,9 @@ CAMS = {
     "side":  (Vector((2.30, 0.00, 0.30)), 1.05, 55.0),
     # front three-quarter: the strike comes at camera
     "front": (Vector((1.15, -1.55, 0.40)), 0.95, 45.0),
+    # straight down, for foot placement: the only angle where a mis-planted
+    # foot cannot hide behind the body
+    "top":   (Vector((0.05, 0.05, 3.20)), 0.95, 55.0),
 }
 
 

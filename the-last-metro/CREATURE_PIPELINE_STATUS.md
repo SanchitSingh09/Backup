@@ -1739,3 +1739,39 @@ Timeline worst over the whole 14.9 s: slide 21.7 mm, foot-to-floor 5.0 mm,
 penetration -83 mm (belly, crawl), strain 0.95, balance inside on every frame.
 What is left of the slide is inside the 0.35 s blend into the strike, where the
 gathered stance hands over to the scripted sequence.
+
+## §45 — Four angles, and what the extra ones show
+
+The showcase is rendered from four cameras: three-quarter rear (`hero`), side,
+front and straight down.  `creature_asset/REALISM_QUAD_ANGLES.png` puts the same
+eight beats side by side across all four, which is the only way to catch a fault
+that hides behind the body from one angle.
+
+| file | angle | what it is for |
+|---|---|---|
+| `CREATURE_SHOWCASE.mp4` | hero, three-quarter rear | the take as presented |
+| `CREATURE_SHOWCASE_SIDE.mp4` | side on | the classic gait read |
+| `CREATURE_SHOWCASE_FRONT.mp4` | front three-quarter | the strike comes at camera |
+| `CREATURE_SHOWCASE_TOP.mp4` | straight down | foot placement, nothing hidden |
+
+What the extra angles confirmed, and what they exposed:
+
+- Foot placement holds from every angle.  The 5.0 mm foot-to-floor figure is not
+  an artefact of the hero camera: from directly above, each sole sits on its
+  plant, and the swing feet are visibly off the ground.
+- The run reads as taller and more extended than the walk from the side, which is
+  the difference the body bob was added to produce.
+- The front view exposes the cost of the tucked stance: the forelimbs now splay
+  wide and the chest rides low, so head-on the animal looks broader and flatter
+  than the scan's stance did.  This is the honest trade for having forelegs that
+  can step at all (section 42), and it is only visible head-on.
+- The tail drags and sways behind the body from the top view exactly as the
+  spring chain predicts; there is no lateral drift of the body away from the
+  support polygon.
+
+Render recipe for the extra angles (256x144, 6 spp, about 4 minutes each):
+
+    python3 3d/showcase_quad.py --out creature_asset/_showcase_side \
+        --res 256 --samples 6 --cam side
+    python3 3d/showcase_sheet.py creature_asset/_showcase_side \
+        --mp4 creature_asset/CREATURE_SHOWCASE_SIDE.mp4
