@@ -53,29 +53,29 @@ FWD = Vector((0.0, -1.0, 0.0))             # the creature faces -Y
 BEHAVIOURS = {
     #                 speed  cycle  duty  lift  crouch sway  yaw    spine tail head
     "idle":  dict(speed=0.00, cycle=0.26, duty=0.74, lift=0.030, crouch=0.020,
-                   bob=0.0,
-                  sway=0.0, yaw_rate=0.0, spine=0.015, tail=0.030, head=0.030),
+                   bob=0.008,
+                  sway=0.006, yaw_rate=0.0, spine=0.015, tail=0.030, head=0.030),
     "walk":  dict(speed=0.37, cycle=0.29, duty=0.66, lift=0.055, crouch=0.040,
-                   bob=0.0,
-                  sway=0.0, yaw_rate=0.0, spine=0.030, tail=0.060, head=0.045),
+                   bob=0.016,
+                  sway=0.016, yaw_rate=0.0, spine=0.030, tail=0.060, head=0.045),
     "crawl": dict(speed=0.15, cycle=0.19, duty=0.80, lift=0.020, crouch=0.058,
-                   bob=0.0,
-                  sway=0.0, yaw_rate=0.0, spine=0.050, tail=0.035, head=0.030),
+                   bob=0.010,
+                  sway=0.020, yaw_rate=0.0, spine=0.050, tail=0.035, head=0.030),
     "stalk": dict(speed=0.27, cycle=0.28, duty=0.74, lift=0.035, crouch=0.050,
-                   bob=0.0,
-                  sway=0.0, yaw_rate=0.0, spine=0.020, tail=0.050, head=0.040),
+                   bob=0.010,
+                  sway=0.010, yaw_rate=0.0, spine=0.020, tail=0.050, head=0.040),
     "run":   dict(speed=0.93, cycle=0.54, duty=0.36, lift=0.115, crouch=0.045,
-                   bob=0.0,
-                  sway=0.0, yaw_rate=0.0, spine=0.070, tail=0.110, head=0.075),
+                   bob=0.030,
+                  sway=0.018, yaw_rate=0.0, spine=0.070, tail=0.110, head=0.075),
     # a gather: one cycle of steps that travel nowhere, so every foot finishes
     # on its plant before a strike (without this the strike was blended into a
     # mid-stride pose and dragged planted feet 336 mm)
     "settle": dict(speed=0.00, cycle=0.055, duty=0.72, lift=0.022, crouch=0.022,
-                   sway=0.0, yaw_rate=0.0, spine=0.05, tail=0.10, head=0.05,
+                   sway=0.004, yaw_rate=0.0, spine=0.05, tail=0.10, head=0.05,
                    settle_time=0.9),
     "turn":  dict(speed=0.00, cycle=0.048, duty=0.70, lift=0.040, crouch=0.045,
-                   bob=0.0,
-                  sway=0.0, yaw_rate=0.85, spine=0.030, tail=0.070, head=0.060),
+                   bob=0.012,
+                  sway=0.016, yaw_rate=0.85, spine=0.030, tail=0.070, head=0.060),
 }
 OFFSETS = {"FL": 0.00, "HL": 0.27, "FR": 0.52, "HR": 0.79}
 
@@ -256,12 +256,11 @@ class Motion:
             # the body is not a rigid block on rails: it rises on each step and
             # rolls toward the supporting side.  Without this every behaviour
             # rendered to the same silhouette (checked, not assumed).
-            # Body bob and lateral sway are implemented but switched off.
-            # Evidence: a 30 mm run bob put the planted feet 195 mm off the
-            # floor, a one-sided 13 mm walk bob 397 mm, and even 4-10 mm
-            # amplitudes destabilised the turn.  The whole reach budget on these
-            # legs is 10-25 mm, so any body oscillation has to fit inside it.
-            # This is the strongest argument for pre-bending the knees in the rig.
+            # Body bob and lateral sway.  These were switched off until the
+            # stance was tucked (section 42) because the whole reach budget was
+            # 10-25 mm.  The dip is one-sided -- down from nominal, never up -- so
+            # it brings the hip toward the planted foot and costs no reach at all;
+            # only the lateral sway has to fit inside the budget.
             ph_b = ph["FL"] * 2.0 * math.pi
             body_z = (-GROUND - p["crouch"]
                       - p.get("bob", 0.0) * (0.5 + 0.5 * math.sin(2.0 * ph_b + 0.4)))
@@ -293,6 +292,9 @@ class Motion:
                     self.plant[k].append((i, self.plant_point(k, i)))
             self.yaw[i] = yaw
 
+        i_start = next((i for i in range(n) if self.par[i]["speed"] > 1e-6
+                        or abs(self.par[i].get("yaw_rate", 0.0)) > 1e-6), 0)
+
         # swing arcs between consecutive plant records (pass two)
         self.target = {k: [Vector((0, 0, 0))] * n for k in LEGS}
         # ground truth for contact, recorded where the decision is made rather
@@ -306,6 +308,12 @@ class Motion:
                 for i in range(n):
                     self.target[k][i] = self.to_body(k, i, p0)
                 continue
+            # Seed a plant at the moment the animal first moves.  Without it the
+            # interval from the idle to the first real plant is not a cycle, and
+            # the foot teleported to that plant in one frame (119 mm of slide).
+            if recs and recs[0][0] > i_start:
+                recs.insert(0, (i_start, self.plant_point(k, i_start)))
+
             # before the first recorded plant the foot has not stepped yet, so it
             # must sit where it started.  Falling through to the first plant put
             # the idle foot 208 mm forward of itself (56 mm of float, all four

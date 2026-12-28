@@ -1675,3 +1675,33 @@ sinking 83 mm in the crawl (a drag, which is what the crawl is).
 
 Showcase: `creature_asset/CREATURE_SHOWCASE.mp4`,
 `creature_asset/REALISM_QUAD_SHOWCASE.png`.
+
+## §43 — Body motion, now that the stance pays for it
+
+With the tucked stance (§42) the body finally has room to move, so the vertical
+dip and lateral sway that had to be switched off are back on.
+
+The dip is **one-sided** — down from the nominal height, never above it.  That is
+what makes it free: lowering the body brings the hip toward the planted foot, so
+it *adds* reach instead of spending it.  Only the lateral sway costs, and the
+budget absorbs 10-20 mm of it.
+
+Measured body motion and what it costs:
+
+| behaviour | rise and fall | side to side | foot-to-floor | strain |
+|---|---|---|---|---|
+| idle | 11.6 mm | 4 mm | 5.0 mm | 0.95 |
+| walk | 27.2 mm | 32 mm | 5.0 mm | 0.95 |
+| run | 30.7 mm | 36 mm | 5.0 mm | 0.95 |
+| crawl | 13.1 mm | 20 mm | 5.0 mm | 0.95 |
+| stalk | 20.1 mm | 10 mm | 5.0 mm | 0.95 |
+
+Nothing degraded: penetration stays at -83 mm (the belly in the crawl), balance
+stays inside the support polygon on every frame, and the worst edge stretch is
+9.2:1.
+
+One more defect fixed on the way: the first walk plant was reached by the foot
+teleporting to it in a single frame (119 mm of slide), because the interval from
+the idle to the first real plant is not a cycle.  Seeding a plant at the moment
+the animal first moves turns it into a step; worst slide is now 63 mm, and all of
+it is inside the strike.
