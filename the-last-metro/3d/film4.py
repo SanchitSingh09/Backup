@@ -533,7 +533,7 @@ def s17_breakout(n):
         bpy.data.objects.remove(deck, do_unlink=True)
     train = sets3.build_train(x=0.0, city=True)
     base = {o.name: o.location.y for o in train}
-    setup_fog((0.030, 0.040, 0.052), 26.0, 150.0, fog_max=0.60)
+    setup_fog((0.013, 0.029, 0.059), 26.0, 150.0, fog_max=0.60)
     polish.tame_emissives(limit=1.0, fixture_scale=0.85)
     cam = camera((9.0, 8.0, 5.0), lens=40)
     for f in range(n):
@@ -549,7 +549,7 @@ def s17_breakout(n):
 def s18_giant(n):
     """city wide: the giant between the towers"""
     L = sets3.build_city()
-    setup_fog((0.030, 0.040, 0.052), 28.0, 170.0, fog_max=0.58)
+    setup_fog((0.013, 0.029, 0.059), 28.0, 170.0, fog_max=0.58)
     polish.tame_emissives(limit=1.0, fixture_scale=0.85)
     cam = camera(lens=45)
     # at 4.2 x 3.6 = 15x it was 8 m tall but 50 m off behind the city blocks, where
@@ -577,7 +577,7 @@ def s18_giant(n):
 def s19_facade_watch(n):
     """the creature clings to a facade and watches the train pass"""
     L = sets3.build_city_street(120.0)
-    setup_fog((0.028, 0.038, 0.050), 20.0, 105.0, fog_max=0.56)
+    setup_fog((0.012, 0.028, 0.058), 20.0, 105.0, fog_max=0.56)
     # dress the wall the clinger is on: lit shop windows + a cool street fill
     for i, (yy, zz, w, hh, col, pw) in enumerate([
             (35.0, 6.6, 4.2, 2.2, (1.0, 0.62, 0.30), 0.9),
@@ -605,7 +605,7 @@ def s19_facade_watch(n):
 def s20_crawler(n):
     """intersection crawler dragging itself through the wreckage"""
     L = sets3.build_city_street(120.0)
-    setup_fog((0.028, 0.038, 0.050), 18.0, 95.0, fog_max=0.55)
+    setup_fog((0.012, 0.028, 0.058), 18.0, 95.0, fog_max=0.55)
     cre = Creature(location=(0.0, 62.0, 0.0), yaw=0.0, scale=1.35)
     rim = creep_rim(cre, power=1600, offset=(1.2, 2.6, 1.6), color=(0.60, 0.75, 1.0))
     polish.tame_emissives(limit=1.0, fixture_scale=0.85)
@@ -626,7 +626,7 @@ def s21_clinger_swipe(n):
     L = sets3.build_city_street(120.0)
     train = sets3.build_train(x=0.0, city=True)
     base = {o.name: o.location.y for o in train}
-    setup_fog((0.028, 0.037, 0.049), 16.0, 88.0, fog_max=0.52)
+    setup_fog((0.012, 0.027, 0.057), 16.0, 88.0, fog_max=0.52)
     cre = Creature(location=(6.4, 34.0, 0.4), yaw=math.pi * 1.5, scale=1.0)
     rim = creep_rim(cre, power=1500, offset=(-1.6, 1.6, 1.0), color=(0.60, 0.75, 1.0))
     polish.tame_emissives(limit=1.0, fixture_scale=0.85)
@@ -656,7 +656,7 @@ def s22_roof(n):
             ob.data.materials.clear()
             ob.data.materials.append(dk)
     sets3.add_area((7.0, 34.0, 5.0), (-1.2, -0.3, 0.3), 900, 4.0, (0.60, 0.74, 1.0))
-    setup_fog((0.026, 0.036, 0.048), 12.0, 68.0, fog_max=0.50)
+    setup_fog((0.011, 0.026, 0.056), 12.0, 68.0, fog_max=0.50)
     cre = Creature(location=(0.0, 46.0, 3.45), yaw=0.0, scale=1.0)
     rim = creep_rim(cre, power=1800, offset=(0.0, 2.4, 1.0), color=(0.60, 0.75, 1.0))
     polish.tame_emissives(limit=1.0, fixture_scale=0.85)

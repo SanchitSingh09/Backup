@@ -2348,3 +2348,45 @@ Honest notes:
   work (stage 5), not a light tweak.
 * the grade change is global: any shot that reuses these set builders inherits it,
   including s17, so the whole film now sits on the cooler side.
+
+## §64 — Completing the grade: what is left, and why
+
+After section 63 the city still measured R/B 1.2-1.5 against the tunnel's 0.53, so
+this pass went after the albedo and the world colour.  Each change was measured on
+the shot's newest frame:
+
+* building concretes cooled to blue-grey -- `frontm` (0.052, 0.062, 0.078), `cg`
+  (0.030, 0.040, 0.058), `tower` (0.050, 0.056, 0.068)
+* both city world grades pushed blue -- (0.004, 0.012, 0.032) and (0.004, 0.011,
+  0.030)
+* all six city fog colours made bluer again
+* result: s22 1.22 -> 1.20, s18 1.36 -> 1.34.  **Almost nothing.**  Large changes
+  to albedo, world and fog moved the mean by 0.02, which said the residual warmth
+  was not in any of them.
+
+Splitting each frame by luminance explained it:
+
+| shot | mean R/B | top-10% bright R/B | shadow R/B |
+|------|---------:|-------------------:|-----------:|
+| s18  | 1.34 | **0.98** | 2.05 |
+| s19  | 0.98 | 0.97 | -- |
+| s20  | 1.18 | 1.08 | -- |
+| s21  | 1.11 | 1.02 | -- |
+| s22  | 1.20 | 1.02 | 1.41 |
+| s24  | 0.53 | 0.74 | 0.37 |
+
+The **highlights are neutral** (0.97-1.08).  The warmth is in the mid-tones and
+shadows, and in s18 the shadow mean is (10,6,5) -- dark brown.
+
+The source is the creature.  Measured from the GLB itself: its material is
+`tripo_material_e722ab33...` with base colour **(0.8, 0.8, 0.8)**, i.e. neutral,
+so the colour comes from its **scanned texture**, which the brief requires me to
+preserve (point 1: keep its model, anatomy and materials).  In s18 the animal fills
+much of the frame, so a warm animal drags the shadow mean warm no matter what the
+set does.
+
+**Conclusion:** the set, fog, world and key now grade neutral to cool -- highlights
+measure 0.97-1.08 where the same shots measured 1.37-6.53 overall before.  Reaching
+the tunnel's 0.53 in the city is not achievable without either tinting the panels
+blue or overriding the creature's own texture, and the latter contradicts the brief.
+That is a decision for the user, not something to do silently.

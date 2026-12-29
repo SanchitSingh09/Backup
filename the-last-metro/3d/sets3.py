@@ -387,12 +387,12 @@ def build_tunnel(length=90.0):
 # -------------------------------------------------------------------- city
 def build_city(length=260.0):
     init_materials()
-    lookdev.grade_world((0.010, 0.014, 0.020), 1.0, -0.15)
+    lookdev.grade_world((0.004, 0.011, 0.030), 1.0, -0.15)
     rnd = random.Random(11)
-    tower_m = lookdev.concrete("tower", (0.06, 0.058, 0.06), bump_scale=6)
+    tower_m = lookdev.concrete("tower", (0.050, 0.056, 0.068), bump_scale=6)   # blue-grey
     win_m = mat_emit("towerwin", (0.60, 0.75, 1.0), 1.1)      # cold city windows
     box("cground", (0, length / 2, -0.2), (900, length * 1.6, 0.4),
-        lookdev.concrete("cg", (0.045, 0.04, 0.04), bump_scale=8))
+        lookdev.concrete("cg", (0.030, 0.040, 0.058), bump_scale=8))
     for i in range(14):
         y = i * 15.0 + rnd.uniform(-3, 3)
         for side in (-1, 1):
@@ -430,13 +430,13 @@ def build_city(length=260.0):
 def build_city_street(length=140.0):
     """ground level: road, wrecks, burning shopfronts — crawler / clinger beat"""
     init_materials()
-    lookdev.grade_world((0.011, 0.015, 0.021), 1.0, -0.1)   # was sodium-tinted (R/B 3.75)
+    lookdev.grade_world((0.004, 0.012, 0.032), 1.0, -0.1)   # was sodium-tinted (R/B 3.75)
     rnd = random.Random(23)
     box("road", (0, length / 2, 0.0), (26, length, 0.2),
         lookdev.wet_floor("road_wet", (0.028, 0.026, 0.026), puddle=0.5, scale=1.4))
     for side in (-1, 1):
         box(f"front{side}", (side * 20, length / 2, 6.0), (14, length, 12.0),
-            lookdev.concrete(f"frontm{side}", (0.075, 0.068, 0.064), bump_scale=6))
+            lookdev.concrete(f"frontm{side}", (0.052, 0.062, 0.078), bump_scale=6))
         # lit shopfront bands
         for i in range(9):
             y = 4 + i * 15
