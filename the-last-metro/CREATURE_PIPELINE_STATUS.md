@@ -2145,3 +2145,35 @@ Honest limits of this increment:
   dominate, so each staging pass is expensive
 * environment, passengers and materials are untouched -- stages 3 to 6 of the
   brief
+
+## §58 — Creature staging: systematic fixes, and where it actually stands
+
+Two fixes apply to every creature shot rather than one, because both faults were
+in the shared helpers:
+
+1. **Rim lights aimed at a chest the quadruped does not have.** `creep_rim` and
+   `rim_follow` hard-coded a 1.9 m target, the chest height of the old 3.5 m
+   animal. They now aim at `cre.rim_z`, which is 0.29 x the creature's own scale
+   -- about 1.0 m for the quadruped at the film's 3.6x match.
+2. **Camera aims inherited the same 1.9 m assumption.** s05 and s08 now aim at
+   `_rim_z(cre)`.
+
+Verified with renders:
+
+* **s05** (tunnel, claws): creature re-framed so it walks toward the lens, three
+  frames checked (`creature_asset/FILM_S05_RESTAGED.png`). It reads as a low
+  quadruped on the tunnel floor.
+* **s08** (station, emergence): scale 0.85, rim outside the body, camera at 1.50 m
+  aiming at 1.15 m (`FILM_S08_RESTAGED.png`).
+
+Honest state of the stage:
+
+* **2 of 12 call sites are re-staged and verified.** Ten are untouched beyond the
+  two systematic fixes above.
+* In s05 the animal still reads flat from this angle -- it is seen from behind and
+  above, so the legs are largely hidden behind the body. It needs a lower, more
+  side-on camera before it reads as an animal rather than a form on the floor.
+* Cost per iteration is the real constraint: tunnel shots take about 28 s, but
+  station shots take about 8.5 minutes each because the station build and crowd
+  dominate the frame time, not the render.
+* Environment, passengers and materials (stages 3-6) remain untouched.

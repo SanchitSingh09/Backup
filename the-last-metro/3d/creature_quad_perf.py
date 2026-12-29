@@ -68,6 +68,10 @@ class Creature:
         self.mesh = self.quad.mesh
         self.scale = scale * SCALE_MATCH
         self.base_z = location[2]
+        # where a rim or key should aim: a quadruped's back, not the 1.9 m chest
+        # height every shot in film4.py was written against.  0.53 m is the mesh's
+        # own height, so 0.29 x scale lands just above the spine.
+        self.rim_z = 0.29 * self.scale
         self._modes = {}
         self._t0 = {}
 

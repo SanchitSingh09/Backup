@@ -127,13 +127,20 @@ def camera(loc=(0, -10, 2), lens=35):
     return c
 
 
+def _rim_z(cre):
+    """aim at the creature's own back height, whatever species it is"""
+    return getattr(cre, "rim_z", 1.9)
+
+
 def creep_rim(cre, power=1200, offset=(0.3, 2.6, 2.3), color=(0.55, 0.74, 1.0)):
     return lookdev.creature_rim(
-        lambda: (cre.arm.location.x, cre.arm.location.y, 1.9),
+        lambda: (cre.arm.location.x, cre.arm.location.y, _rim_z(cre)),
         color=color, power=power, size=1.6, offset=offset)
 
 
-def rim_follow(rim, cre, offset=(0.3, 2.6, 2.3), target_z=1.9):
+def rim_follow(rim, cre, offset=(0.3, 2.6, 2.3), target_z=None):
+    if target_z is None:
+        target_z = _rim_z(cre)
     rim.location = (cre.arm.location.x + offset[0],
                     cre.arm.location.y + offset[1], target_z + 2.2)
     d = Vector((cre.arm.location.x, cre.arm.location.y, target_z)) - rim.location
@@ -220,17 +227,21 @@ def s05_claws(n):
     """creature's claws drag along the tunnel wall"""
     L, pts = sets3.build_tunnel(60.0)
     setup_fog((0.012, 0.016, 0.022), 2.0, 26.0)
+    # a quadruped needs to be closer to the lens than a 3.5 m tentacled animal to
+    # read at all in a 60 m tunnel, so the shot is framed on its flank
     cre = Creature(location=(2.2, 26.0, 0.4), yaw=math.pi * 0.62, scale=1.0)
     rim = creep_rim(cre, power=900, offset=(-1.6, 1.4, 1.4))
     sets3.add_point((4.9, 23.0, 2.4), 600, (0.70, 0.84, 1.0), 0.6)   # rakes the wall
-    cam = camera((0.5, 18.0, 1.45), lens=36)
+    cam = camera((0.9, 19.0, 1.45), lens=34)
     for f in range(n):
         u = f / (n - 1)
         cre.arm.location = (2.2 + 0.35 * u, 26.0 - 3.0 * u, 0.4)
         cre.perform(f / FPS * 0.5, "stalk", reach=0.35)
         rim_follow(rim, cre, offset=(-1.6, 1.4, 0.6))
-        cam.location = (0.5 + 0.5 * u, 18.0 + 1.2 * u, 1.45 + 0.1 * u)
-        sets3.look_at(cam, (3.0, 24.0, 1.9))
+        cam.location = (0.9 + 0.4 * u, 19.0 + 1.1 * u, 1.45 + 0.06 * u)
+        # aim at the animal's back (about 1.0 m), not the 1.9 m chest the old
+        # 3.5 m creature had -- that aim put the quadruped at the frame bottom
+        sets3.look_at(cam, (2.9, 23.4, _rim_z(cre)))
         sets3.shake(cam, f, 0.5)
         yield f
 
