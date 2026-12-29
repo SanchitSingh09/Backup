@@ -2205,3 +2205,34 @@ at 1.6x it punched straight through the carriage. The shot's premise ("runs
 alongside the train, framed by the glass") does not fit this animal at that
 distance. Six staging attempts were rendered and none put the animal in frame;
 that is recorded rather than hidden. It needs re-conception, not more tuning.
+
+## §60 — Full audit of the twelve creature shots (after the floor fix)
+
+Every shot re-rendered at 2 frames, 480x270, 6 spp, and inspected
+(`creature_asset/FILM_CREATURE_AUDIT.png`).
+
+| shot | creature | verdict |
+|------|----------|---------|
+| s05  | yes | reads properly -- stands, legs and tail legible |
+| s08  | yes | reads -- low quadruped behind the foreground passenger, still low contrast |
+| s10  | **no** | failed: sill/width geometry, see section 59 |
+| s12  | limb only | raised to 1.3 so its back clears the 1.07 m sill; one leg crosses the glass |
+| s14  | yes | present but stretched across the cabin, does not read as a body |
+| s16  | yes | present but far too close, fills the frame |
+| s18  | marginal | after pulling it in from y=106 to 88 and keying it, only a small lit silhouette on a dark slab |
+| s19  | yes | **best of the twelve** -- clings to a facade and reads clearly |
+| s20  | yes | cropped at the top |
+| s21  | yes | decent silhouette on a ledge |
+| s22  | yes | cropped at the top |
+| s24  | partial | head and back at frame edge |
+
+So: **3 read properly** (s05, s08, s19), **6 are present but badly framed**
+(s12, s14, s16, s20, s21, s22, s24), **2 do not show the animal** (s10, s18).
+
+Two things the audit also exposed, which belong to later stages:
+
+* the city shots (s18-s22) are graded **warm orange**, which contradicts the
+  cold blue-grey look the brief asks to preserve.  That is a grading question,
+  not a creature one.
+* s14/s16/s20/s22 crop the animal at the frame edge because they were framed for
+  a tall tentacled creature, not a wide low one.

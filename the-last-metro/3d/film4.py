@@ -415,7 +415,10 @@ def s12_window_strike(n):
     pax = sets3.crowd(4, length=12, xr=(0.3, 0.9), yr=(3, 10))
     sitters = sets3.crowd_seated(9)
     setup_fog((0.012, 0.016, 0.022), 1.5, 14.0)
-    cre = Creature(location=(-3.0, 5.0, -0.1), yaw=math.pi * 1.5, scale=1.0)
+    # measured window opening z 1.07..1.60 with the track bed ~1 m below the
+    # carriage floor: at scale 1.0 the animal's back topped out at 0.9 m and was
+    # entirely under the sill.  1.3 puts it at 1.5 m, inside the glass.
+    cre = Creature(location=(-3.6, 5.0, -1.0), yaw=math.pi * 1.5, scale=1.3)
     rim = creep_rim(cre, power=1400, offset=(1.4, 0.4, 1.0))
     flash = sets3.add_point((-2.0, 5.0, 1.6), 0, (0.7, 0.85, 1.0), 0.6)
     cam = camera((0.95, 2.0, 1.4), lens=38)
@@ -427,8 +430,7 @@ def s12_window_strike(n):
         rim_follow(rim, cre, offset=(1.4, 0.4, 0.2))
         flash.data.energy = 900 * max(0.0, 1.0 - abs(u - 0.46) * 12)
         cam.location = (0.95 - 0.2 * u, 2.0 + 1.0 * u, 1.4)
-        sets3.look_at(cam, (cre.arm.location.x + 1.0,
-                            cre.arm.location.y + 0.5, _rim_z(cre) + 0.15))
+        sets3.look_at(cam, (-1.6, cre.arm.location.y + 0.3, 1.30))
         sets3.shake(cam, f, 2.2 * max(0.0, 1.0 - abs(u - 0.46) * 8))
         yield f
 
@@ -552,14 +554,20 @@ def s18_giant(n):
     cam = camera(lens=50)
     giant = Creature(location=(-9.0, 106.0, 0.0), yaw=math.pi * 0.75, scale=4.2)
     sets3.add_point((-26.0, 98.0, 34.0), 5200, (1.0, 0.50, 0.20), 3.0)
+    # the giant stood in the fog unlit and read as a dark hill, so it gets a hard
+    # back light that picks out its silhouette against the street haze
+    gkey = sets3.add_point((-9.0, 78.0, 12.0), 9000, (1.0, 0.55, 0.24), 4.0)
     sets3.add_area((-4.0, 74.0, 12.0), (0.4, 0.9, -0.2), 1600, 10.0,
                    (0.45, 0.62, 0.95))
     for f in range(n):
         u = f / (n - 1)
-        giant.arm.location = (-9.0 + 2.4 * u, 106.0 - 12.0 * u, 0.0)
+        # it read as empty city: at y=106 it was 50 m out and behind the blocks
+        giant.arm.location = (-9.0 + 2.4 * u, 88.0 - 12.0 * u, 0.0)
         giant.perform(f / FPS * 0.45, "walk")
         cam.location = (2.2 - 0.8 * u, 24.0 + 20.0 * u, 8.0 + 2.5 * u)
-        sets3.look_at(cam, (-2.0, 108.0 - 10.0 * u, 11.0))
+        sets3.look_at(cam, (giant.arm.location.x + 1.0,
+                            giant.arm.location.y - 1.0, 4.5))
+        gkey.location = (giant.arm.location.x - 7.0, giant.arm.location.y + 9.0, 13.0)
         sets3.shake(cam, f, 0.25)
         yield f
 
