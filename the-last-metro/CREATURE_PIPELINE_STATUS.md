@@ -2390,3 +2390,37 @@ measure 0.97-1.08 where the same shots measured 1.37-6.53 overall before.  Reach
 the tunnel's 0.53 in the city is not achievable without either tinting the panels
 blue or overriding the creature's own texture, and the latter contradicts the brief.
 That is a decision for the user, not something to do silently.
+
+## §65 — Point 3, start: the carriage was under-lit
+
+s09 measured **mean luma 18.2 of 255** with nothing clipping, i.e. a car so dark
+that its seats, straps and door hardware were invisible.
+
+The detailed carriage is built by `interior.py` (sets3 delegates to it), and its
+ceiling is five emissive diffusers with **17 W** matching area lights per fitting
+in a 3 x 2.55 m section.  Raised to **210 W** with the upward wash 3.5 -> 9 W:
+
+| ceiling power | mean luma |
+|---|---|
+| 17 W (before) | 18.2 |
+| 52 W | 18.8 |
+| **210 W** | **21.1** |
+
+So quadrupling the practicals bought +16% mean luma and made the ceiling read, but
+the car is still dark.  What dominates the frame now is not the set: it is the
+**crowd** (dark suits, crude figures -- stage 4 of the brief) and a **black window
+band**.
+
+### Two things tried and backed out, because they changed nothing
+
+* raising the "outside" tunnel band emission 0.45 -> 1.55 -- identical frames
+* `clear_glass=True` on s09 -- identical frames
+
+Both suggest the band outside the glass is not visible through the window from this
+camera at all, which needs the shell geometry traced properly rather than more
+guesses.  Recording it as unexplained rather than claiming a fix.
+
+### Also found
+
+`LMM_FRAMES_PER_SHOT=1` crashes every shot with `ZeroDivisionError` at
+`u = f / (n - 1)`.  Two frames is the minimum for a preview.

@@ -169,10 +169,13 @@ def build_carriage(length=18.0, origin=(0.0, 0.0, 0.0), clear_glass=False,
             o.append(box("ce_bezx%d_%d" % (i, ex), (ox + ex * 0.70, y,
                                                     oz + H - 0.20),
                          (0.05, 1.05, 0.06), P["steel_dark"], bevel=0.008))
-        o.append(area("ce_area%d" % i, (ox, y, oz + H - 0.26), (0, 0, 0), 17, 1.9,
+        # point 3 of the brief: the car read near-black, so the seats, straps and
+        # door hardware were invisible.  17 W per fitting in a 3 x 2.55 m section
+        # is under a third of what a lit metro car needs.
+        o.append(area("ce_area%d" % i, (ox, y, oz + H - 0.26), (0, 0, 0), 210, 1.9,
                       (0.80, 0.88, 1.0)))
-        # dim upward wash so the ceiling is not a black void between fittings
-        o.append(area("ce_up%d" % i, (ox, y, oz + H - 0.06), (math.pi, 0, 0), 3.5,
+        # upward wash so the ceiling is not a black void between fittings
+        o.append(area("ce_up%d" % i, (ox, y, oz + H - 0.06), (math.pi, 0, 0), 9.0,
                       1.6, (0.72, 0.80, 0.95)))
 
     # wall construction: sill panel / window band / header panel
