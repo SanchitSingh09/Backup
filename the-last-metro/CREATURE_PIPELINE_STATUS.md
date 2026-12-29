@@ -1997,3 +1997,34 @@ Motion build, which every render and validation now pays.
 
 **The showcase MP4 was rendered before this change**, so the tail in the delivered
 cut still sinks. Re-rendering is ~30 minutes.
+
+## §52 — Six tail bones, and the tail actually rests
+
+Section 51 fixed the tail by rotating two bones, which worked numerically (-26 mm)
+but made the tail hinge at its root and curl 35 degrees at the tip, because two
+bones cannot both lie flat and clear the floor. It also under-covered the mesh:
+the chain ended at y 0.455 while the tail geometry runs to y 0.49.
+
+The chain is rebuilt from tail_1's root to the tail's real tip -- the furthest
+tail-weighted vertex, at (-0.423, 0.454, -0.226) -- in six 59 mm segments, then
+the whole mesh is re-weighted and exported with all influences. Bone count goes
+21 -> 25 and the existing six-spring tail simulation in `motion_quad` starts
+driving all six segments, which is what its code always assumed.
+
+| | two bones | six bones |
+|---|---|---|
+| tail underside | -73.5 mm | **+5.8 mm, clear** |
+| torso | +14.0 mm | +12.5 mm, clear |
+| worst edge stretch | 3.18:1 | 3.92:1 |
+| slide / floor / strain / balance | unchanged | unchanged |
+
+The stretch regression is real: re-weighting the tail moved a few shoulder edges,
+and the worst is now 3.92:1 at the strike rather than 3.18:1. Still a third of
+what it was before section 49, but it is a regression and it is on the record.
+
+The tail now lies along the floor and bends along its length, lifting only where
+the body's crouch demands it.
+
+**Still outstanding: the showcase MP4 now predates three changes** (the skin
+treatment, the rebound mesh and this tail), so the delivered cut does not match
+the asset.
