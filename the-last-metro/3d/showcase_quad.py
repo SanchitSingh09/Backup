@@ -103,6 +103,8 @@ def main():
     ap.add_argument("--end", type=float, default=None)
     ap.add_argument("--glb", default=None,
                     help="override the rigged GLB (for before/after comparisons)")
+    ap.add_argument("--denoise", action="store_true",
+                    help="OpenImageDenoise; buys back samples at high resolution")
     ap.add_argument("--detail", action="store_true",
                     help="apply the section 47 skin treatment")
     a = ap.parse_args()
@@ -114,6 +116,10 @@ def main():
     t0, t1 = a.start, (a.end if a.end is not None else total)
 
     sc = scene(a.res, a.samples)
+    if a.denoise:
+        sc.cycles.use_denoising = True
+        sc.cycles.denoiser = "OPENIMAGEDENOISE"
+        sc.cycles.denoising_use_gpu = False
     if a.detail:
         D.shading(True)
     off, ortho, lens = CAMS[a.cam]

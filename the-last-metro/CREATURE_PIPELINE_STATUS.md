@@ -2055,3 +2055,17 @@ strike is impossible at 0.53 m of height.
 That the card was wrong is itself the third instance of the same failure in this
 run: a number was corrected in the harness and the place that *publishes* it was
 not. The deliverable is now consistent with the asset.
+
+## §54 — The wide pass, rendered sharper
+
+The hero pass was rendered at 480x270 and upscaled 2x into the 960x540 cut, which
+made the wide shots the softest thing on screen. It is now rendered natively at
+**720x405 with OpenImageDenoise** at 8 spp, so the cut upscales 1.33x instead of
+2x. Both close-ups were re-rendered the same way.
+
+960x540 was measured first and rejected on time: 14.5 s a frame, 86 minutes for
+the pass, with the sandbox already having reset three times mid-work. 720x405
+costs 6.8 s a frame, 41 minutes, and holds up at the delivered size.
+
+`--denoise` is now a flag on the renderer; the close-ups at 10 spp with it are
+noticeably cleaner than the undenoised 12 spp passes they replace.
