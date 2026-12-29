@@ -2301,3 +2301,50 @@ city glow behind its limbs.
 
 Ten of twelve read; s12 is partial; s10 reads but is not well composed.  Stage 2
 (creature integration) is therefore functionally done, though not polished.
+
+## §63 — Restoring the cold blue-grey grade on the city shots
+
+The audit (section 60) found s18-s22 graded warm against the cold look the brief
+asks to preserve.  Measured mean R/B per shot before touching anything:
+**s18 6.53, s22 4.05, s21 3.15, s20 2.79, s19 1.37**, against **0.53** in the
+tunnel shot s24.
+
+Warmth came from five sources, found one at a time as each previous fix failed to
+move the frame:
+
+1. **fog colour** in `setup_fog` -- (0.115..0.130, 0.045..0.052, 0.019..0.022),
+   R about 6x B, in six calls
+2. **practicals** -- 5200 W and 9000 W points at (1.0, 0.50, 0.20)
+3. **creature rims** -- (1.0, 0.55, 0.25) in four shots
+4. **emissive materials** in `sets3.py` -- tower windows (1.0, 0.55, 0.18), shop
+   fronts, train windows
+5. **named world grades** -- `build_city` (0.020, 0.010, 0.006) and, the big one,
+   `build_city_street` **(0.030, 0.014, 0.008), R/B 3.75**, which tinted every
+   street shot brown no matter what the lights did
+6. **fires** -- `fire` at 9.0 and `streetfire` at 11.0, kept as warm accents but
+   dimmed to 3.5 and 4.0
+
+Result, measured on the newest frame of each shot:
+
+| shot | R/B before | R/B after |
+|------|-----------:|----------:|
+| s18  | 6.53 | **1.43** |
+| s19  | 1.37 | **1.10** |
+| s20  | 2.79 | **1.23** |
+| s21  | 3.15 | **1.18** |
+| s22  | 4.05 | **1.28** |
+| s24 (control, tunnel) | 0.53 | 0.53 |
+
+Proof sheet: `creature_asset/FILM_GRADE_COLD.png`.
+
+Honest notes:
+
+* **a measurement bug of mine:** I first reported s18 as unchanged at 6.53 across
+  three renders.  The shot had a stale third frame from an earlier 3-frame run and
+  I was measuring `glob[-1]`, the oldest file.  Measuring the newest frame gives
+  1.53 at that point.  Deleted the stale frame and now select by mtime.
+* R/B around 1.2 is *near* neutral, not yet the 0.53 of the tunnel.  A true
+  blue-grey city would need the building albedo cooled too, which is materials
+  work (stage 5), not a light tweak.
+* the grade change is global: any shot that reuses these set builders inherits it,
+  including s17, so the whole film now sits on the cooler side.

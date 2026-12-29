@@ -241,7 +241,7 @@ def build_train(length=26.0, x=-5.2, city=False):
     _TRAIN_P = M2.build_palette(0.7)
     body_m = mat_basic("trainbody", (0.26, 0.28, 0.30), rough=0.32, metal=0.6)
     win_m = mat_emit("trainwin", (0.85, 0.90, 0.98), 1.15) if not city else \
-        mat_emit("trainwin_city", (1.0, 0.62, 0.30), 1.0)
+        mat_emit("trainwin_city", (0.66, 0.80, 1.0), 1.0)
     objs = [box("train_body", (x, 0, 2.05), (2.9, length, 3.0), body_m)]
     objs.append(box("train_roof", (x, 0, 3.62), (2.5, length * 0.92, 0.18), M["metal"]))
     for i in range(9):
@@ -387,10 +387,10 @@ def build_tunnel(length=90.0):
 # -------------------------------------------------------------------- city
 def build_city(length=260.0):
     init_materials()
-    lookdev.grade_world((0.020, 0.010, 0.006), 1.0, -0.15)
+    lookdev.grade_world((0.010, 0.014, 0.020), 1.0, -0.15)
     rnd = random.Random(11)
     tower_m = lookdev.concrete("tower", (0.06, 0.058, 0.06), bump_scale=6)
-    win_m = mat_emit("towerwin", (1.0, 0.55, 0.18), 1.1)
+    win_m = mat_emit("towerwin", (0.60, 0.75, 1.0), 1.1)      # cold city windows
     box("cground", (0, length / 2, -0.2), (900, length * 1.6, 0.4),
         lookdev.concrete("cg", (0.045, 0.04, 0.04), bump_scale=8))
     for i in range(14):
@@ -411,7 +411,7 @@ def build_city(length=260.0):
                         w = bpy.context.object
                         w.scale = (0.15, wdep * 0.36, 0.9)
                         w.data.materials.append(win_m)
-    fire_m = mat_emit("fire", (1.0, 0.42, 0.10), 9.0)
+    fire_m = mat_emit("fire", (0.95, 0.58, 0.30), 3.5)   # accent, not key light
     for i in range(12):
         y = rnd.uniform(10, length - 20)
         x = rnd.choice([-1, 1]) * rnd.uniform(16, 70)
@@ -430,7 +430,7 @@ def build_city(length=260.0):
 def build_city_street(length=140.0):
     """ground level: road, wrecks, burning shopfronts — crawler / clinger beat"""
     init_materials()
-    lookdev.grade_world((0.030, 0.014, 0.008), 1.0, -0.1)
+    lookdev.grade_world((0.011, 0.015, 0.021), 1.0, -0.1)   # was sodium-tinted (R/B 3.75)
     rnd = random.Random(23)
     box("road", (0, length / 2, 0.0), (26, length, 0.2),
         lookdev.wet_floor("road_wet", (0.028, 0.026, 0.026), puddle=0.5, scale=1.4))
@@ -441,7 +441,7 @@ def build_city_street(length=140.0):
         for i in range(9):
             y = 4 + i * 15
             box(f"shop{side}{i}", (side * 12.9, y, 2.2), (0.1, 6.0, 3.2),
-                mat_emit(f"shopm{side}{i}", (1.0, 0.55, 0.22), 1.6))
+                mat_emit(f"shopm{side}{i}", (0.80, 0.84, 0.95), 1.3))   # was sodium orange
     # wrecks
     wreck_m = lookdev.concrete("wreck", (0.05, 0.048, 0.05), bump_scale=20)
     for i in range(7):
@@ -453,16 +453,16 @@ def build_city_street(length=140.0):
         ob.scale = (0.95, 2.2, 0.7)
         ob.data.materials.append(wreck_m)
         if rnd.random() < 0.6:
-            add_point((x, y, 1.6), 420, (1.0, 0.42, 0.12), 1.0)
+            add_point((x, y, 1.6), 420, (0.62, 0.76, 1.0), 1.0)
     # fires along the street
-    fire_m = mat_emit("streetfire", (1.0, 0.40, 0.08), 11.0)
+    fire_m = mat_emit("streetfire", (0.95, 0.58, 0.30), 4.0)
     for i in range(8):
         y = 10 + i * 16
         x = rnd.choice([-1, 1]) * rnd.uniform(6, 12)
         bpy.ops.mesh.primitive_ico_sphere_add(location=(x, y, rnd.uniform(1.0, 4.0)),
                                               radius=rnd.uniform(1.0, 2.6), subdivisions=2)
         bpy.context.object.data.materials.append(fire_m)
-        add_point((x, y, 3.0), rnd.uniform(750, 2100), (1.0, 0.45, 0.12), 1.5)
+        add_point((x, y, 3.0), rnd.uniform(750, 2100), (0.60, 0.75, 1.0), 1.5)   # cold street lamps
     add_area((0, length * 0.5, 24.0), (0, 0, 0), 900, 40.0, (0.30, 0.42, 0.62))
     lookdev.haze(size=(56, length, 22), loc=(0, length / 2, 10),
                  density=0.0032, color=(0.95, 0.48, 0.24), anisotropy=0.15)
