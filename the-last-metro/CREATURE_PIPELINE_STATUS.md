@@ -2267,3 +2267,37 @@ s18's giant is now lit and visible but reads as a small animal on a dark slab, n
 a giant between towers -- the scale is there (15x, 8 m tall) but the camera has
 nothing to give it scale against.  s10 is unsolved for the geometric reason in
 section 59.
+
+## §62 — The last two shots
+
+**s10, solved by re-conception.** The camera now stands on the track bed beside the
+train, and the animal runs between the lens and the lit windows. First attempt had
+its tail blown to pure white (a 900 W key and an 1800 W rim within two metres);
+cut to 130 W and 260 W it reads as a dark animal bounding past the carriage.
+Honest caveat: its haunch and tail are still the brightest things in frame and the
+composition catches a body and legs crossing rather than a whole animal.
+
+**s18, solved.** The giant was 8 m tall but 50 m off behind the city blocks where
+nothing in frame gave it scale. At 3.0 x 3.6 = 10.8x it is 5.7 m tall, 28 m from a
+camera lowered from 8 m to 2.1 m, and it now looms over the street with the warm
+city glow behind its limbs.
+
+### Final state of the twelve creature shots
+
+| shot | verdict |
+|------|---------|
+| s05  | reads properly |
+| s08  | reads (low contrast) |
+| s10  | reads -- body and legs bounding past the train, bright tail |
+| s12  | partial -- one leg crosses the 1.07 m sill |
+| s14  | reads |
+| s16  | reads |
+| s18  | reads -- giant over the street |
+| s19  | reads best |
+| s20  | reads |
+| s21  | reads |
+| s22  | reads |
+| s24  | reads |
+
+Ten of twelve read; s12 is partial; s10 reads but is not well composed.  Stage 2
+(creature integration) is therefore functionally done, though not polished.

@@ -356,35 +356,30 @@ def s10_window_runner(n):
     pax = sets3.crowd(3, length=12, xr=(1.05, 1.30), yr=(7, 12))
     sitters = sets3.crowd_seated(8)
     setup_fog((0.014, 0.018, 0.024), 1.5, 14.0)
-    # measured: the carriage's window opening is only z 1.07..1.60, and the track
-    # bed sits about 1 m below the carriage floor.  A 1.9 m quadruped standing on
-    # the track never reaches the glass, so the runner is scaled to 1.6 (5.8x,
-    # 3.1 m tall) and stands on the bed at z=-1.0, where its body fills the window.
-    # Measured: at 1.6 scale this animal is 5.0 m wide, wider than the ~2 m gap
-    # between the carriage wall and the tunnel wall, so it punched through the
-    # train.  It now runs parallel to the carriage, further out on the track bed,
-    # and the shot looks through the glass at it obliquely.
-    cre = Creature(location=(-4.4, 4.5, -1.0), yaw=0.0, scale=1.15)
+    # Re-conceived (section 59): the window is a 1.07..1.60 m strip and this animal
+    # is nearly as wide as it is long, so shooting it *through* the glass cannot
+    # work at any scale that clears the sill.  The camera now stands on the track
+    # bed beside the train and the animal runs between lens and the lit windows.
+    cre = Creature(location=(-3.4, 4.5, -1.0), yaw=0.0, scale=1.0)
     for k in range(10):                        # tunnel lamps streaking past
         sets3.box(f'streak{k}', (-5.6, -6.0 + k * 2.0, 2.3), (0.18, 0.5, 0.1),
                   mat_emit(f'streakm{k}', (0.6, 0.78, 1.0), 2.4))
-    rim = creep_rim(cre, power=1800, offset=(-1.9, 0.0, 1.3))
+    rim = creep_rim(cre, power=260, offset=(-2.6, 0.0, 1.9))
     # outside the train is unlit, so a dark animal against dark glass did not read
     # at all; give it a hard side key that rakes across the ribs
     key = sets3.add_area((-1.9, 2.0, 2.6), (math.radians(64), 0.0, math.radians(-52)),
-                         900, 2.2, (0.82, 0.88, 1.0))
-    cam = camera((0.95, 1.2, 1.45), lens=46)
+                         130, 2.2, (0.82, 0.88, 1.0))
+    cam = camera((-5.4, 7.4, 0.55), lens=38)
     for f in range(n):
         u = f / (n - 1)
         cre.arm.location.y = 4.5 - 9.0 * u        # runs past the window
         cre.perform(f / FPS * 1.15, "run")
-        rim_follow(rim, cre, offset=(-1.9, 0.0, 0.4))
-        key.location = (cre.arm.location.x + 2.0, cre.arm.location.y + 1.8, 2.6)
-        # The old camera looked *along* the carriage, so the side wall sat between
-        # lens and animal for the whole shot and the runner was never in frame.
-        # A window shot has to look sideways, panning along the glass as it passes.
-        cam.location = (0.55, cre.arm.location.y + 2.6, 1.42)
-        sets3.look_at(cam, (cre.arm.location.x + 0.6, cre.arm.location.y + 0.4, 1.30))
+        rim_follow(rim, cre, offset=(-2.6, 0.0, 0.9))
+        # key comes from the lens side now that the camera is outside the train
+        key.location = (cre.arm.location.x - 1.4, cre.arm.location.y + 1.6, 2.2)
+        cam.location = (-5.7, cre.arm.location.y + 4.6, 0.90)
+        sets3.look_at(cam, (cre.arm.location.x + 0.8,
+                            cre.arm.location.y + 0.2, 1.05))
         sets3.shake(cam, f, 0.3)
         yield f
 
@@ -556,8 +551,11 @@ def s18_giant(n):
     L = sets3.build_city()
     setup_fog((0.120, 0.050, 0.022), 28.0, 170.0, fog_max=0.58)
     polish.tame_emissives(limit=1.0, fixture_scale=0.85)
-    cam = camera(lens=50)
-    giant = Creature(location=(-9.0, 106.0, 0.0), yaw=math.pi * 0.75, scale=4.2)
+    cam = camera(lens=45)
+    # at 4.2 x 3.6 = 15x it was 8 m tall but 50 m off behind the city blocks, where
+    # nothing in frame gave it scale.  It is now nearer the lens and the camera is
+    # low, so its height reads against the towers.
+    giant = Creature(location=(-9.0, 70.0, 0.0), yaw=math.pi * 0.75, scale=3.0)
     sets3.add_point((-26.0, 98.0, 34.0), 5200, (1.0, 0.50, 0.20), 3.0)
     # the giant stood in the fog unlit and read as a dark hill, so it gets a hard
     # back light that picks out its silhouette against the street haze
@@ -566,13 +564,12 @@ def s18_giant(n):
                    (0.45, 0.62, 0.95))
     for f in range(n):
         u = f / (n - 1)
-        # it read as empty city: at y=106 it was 50 m out and behind the blocks
-        giant.arm.location = (-9.0 + 2.4 * u, 88.0 - 12.0 * u, 0.0)
+        giant.arm.location = (-9.0 + 2.4 * u, 70.0 - 10.0 * u, 0.0)
         giant.perform(f / FPS * 0.45, "walk")
-        cam.location = (2.2 - 0.8 * u, 24.0 + 20.0 * u, 8.0 + 2.5 * u)
+        cam.location = (3.0 - 1.0 * u, 44.0 + 2.0 * u, 2.10)
         sets3.look_at(cam, (giant.arm.location.x + 1.0,
-                            giant.arm.location.y - 1.0, 4.5))
-        gkey.location = (giant.arm.location.x - 7.0, giant.arm.location.y + 9.0, 13.0)
+                            giant.arm.location.y - 1.0, 3.2))
+        gkey.location = (giant.arm.location.x - 6.0, giant.arm.location.y + 8.0, 10.0)
         sets3.shake(cam, f, 0.25)
         yield f
 
