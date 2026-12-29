@@ -2460,3 +2460,32 @@ Remaining, honestly: the carriage is still dark and the crowd still dominates th
 frame.  The seat parts *not* yet corrected for the same bug are the side bolsters
 and stitch inlays; they are small enough to be cosmetic at this distance, but they
 are wrong by the same factor of two.
+
+## §67 — Finishing the carriage: every seat part measured
+
+Rather than fix the two parts I had already spotted by eye, the builder was
+audited: build the car, measure every `st_*` object's world bounding box, group by
+part.  That found three parts still wrong by the same half-extent factor and
+proved the rest right.
+
+| part | before | after | verdict |
+|------|--------|-------|---------|
+| back    | 0.16 x 1.62 x **1.40** | 0.16 x 1.62 x **0.53** | was taller than the sill |
+| cushion | 0.68 x 1.60 x 0.09 | unchanged | already corrected |
+| bracket | 0.09 x 0.09 x **0.92** | 0.09 x 0.09 x **0.46** | was floor-to-cushion doubled |
+| side bolster | **1.24** x 0.09 x 0.08 | **0.68** x 0.09 x 0.08 | now matches the cushion width |
+| stitch inlay | **1.28** x 0.02 x 0.01 | **0.64** x 0.02 x 0.01 | now spans the cushion |
+
+The measured set is now internally consistent: a 1.60 m cushion, a 1.62 m back,
+an 0.68 m cushion width, stitches 0.64 m across.
+
+Carriage state after this pass (`creature_asset/FILM_S09_CARRIAGE.png`):
+
+* window band open, showing the blue-grey tunnel band instead of black
+* seats read as separate units with cushions, bolsters and stitching
+* ceiling diffuser and the warm waist-height line both read
+* mean luma 18.2 -> **21.6** against the original
+
+**Still not a finished carriage.** It is dark, and the crowd dominates the frame --
+that is stage 4 of the brief.  The set itself is now dimensionally correct, which is
+what this pass was for.

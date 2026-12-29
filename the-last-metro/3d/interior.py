@@ -233,7 +233,7 @@ def build_carriage(length=18.0, origin=(0.0, 0.0, 0.0), clear_glass=False,
             o.append(box("st_frm%d%d" % (i, side), (cx, y, oz + 0.40),
                          (0.34, 0.80, 0.025), P["steel_dark"]))
             o.append(box("st_brk%d%d" % (i, side), (ox + side * 1.44, y, oz + 0.24),
-                         (0.09, 0.09, 0.46), P["steel_dark"]))
+                         (0.045, 0.045, 0.23), P["steel_dark"]))
             o.append(box("st_anch%d%d" % (i, side), (ox + side * 1.44, y, oz + 0.02),
                          (0.14, 0.14, 0.03), P["steel_dark"]))
             # cushion, bolster lip on the aisle edge
@@ -258,12 +258,12 @@ def build_carriage(length=18.0, origin=(0.0, 0.0, 0.0), clear_glass=False,
             # seat read as upholstery rather than a bench
             for sy in (-1, 1):
                 o.append(box("st_side%d%d%d" % (i, side, sy),
-                             (cx, y + sy * 0.72, oz + 0.485),
-                             (0.62, 0.09, 0.075), P["moquette"], bevel=0.03))
+                             (cx, y + sy * 0.75, oz + 0.485),
+                             (0.34, 0.045, 0.038), P["moquette"], bevel=0.03))
             # stitching inlays across the cushion
             for k in (-1, 0, 1):
                 o.append(box("st_st%d%d%d" % (i, side, k + 1),
-                             (cx, y + k * 0.50, oz + 0.499), (0.64, 0.010, 0.005),
+                             (cx, y + k * 0.50, oz + 0.499), (0.32, 0.010, 0.005),
                              P["rubber"]))
             # seat number plate under the bolster
             o.append(box("st_plate%d%d" % (i, side),
