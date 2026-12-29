@@ -188,8 +188,9 @@ class Motion:
         q.g = dict(G.GAITS["walk"])
         return out
 
-    def __init__(self, q, script, dt=1.0 / 240.0, seed=7):
+    def __init__(self, q, script, dt=1.0 / 240.0, seed=7, tail_solve=True):
         self.q = q
+        self.tail_solve = tail_solve
         self.script = script
         self.dt = dt
         self.rng = random.Random(seed)
@@ -358,7 +359,11 @@ class Motion:
                 self.target[k][i] = self.to_body(k, i, world)
 
         self.build_secondary()
-        self.clear_tail()
+        # The tail contact solve costs about five minutes per build.  That is
+        # fine once for a showcase; it is not fine per shot when a film
+        # instantiates a creature twenty-two times, so it can be skipped.
+        if getattr(self, "tail_solve", True):
+            self.clear_tail()
         # clear_floor() removed: the model's belly sits 17 mm below its own soles
         # at rest, so no lift can clear it, and every attempt floated the feet
         # instead.  The crouch and bob are tuned at source instead.

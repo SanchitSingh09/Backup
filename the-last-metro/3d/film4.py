@@ -19,7 +19,13 @@ from mathutils import Vector
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from geom import mesh_object, mat_basic, mat_emit
-from creature_perf import Creature
+# LMM_CREATURE=quad (default) drives the finished quadruped through
+# creature_quad_perf, which speaks the same interface; LMM_CREATURE=v2 keeps the
+# old tentacled rig that most of the camera work in this file was staged for.
+if os.environ.get("LMM_CREATURE", "quad") == "v2":
+    from creature_perf import Creature
+else:
+    from creature_quad_perf import Creature
 import sets3
 import lookdev
 import polish

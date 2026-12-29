@@ -2086,3 +2086,34 @@ wide pass was the gap, and it is closed.
 
 `3d/final_cut.py` prefers `_final_hero_960` and falls back to `_final_hero`, so a
 missing high-resolution pass degrades to the old one instead of failing.
+
+## §56 — Wiring the quadruped into the film
+
+`film4.py` was built around `creature_rigged_v2.glb` -- the older rig with
+spine_1..6, torso_1..3, arm and tentacle chains, timed by summed sines in
+`creature_perf.Creature`.  It measures **3.15 x 3.29 x 3.50 m**.  The finished
+quadruped measures **0.88 x 0.98 x 0.53 m** and has 25 bones, four legs and an IK
+gait.  Wiring it in is therefore not a swap.
+
+What is done:
+
+* `3d/creature_quad_perf.py` -- a drop-in with the same interface the shots speak
+  (`Creature(location=, yaw=, scale=)`, `perform(t, mode, reach=, rear=, snap=)`,
+  `arm`, `mesh`, `clear()`, `snap_to_floor()`), posing the quadruped from a
+  `motion_quad.Motion` instead of sines.  Modes idle/stalk/walk/run/lunge map to
+  the fitted behaviours; `lunge` drives the strike in at the end of the clip.
+* `film4.py` selects it by default, with `LMM_CREATURE=v2` keeping the old rig.
+* **Scale matched by body length**, 3.15 / 0.88 = 3.6x (`LMM_QUAD_SCALE`). Height
+  matching would need 6.6x, which turns a long low quadruped into a stubby giant.
+* **A real bug fixed:** every shot sets `cre.arm.location` per frame, but
+  `Motion.apply()` assigns `arm.location` outright, so the creature was
+  teleported to the world origin -- which is why the first attempt rendered an
+  empty tunnel.  `perform()` now keeps the shot's ground placement and takes only
+  the body height from the gait.  The creature enters frame in s05's render.
+
+What is **not** done, and should not be read as done: the camera work in the 22
+shots was staged for a 3.5 m tentacled animal, and 12 `perform()` call sites need
+re-staging to frame a low quadruped -- s05 now shows the creature only at the
+bottom edge, because its camera aims at (3.0, 24.0) while the creature walks at
+y = 26.  A verification render of a re-staged shot was attempted and ran past 28
+minutes without producing a frame; it was abandoned rather than left running.
