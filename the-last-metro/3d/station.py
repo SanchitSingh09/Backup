@@ -354,8 +354,18 @@ def build_station(length=70.0, detailed=True):
         M2.sign("fire_m", (0.55, 0.10, 0.08), 0.15, 0.4))
     box("clock", (1.25, 9.0, 4.35), (0.5, 0.06, 0.5), P["plastic_cream"],
         rot=(0, math.pi / 2, 0))
+    # the next-train display used to be a bare emissive card floating at 4.2 m --
+    # in s01 it read as a slab pasted into the sky.  It gets a housing, a bezel and
+    # two hangers to the ceiling, like every other fitting in the station.
+    box("disp_housing", (2.0, 6.06, 4.2), (2.34, 0.16, 0.64), P["steel_dark"],
+        bevel=0.012)
     box("disp", (2.0, 6.0, 4.2), (2.2, 0.12, 0.5),
         M2.sign("disp_m", (0.9, 0.6, 0.1), 1.6, 0.3))
+    box("disp_bezel", (2.0, 5.93, 4.2), (2.28, 0.02, 0.58), P["steel"],
+        bevel=0.008)
+    for dx in (-0.85, 0.85):
+        box("disp_hang%d" % int(dx * 10), (2.0 + dx, 6.06, 4.62),
+            (0.035, 0.035, 0.52), P["steel"])
 
     # -------------------------------------------------------- track and tunnel
     box("bed", (TRACK_X, cy, 0.18), (7.0, length, 0.36),

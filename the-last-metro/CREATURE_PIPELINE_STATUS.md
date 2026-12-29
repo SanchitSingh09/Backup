@@ -2489,3 +2489,33 @@ Carriage state after this pass (`creature_asset/FILM_S09_CARRIAGE.png`):
 **Still not a finished carriage.** It is dark, and the crowd dominates the frame --
 that is stage 4 of the brief.  The set itself is now dimensionally correct, which is
 what this pass was for.
+
+## §68 — Point 5, start: the station
+
+The station is built by `station.py` (551 lines) and is already the most developed
+set in the film: dado tiling with grout lines, skirting, cable tray with brackets,
+pillars with dado, warm band, cap and number plates, lit poster frames, coffered
+ceiling with cross and long beams, plate-glass fixtures with lenses, hanging signs
+with rods and housings, a platform edge strip and tactile paving.
+
+Measured baseline for s01: **mean luma 48.9** (against the carriage's 21.6), so the
+station is not under-lit the way the car was.
+
+One real fault showed in the frame: **the next-train display floated**.  It was a
+bare 2.2 x 0.5 m emissive card at 4.2 m with no housing, no bezel and no hangers,
+and at the camera's distance it read as a slab pasted into the sky at the top of
+frame.
+
+Fixed: housing behind it, bezel in front, two hangers to the ceiling
+(`creature_asset/FILM_S01_STATION.png`).  It now reads as mounted hardware.
+
+Honest limits of this increment:
+
+* that is **one** fault fixed.  Point 5 asks for pillars, tiled walls, ceilings,
+  signage, platform edges, lighting fixtures, cables, tracks and architectural
+  detail -- most of those already exist, but the frame still reads as an empty,
+  hazy corridor, and the tile reads brown-red rather than metro tile.
+* **s01 costs about 8 minutes per iteration** (476 s this round), because the
+  station build dominates.  That is the practical constraint on this stage.
+* the figures are still mannequins (stage 4), and in this framing they, not the set,
+  are what the eye lands on.
