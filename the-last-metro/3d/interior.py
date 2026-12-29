@@ -228,28 +228,31 @@ def build_carriage(length=18.0, origin=(0.0, 0.0, 0.0), clear_glass=False,
     for i, y in enumerate(seat_y):
         for side in (-1, 1):
             cx = ox + side * 1.06          # cushion centre
-            bx = ox + side * 1.42          # back panel against the wall
+            bx = ox + side * 1.33          # back panel against the wall
             # cantilever frame under the cushion + floor anchor
             o.append(box("st_frm%d%d" % (i, side), (cx, y, oz + 0.40),
-                         (0.68, 1.62, 0.05), P["steel_dark"]))
+                         (0.34, 0.80, 0.025), P["steel_dark"]))
             o.append(box("st_brk%d%d" % (i, side), (ox + side * 1.44, y, oz + 0.24),
                          (0.09, 0.09, 0.46), P["steel_dark"]))
             o.append(box("st_anch%d%d" % (i, side), (ox + side * 1.44, y, oz + 0.02),
                          (0.14, 0.14, 0.03), P["steel_dark"]))
             # cushion, bolster lip on the aisle edge
             o.append(box("st_cush%d%d" % (i, side), (cx, y, oz + 0.455),
-                         (0.68, 1.62, 0.085), P["moquette"], bevel=0.032))
+                         (0.34, 0.80, 0.045), P["moquette"], bevel=0.032))
             o.append(box("st_bols%d%d" % (i, side), (cx - side * 0.32, y, oz + 0.465),
-                         (0.055, 1.60, 0.075), P["moquette"], bevel=0.026))
-            # raked back + piping along the top
-            o.append(box("st_back%d%d" % (i, side), (bx, y, oz + 0.86),
-                         (0.11, 1.62, 0.70), P["moquette"],
+                         (0.028, 0.79, 0.038), P["moquette"], bevel=0.026))
+            # raked back + piping along the top.
+            # box() takes HALF extents, so the old 0.70 half-height was a 1.4 m
+            # back -- taller than the 1.07 m window sill, which is what filled the
+            # window band with dark upholstery and made the glass read black.
+            o.append(box("st_back%d%d" % (i, side), (bx, y, oz + 0.78),
+                         (0.055, 0.81, 0.26), P["moquette"],
                          rot=(0, side * 0.09, 0), bevel=0.03))
-            o.append(box("st_pipe%d%d" % (i, side), (bx - side * 0.055, y, oz + 1.19),
-                         (0.045, 1.64, 0.032), P["leather"], bevel=0.011))
+            o.append(box("st_pipe%d%d" % (i, side), (bx - side * 0.028, y, oz + 1.02),
+                         (0.023, 0.82, 0.016), P["leather"], bevel=0.011))
             # grab handle on the aisle face of the back
             o.append(cyl("st_grab%d%d" % (i, side),
-                         (bx - side * 0.08, y + 0.74, oz + 1.02), 0.013, 0.24,
+                         (bx - side * 0.05, y + 0.37, oz + 0.92), 0.013, 0.20,
                          P["steel"], rot=(math.pi / 2, 0, 0), verts=10))
             # side bolsters: the cushion edges roll up, which is what makes a
             # seat read as upholstery rather than a bench

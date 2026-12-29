@@ -2424,3 +2424,39 @@ guesses.  Recording it as unexplained rather than claiming a fix.
 
 `LMM_FRAMES_PER_SHOT=1` crashes every shot with `ZeroDivisionError` at
 `u = f / (n - 1)`.  Two frames is the minimum for a preview.
+
+## §66 — Why the window was black: a half-extent bug in the seat builder
+
+Trace, not a guess.  Ray casts across the car at window height:
+
+```
+z=1.4 to -x: st_back5-1@x-1.36 -> mw_glass@x-1.45 -> ad_bez@x-1.50
+             -> st_back5-1@x-1.58 -> os_band@x-5.90
+z=1.4 to +x: st_back51@x1.36  -> mw_glass@x1.45  -> ad_bez@x1.50
+             -> st_back51@x1.58  -> os_band@x5.90
+```
+
+So the ray **did** reach the outside band at x = 5.9.  What stood in the way was
+`st_back` at x 1.36 and again at 1.58.
+
+Root cause: `interior.box()` builds on `primitive_cube_add` (a 2 m cube, +/-1) and
+then sets `ob.scale = size`, so **`size` is a half-extent**.  Every seat part was
+authored as though it were a full extent:
+
+* seat back `(0.11, 1.62, 0.70)` -> actually **0.22 x 3.24 x 1.40 m**, a 1.4 m back
+  standing in the 1.07..1.60 m window opening, and centred at x 1.42, i.e. through
+  the wall plane at 1.44..1.56
+* cushion `(0.68, 1.62, 0.085)` -> **1.36 x 3.24 x 0.17 m** on a 2.6 m pitch, so
+  the seats overlapped into one continuous bench
+
+Fixed: back 0.52 m tall (top under the sill at 1.02) inset to x 1.33; cushion and
+frame 1.60 m long on a 2.6 m pitch; piping and grab handles moved to suit.
+
+Measured: mean luma 21.1 -> **23.8** with the windows open, and **21.8** after the
+cushions were shortened (they had been filling much of the floor area).  Before/after:
+`creature_asset/FILM_S09_SEATFIX.png`.
+
+Remaining, honestly: the carriage is still dark and the crowd still dominates the
+frame.  The seat parts *not* yet corrected for the same bug are the side bolsters
+and stitch inlays; they are small enough to be cosmetic at this distance, but they
+are wrong by the same factor of two.
