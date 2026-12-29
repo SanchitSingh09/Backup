@@ -112,7 +112,9 @@ def main():
     put(card_title(), 2 * FPS)
 
     # hero pass with per-behaviour captions
-    hero = os.path.join(root, "_final_hero")
+    hero = os.path.join(root, "_final_hero_960")
+    if not glob.glob(os.path.join(hero, "f*.png")):
+        hero = os.path.join(root, "_final_hero")
     tl = {}
     with open(os.path.join(hero, "timeline.txt")) as fh:
         for line in fh:

@@ -2069,3 +2069,20 @@ costs 6.8 s a frame, 41 minutes, and holds up at the delivered size.
 
 `--denoise` is now a flag on the renderer; the close-ups at 10 spp with it are
 noticeably cleaner than the undenoised 12 spp passes they replace.
+
+## §55 — The hero pass at native 960x540
+
+Section 54 stopped at 720x405 on time. The pass is now rendered at the delivery
+resolution, 960x540, 8 spp with OpenImageDenoise: 357 frames at 12.1 s each,
+about 72 minutes. The cut upscales nothing in the wide shots.
+
+A 2x nearest-neighbour crop of a delivered frame holds up: the tail's segment
+rings, the skin folds over the ribs and the vein detail all survive, and the
+denoiser leaves no visible blotching at 8 spp.
+
+The two deformation-test close-ups remain at 720x405 (1.33x upscale in the cut).
+They were re-rendered in section 54 and are the sharpest thing in the film; the
+wide pass was the gap, and it is closed.
+
+`3d/final_cut.py` prefers `_final_hero_960` and falls back to `_final_hero`, so a
+missing high-resolution pass degrades to the old one instead of failing.
