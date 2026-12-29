@@ -100,12 +100,14 @@ def main():
                     help="lock the camera to a joint for a deformation test")
     ap.add_argument("--start", type=float, default=0.0)
     ap.add_argument("--end", type=float, default=None)
+    ap.add_argument("--glb", default=None,
+                    help="override the rigged GLB (for before/after comparisons)")
     ap.add_argument("--detail", action="store_true",
                     help="apply the section 47 skin treatment")
     a = ap.parse_args()
 
     G.clear()
-    q = G.Quad()
+    q = G.Quad(glb=a.glb) if a.glb else G.Quad()
     m = M.Motion(q, M.SHOWCASE)
     total = sum(s[1] for s in M.SHOWCASE)
     t0, t1 = a.start, (a.end if a.end is not None else total)

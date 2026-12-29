@@ -1878,3 +1878,48 @@ the run; a raised strike is impossible at 0.53 m and stays a lunge.
 Close-up cameras are `--close shoulder|hip` in `showcase_quad.py`; the cut is
 `3d/final_cut.py`, which reads `timeline.txt` from the hero pass so the beat
 captions cannot drift out of sync with the animation.
+
+## §49 — The shoulder: 9.5:1 down to 3.2:1, and a trap in the metric
+
+The stretch was never the weights.  It was two things ahead of them.
+
+**1. The export threw the weights away.**  glTF stores four bone influences per
+vertex by default and renormalises what is left, so a smooth bind becomes a hard
+one on the way out.  The same bind measures:
+
+| influences | worst edge |
+|---|---|
+| 4 (exporter default, what shipped) | 11.85 x |
+| 8 (full bind) | 3.63 x |
+
+**2. Importing the mesh to re-weight it tears it.**  The exporter re-splits
+vertices where normals or UVs are discontinuous: an import/export round trip took
+the mesh from 82,501 to 82,553 vertices.  Laplacian smoothing then gives the
+coincident twins different weights, they separate under deformation, and the
+surface cracks open.  That is what the first three re-weight attempts produced --
+and the peak-edge-stretch number *improved* every time while the model got worse:
+
+| attempt | metric | surface |
+|---|---|---|
+| shipped | 9.5 x | clean |
+| rebind, 4 passes | 7.0 x | cracked at the spine ridge |
+| rebind, 6 passes | 7.0 x | cracked |
+| rebind, 10 passes | 2.8 x | cracked |
+
+Welding duplicates first (82,501 -> 69,926 vertices) and then smoothing fixes it:
+every twin smooths with the same neighbourhood, nothing separates.
+
+**Result, adopted:** welded, rebound with ten Laplacian passes, exported with all
+influences.  Worst edge **3.18:1**, down from 9.53:1, and the worst is now the
+crawl's belly drag rather than the shoulder.  Slide, floor clearance, penetration,
+strain and balance are unchanged, which is the check that nothing else moved.
+
+### The lesson to carry
+
+A peak metric can be gamed by spreading damage.  The number more than tripled in
+its favour across three attempts that all looked worse, and only the render said
+so.  Anything measured here from now on gets a render next to it.
+
+Tooling kept: `3d/shoulder_probe.py` (weight-scheme sweep against the validator's
+metric, with an export-truncation simulation) and `3d/rebind_export.py`
+(weld, rebind, export with full influences).
