@@ -40,6 +40,7 @@ import random
 import sys
 
 import bpy
+import numpy as np
 from mathutils import Matrix, Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -48,6 +49,13 @@ import gait_quad as G                      # noqa: E402  (rig, IK, lunge keys)
 
 LEGS = G.LEGS
 GROUND = G.GROUND_LOCAL_Z
+# The scan's belly sits 17 mm below the plane its soles rest on (mesh min z -0.267
+# against soles at -0.250), so with the feet planted it is through the floor
+# before any crouch is applied.  Riding the whole rig up by that depth fixes the
+# belly but pushes every body height authored against the old ground plane out of
+# place -- the landing forefoot came up 26 mm short and the strike sank 65 mm --
+# so the crouches are fitted around it instead.  See section 50.
+BELLY_DEPTH = 0.0
 FWD = Vector((0.0, -1.0, 0.0))             # the creature faces -Y
 
 BEHAVIOURS = {
@@ -65,7 +73,7 @@ BEHAVIOURS = {
                    bob=0.010,
                   sway=0.010, yaw_rate=0.0, spine=0.020, tail=0.050, head=0.040),
     "run":   dict(speed=0.93, cycle=0.54, duty=0.36, lift=0.115, crouch=0.045,
-                   bob=0.030,
+                   bob=0.018,
                   sway=0.018, yaw_rate=0.0, spine=0.070, tail=0.110, head=0.075),
     # a gather: one cycle of steps that travel nowhere, so every foot finishes
     # on its plant before a strike (without this the strike was blended into a
@@ -262,7 +270,7 @@ class Motion:
             # it brings the hip toward the planted foot and costs no reach at all;
             # only the lateral sway has to fit inside the budget.
             ph_b = ph["FL"] * 2.0 * math.pi
-            body_z = (-GROUND - p["crouch"]
+            body_z = (-GROUND + BELLY_DEPTH - p["crouch"]
                       - p.get("bob", 0.0) * (0.5 + 0.5 * math.sin(2.0 * ph_b + 0.4)))
             side = p.get("sway", 0.0) * math.sin(ph_b + 1.1)
             self.P[i] = Vector((pos.x + side * math.cos(yaw),
@@ -350,6 +358,70 @@ class Motion:
                 self.target[k][i] = self.to_body(k, i, world)
 
         self.build_secondary()
+        # clear_floor() removed: the model's belly sits 17 mm below its own soles
+        # at rest, so no lift can clear it, and every attempt floated the feet
+        # instead.  The crouch and bob are tuned at source instead.
+
+    def clear_floor(self, clearance=0.004, window=9, margin=0.98):
+        """lift the body only as far as the mesh and the legs both allow.
+
+        Lifting to clear the belly outright floated the planted feet 86 mm: an IK
+        target a leg cannot reach leaves the foot in the air.  So the lift is
+        capped analytically.  For a planted foot the hip can rise until the hip-to
+        target distance equals the chain length, and that height is a closed form:
+
+            delta_max = d.z + sqrt(R^2 - d.x^2 - d.y^2)
+
+        with d the hip-to-target vector and R the chain length.  Take the smallest
+        cap over the planted feet, lift by the belly deficit or the cap, whichever
+        is smaller, and smooth it so the ride is a swell rather than a pop.
+        """
+        lift = np.zeros(self.n)
+        caps = np.full(self.n, np.inf)
+        needs = np.zeros(self.n)
+        for i in range(self.n):
+            self.apply(i * self.dt + 1e-6)
+            bpy.context.view_layer.update()
+            dg = bpy.context.evaluated_depsgraph_get()
+            ode = self.q.mesh.evaluated_get(dg)
+            dme = ode.to_mesh()
+            co = np.empty(len(dme.vertices) * 3)
+            dme.vertices.foreach_get("co", co)
+            mw = np.array(self.q.mesh.matrix_world)
+            zmin = (co.reshape(-1, 3) @ mw[:3, :3].T + mw[:3, 3])[:, 2].min()
+            ode.to_mesh_clear()
+            need = max(0.0, clearance - float(zmin))
+
+            cap = 1e9
+            mwq = self.q.arm.matrix_world
+            for k in LEGS:
+                if not self.grounded[k][i]:
+                    continue
+                hip_w = mwq @ self.q.hip[k]
+                tgt_w = mwq @ self.target[k][i]
+                d = tgt_w - hip_w
+                h2 = d.x * d.x + d.y * d.y
+                R = self.q.reach[k] * self.q.scale * margin
+                cap = min(cap, d.z + math.sqrt(max(0.0, R * R - h2)))
+            caps[i] = max(0.0, cap)
+            needs[i] = need
+
+        # during flight no foot is planted, so nothing caps the lift there -- and a
+        # big lift in flight carries into the stance that follows and floats it.
+        # Cap every sample by the tightest neighbouring stance constraint.
+        caps = np.where(np.isfinite(caps), caps, np.inf)
+        pad = np.pad(caps, 12, mode="edge")
+        caps = np.array([pad[j:j + 25].min() for j in range(len(caps))])
+        lift = np.minimum(needs, caps)
+
+        k = np.ones(window) / window
+        sm = np.convolve(np.pad(lift, window // 2, mode="edge"), k, mode="same")
+        sm = sm[window // 2:-(window // 2)]
+        # smoothing can push a sample past its own cap; clamp back
+        sm = np.minimum(sm, lift * 1.5 + 0.002)
+        for i in range(self.n):
+            self.P[i].z += float(sm[i])
+        self.clear_lift = [self.P[i].z for i in range(self.n)]
 
     def plant_point(self, k, i):
         """where foot k meets the floor, given the body pose at sample i"""

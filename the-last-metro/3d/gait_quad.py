@@ -537,6 +537,7 @@ LUNGE_T = 1.40
 # from 0.50 onwards with all four feet still down, which dragged every sole 60 mm
 # through the floor.  Every translation below now starts after the feet that
 # would resist it have left the ground.
+
 LUNGE_BODY = [(0.00, 0.000, -0.030),   # settled
               (0.22, 0.030, -0.045),   # coil: weight back and down
               (0.58, 0.032, -0.047),   # hold until the feet leave (front 0.56, hind 0.58)

@@ -40,6 +40,7 @@ CAMS = {
 CLOSE = {
     "shoulder": ("leg_FL_1", Vector((0.92, 1.00, 0.30)), 72.0),
     "hip":      ("leg_HL_1", Vector((-0.95, 0.88, 0.28)), 72.0),
+    "foot":     ("leg_FL_3", Vector((0.52, 0.60, 0.13)), 90.0),
 }
 
 

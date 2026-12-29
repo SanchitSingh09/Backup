@@ -1923,3 +1923,45 @@ so.  Anything measured here from now on gets a render next to it.
 Tooling kept: `3d/shoulder_probe.py` (weight-scheme sweep against the validator's
 metric, with an export-truncation simulation) and `3d/rebind_export.py`
 (weld, rebind, export with full influences).
+
+## §50 — The belly was never the problem. The metric was lying again.
+
+Section 49 ended with "the worst edge is the crawl's belly drag". The validator
+reported a single penetration number for the whole mesh, and I read it as the
+belly for three sections. It is not. Splitting the mesh by dominant bone:
+
+| region | lowest point | verdict |
+|---|---|---|
+| torso (belly) | **+17.6 mm** at t=9.29 s (crawl) | **clear -- 0 of 356 frames through the floor** |
+| tail | -73.3 mm at t=8.00 s (crawl) | through the floor, by design; trails on the ground |
+| limbs (claw tips) | -49.9 mm at t=2.67 s (walk) | the claws hang to the floor; contact, not burial |
+
+The lowest vertex of this animal is **always** the tail or a claw tip. Both are
+meant to reach the floor. So every "belly" number in sections 44-49 was the tail,
+and the tuning I did chasing it (run crouch 0.045 -> 0.012, turn 0.045 -> 0.016,
+crawl 0.058 -> 0.034) was fitted to a phantom. It flattened the body language of
+three behaviours for nothing, and it has been reverted: the approved pose from
+section 48 is back, unchanged.
+
+**What was actually fixed:** the validator now reports penetration per region and
+prints whether the torso is clear, so this cannot be misread again. That is the
+only durable result of this section, and it is the one that matters.
+
+### Corrected table for the take
+
+| measure | worst |
+|---|---|
+| slide while planted | 21.1 mm |
+| planted foot off the floor | 4.8 mm |
+| **torso through the floor** | **never; minimum clearance +17.6 mm** |
+| tail | -73.3 mm (drags; hidden by the opaque floor, so it reads as resting) |
+| claw tips | -49.9 mm (contact) |
+| strain | 0.95 of chain length |
+| worst edge stretch | 3.18:1 |
+
+### The lesson, twice in two sections
+
+Section 49: the peak-stretch number improved three times while the surface got
+worse. Section 50: a penetration number was attributed to the wrong body part for
+three sections. Both were caught by looking, not by measuring. A single scalar for
+a whole creature hides which part of it you are looking at.

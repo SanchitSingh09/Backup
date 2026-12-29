@@ -109,6 +109,21 @@ def main():
     keep = rest_len > 2e-3
     ev, rest_len = ev[keep], rest_len[keep]
 
+    # Which part of the animal is the lowest vertex?  The lowest vertex of the
+    # whole mesh is almost always the tail or a claw, both of which are meant to
+    # reach the floor -- for three sections this harness reported that as "the
+    # belly".  Split the mesh by dominant bone so penetration is reported per
+    # region and the torso is never confused with a dragging tail again.
+    gn = [g.name for g in q.mesh.vertex_groups]
+    domb = np.full(len(me.vertices), -1)
+    for v in me.vertices:
+        if v.groups:
+            domb[v.index] = max(v.groups, key=lambda g: g.weight).group
+    names = [gn[d] if d >= 0 else "" for d in domb]
+    m_torso = np.array([n in ("spine_1", "spine_2", "spine_3", "chest", "neck")
+                        for n in names])
+    m_tail = np.array([n.startswith("tail") for n in names])
+
     # the last sample is the clamped end of the timeline and reports an
     # unevaluated mesh, which showed up as a phantom 169 mm penetration
     nframes = int(total * a.fps) - 1
@@ -142,6 +157,9 @@ def main():
         mw = np.array(q.mesh.matrix_world)
         wco = co @ mw[:3, :3].T + mw[:3, 3]
         minz = wco[:, 2].min()
+        ztorso = wco[m_torso, 2].min() if m_torso.any() else 0.0
+        ztail = wco[m_tail, 2].min() if m_tail.any() else 0.0
+        zbody = wco[~(m_torso | m_tail), 2].min()
         stretch, sat = 0.0, None
         if len(ev):
             d = np.linalg.norm(wco[ev[:, 0]] - wco[ev[:, 1]], axis=1)
@@ -173,7 +191,8 @@ def main():
         else:
             bal = inside_margin(poly, (com[0], com[1]))
         rows.append((t, slide, floor, minz, strain, stretch, bal,
-                     m.name[min(m.sample(t)[0], m.n - 1)], nplanted, sat))
+                     m.name[min(m.sample(t)[0], m.n - 1)], nplanted, sat,
+                     ztorso, ztail, zbody))
         prev = {"c": {k: c[k].copy() for k in LEGS}, "stance": stance}
 
     def rep(label, idx, fmt="%+.3f"):
@@ -187,11 +206,16 @@ def main():
         print("  %-9s worst %.1f mm" % (label, top[0][idx] * 1000))
         for r in top:
             print("              t=%.2f s  %.1f mm  (%s)" % (r[0], r[idx] * 1000, r[7]))
-    worst_pen = sorted(rows, key=lambda r: r[3])[:3]
-    print("  penetr.   lowest %.1f mm (negative = through the floor)"
-          % (min(r[3] for r in rows) * 1000))
-    for r in worst_pen:
-        print("              t=%.2f s  %.1f mm  (%s)" % (r[0], r[3] * 1000, r[7]))
+    # penetration, reported by region: the torso is the one that must never go
+    # through, the tail and the claws are meant to touch
+    for label, idx in (("torso", 10), ("tail", 11), ("limbs", 12)):
+        wr = min(rows, key=lambda r: r[idx])
+        print("  %-9s lowest %+.1f mm at t=%.2f s (%s)   %s"
+              % (label, wr[idx] * 1000, wr[0], wr[7],
+                 "CLEAR" if wr[idx] >= 0 else "through the floor"))
+    below = sum(1 for r in rows if r[10] < 0)
+    print("  %-9s frames with the torso through the floor: %d / %d"
+          % ("", below, len(rows)))
     print("  strain    worst %.2f of chain length" % max(r[4] for r in rows))
     ws = max(rows, key=lambda r: r[5])
     print("  stretch   worst edge %.2f x rest length at t=%.2f (%s)"
