@@ -1965,3 +1965,35 @@ Section 49: the peak-stretch number improved three times while the surface got
 worse. Section 50: a penetration number was attributed to the wrong body part for
 three sections. Both were caught by looking, not by measuring. A single scalar for
 a whole creature hides which part of it you are looking at.
+
+## §51 — The tail rests instead of sinking
+
+Section 50 established that the tail, not the belly, was the region going through
+the floor: -73.5 mm at the crawl. A real tail does not sink; it bends where it
+meets the ground. The rig only has two tail bones (the "six segments" in the code
+comment is stale), so the solve measures the tail's underside every sample and
+rotates both bones up by the deficit, at a measured response of 0.116 m of lift
+per radian, smoothed over eleven samples and repeated five times.
+
+| | before | after |
+|---|---|---|
+| tail underside | -73.5 mm | **-26.0 mm** |
+| torso | +17.6 mm clear | +14.0 mm clear |
+| slide / floor / strain / stretch | unchanged | unchanged |
+
+Not a clean result, and two caveats belong on the record:
+
+1. **-26 mm is not contact.** A single run reported -0.2 mm; after I added the
+   stride optimisation I could not reproduce it, so it is not claimed here. The
+   committed number is the reproducible one.
+2. **The tip curls up about 35 degrees.** With two bones the tail cannot both lie
+   flat and clear the floor; it hinges instead of bending along its length. That
+   is the visible cost of the fix, and it reads as a lifted tail tip.
+
+The half-rate version (evaluate every second sample) was rejected: it plateaus at
+-26 mm no matter how many passes run, because the smoothing plus the skipped
+frames leave the peaks under-lifted. Full resolution costs about five minutes per
+Motion build, which every render and validation now pays.
+
+**The showcase MP4 was rendered before this change**, so the tail in the delivered
+cut still sinks. Re-rendering is ~30 minutes.

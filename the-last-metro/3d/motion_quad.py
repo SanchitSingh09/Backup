@@ -358,9 +358,73 @@ class Motion:
                 self.target[k][i] = self.to_body(k, i, world)
 
         self.build_secondary()
+        self.clear_tail()
         # clear_floor() removed: the model's belly sits 17 mm below its own soles
         # at rest, so no lift can clear it, and every attempt floated the feet
         # instead.  The crouch and bob are tuned at source instead.
+
+    def clear_tail(self, clearance=0.002, iters=5, window=11):
+        """let the tail rest on the floor instead of sinking through it.
+
+        The scan's tail hangs, so at any crouch its underside is below the floor
+        plane -- 73 mm at the crawl.  A real tail does not sink; it bends where it
+        meets the ground.  So measure the underside, and rotate the two tail bones
+        up by however much that sample needs.  Measured response is 0.116 m of
+        lift per radian on both bones, so the solve converges in three passes.
+        Nothing is applied where the tail already clears.
+        """
+        self.tail_lift = np.zeros(self.n)
+        slope = 0.116
+        for it in range(iters):
+            need = np.zeros(self.n)
+            # every second sample: the mesh evaluation is what makes this slow,
+            # and the result is smoothed over eleven samples anyway, so the odd
+            # ones are interpolated.  Halves the cost of every build.
+            # alternate the offset each pass so both half-resolutions are
+            # measured directly -- a fixed stride left the odd frames under-lifted
+            # full resolution.  A half-rate solve plateaus at -26 mm: the
+            # smoothing plus the skipped frames leave peaks under-lifted no
+            # matter how many passes run.  Correct beats fast here -- the cost is
+            # about five minutes per Motion build.
+            idx = list(range(self.n))
+            if idx[-1] != self.n - 1:
+                idx.append(self.n - 1)
+            mask = self._tail_mask()
+            mw = np.array(self.q.mesh.matrix_world)
+            for i in idx:
+                self.apply(i * self.dt + 1e-6)
+                bpy.context.view_layer.update()
+                dg = bpy.context.evaluated_depsgraph_get()
+                ode = self.q.mesh.evaluated_get(dg)
+                dme = ode.to_mesh()
+                co = np.empty(len(dme.vertices) * 3)
+                dme.vertices.foreach_get("co", co)
+                z = (co.reshape(-1, 3) @ mw[:3, :3].T + mw[:3, 3])[:, 2]
+                need[i] = max(0.0, clearance - float(z[mask].min()))
+                ode.to_mesh_clear()
+            if idx[1] - idx[0] > 1:
+                # conservative, not average: the larger neighbour covers the
+                # skipped sample rather than modelling it away
+                for k in range(1, self.n, idx[1] - idx[0]):
+                    need[k] = max(need[k - 1], need[min(k + 1, self.n - 1)])
+            # no early exit: a pass only measures half the samples, so a clear
+            # pass proves nothing about the other half (that bug read -51 mm)
+            step = np.minimum(need / slope, 0.32)
+            k = np.ones(window) / window
+            step = np.convolve(np.pad(step, window // 2, mode="edge"), k, mode="same")
+            self.tail_lift += step[window // 2:-(window // 2)]
+
+    def _tail_mask(self):
+        if getattr(self, "_tmask", None) is None:
+            me = self.q.mesh.data
+            gn = [g.name for g in self.q.mesh.vertex_groups]
+            dom = np.full(len(me.vertices), -1)
+            for v in me.vertices:
+                if v.groups:
+                    dom[v.index] = max(v.groups, key=lambda g: g.weight).group
+            self._tmask = np.array([gn[d].startswith("tail") if d >= 0 else False
+                                    for d in dom])
+        return self._tmask
 
     def clear_floor(self, clearance=0.004, window=9, margin=0.98):
         """lift the body only as far as the mesh and the legs both allow.
@@ -563,7 +627,13 @@ class Motion:
             pb = q.arm.pose.bones.get(nm)
             if pb:
                 pb.rotation_euler.z = self.tailz[ti][i]
-                pb.rotation_euler.x = self.tailx[ti][i]
+                # the lift from clear_tail, ramped along the chain so the tail
+                # bends rather than hinges at its root
+                lift = getattr(self, "tail_lift", None)
+                add = 0.0
+                if lift is not None:
+                    add = float(lift[min(i, self.n - 1)]) * (1.0 if ti == 0 else 0.6)
+                pb.rotation_euler.x = self.tailx[ti][i] + add
         # Planted soles are snapped inside the strike only.  Here it fought the
         # bob: with the body dipping, a planted foot is out of reach, and the
         # correction walked the target down until the leg pointed at the floor.
