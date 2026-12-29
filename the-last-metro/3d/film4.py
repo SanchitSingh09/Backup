@@ -351,22 +351,40 @@ def s09_carriage(n):
 def s10_window_runner(n):
     """window: the creature runs alongside the train, framed by the glass"""
     objs = sets3.build_carriage(origin=(0, 0, 0), city_outside=None, clear_glass=True)
-    pax = sets3.crowd(3, length=12, xr=(0.3, 0.9), yr=(5, 11))
+    # the passengers used to stand between the lens and the glass, filling the
+    # frame; they now stand behind the camera, watching it pass
+    pax = sets3.crowd(3, length=12, xr=(1.05, 1.30), yr=(7, 12))
     sitters = sets3.crowd_seated(8)
     setup_fog((0.014, 0.018, 0.024), 1.5, 14.0)
-    cre = Creature(location=(-3.4, 4.5, -0.10), yaw=math.pi * 1.5, scale=1.0)
+    # measured: the carriage's window opening is only z 1.07..1.60, and the track
+    # bed sits about 1 m below the carriage floor.  A 1.9 m quadruped standing on
+    # the track never reaches the glass, so the runner is scaled to 1.6 (5.8x,
+    # 3.1 m tall) and stands on the bed at z=-1.0, where its body fills the window.
+    # Measured: at 1.6 scale this animal is 5.0 m wide, wider than the ~2 m gap
+    # between the carriage wall and the tunnel wall, so it punched through the
+    # train.  It now runs parallel to the carriage, further out on the track bed,
+    # and the shot looks through the glass at it obliquely.
+    cre = Creature(location=(-4.4, 4.5, -1.0), yaw=0.0, scale=1.15)
     for k in range(10):                        # tunnel lamps streaking past
         sets3.box(f'streak{k}', (-5.6, -6.0 + k * 2.0, 2.3), (0.18, 0.5, 0.1),
                   mat_emit(f'streakm{k}', (0.6, 0.78, 1.0), 2.4))
     rim = creep_rim(cre, power=1800, offset=(-1.9, 0.0, 1.3))
+    # outside the train is unlit, so a dark animal against dark glass did not read
+    # at all; give it a hard side key that rakes across the ribs
+    key = sets3.add_area((-1.9, 2.0, 2.6), (math.radians(64), 0.0, math.radians(-52)),
+                         900, 2.2, (0.82, 0.88, 1.0))
     cam = camera((0.95, 1.2, 1.45), lens=46)
     for f in range(n):
         u = f / (n - 1)
         cre.arm.location.y = 4.5 - 9.0 * u        # runs past the window
         cre.perform(f / FPS * 1.15, "run")
         rim_follow(rim, cre, offset=(-1.9, 0.0, 0.4))
-        cam.location = (0.95, 1.2 + 0.5 * u, 1.45)
-        sets3.look_at(cam, (-3.4, 1.0 - 3.0 * u, 1.45))
+        key.location = (cre.arm.location.x + 2.0, cre.arm.location.y + 1.8, 2.6)
+        # The old camera looked *along* the carriage, so the side wall sat between
+        # lens and animal for the whole shot and the runner was never in frame.
+        # A window shot has to look sideways, panning along the glass as it passes.
+        cam.location = (0.55, cre.arm.location.y + 2.6, 1.42)
+        sets3.look_at(cam, (cre.arm.location.x + 0.6, cre.arm.location.y + 0.4, 1.30))
         sets3.shake(cam, f, 0.3)
         yield f
 
@@ -409,7 +427,8 @@ def s12_window_strike(n):
         rim_follow(rim, cre, offset=(1.4, 0.4, 0.2))
         flash.data.energy = 900 * max(0.0, 1.0 - abs(u - 0.46) * 12)
         cam.location = (0.95 - 0.2 * u, 2.0 + 1.0 * u, 1.4)
-        sets3.look_at(cam, (-2.4, 4.6, 1.35))
+        sets3.look_at(cam, (cre.arm.location.x + 1.0,
+                            cre.arm.location.y + 0.5, _rim_z(cre) + 0.15))
         sets3.shake(cam, f, 2.2 * max(0.0, 1.0 - abs(u - 0.46) * 8))
         yield f
 

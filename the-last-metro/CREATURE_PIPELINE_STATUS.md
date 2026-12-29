@@ -2177,3 +2177,31 @@ Honest state of the stage:
   station shots take about 8.5 minutes each because the station build and crowd
   dominate the frame time, not the render.
 * Environment, passengers and materials (stages 3-6) remain untouched.
+
+## §59 — The floor bug: the creature was sunk a metre into the ground
+
+Found while chasing why the animal would not read in s10. `Motion.apply()` writes
+the gait's body height in **local** units straight into `arm.location.z`, but the
+instance is scaled 3.6x, so the offset was never multiplied. Measured on the
+evaluated mesh:
+
+* before: world z **-0.69 to 1.21** -- the animal stood 0.69 m *below* the floor,
+  which is why s05 read as a flat lump and why nothing showed at a window sill
+  1.07 m up
+* after: `z = place.z + (gait_z + 0.0556) * scale`, where 0.0556 is the mesh's own
+  standing offset measured from the evaluated mesh
+* measured: feet **0.001 m**, top **1.90 m** at the film's 3.6x
+
+Re-rendered s05 (`creature_asset/FILM_S05_FLOORFIX.png`): the animal now *stands*,
+legs and whip tail reading against the tunnel, instead of lying as a pale lump.
+
+### s10 is diagnosed but not solved
+
+Measured from `sets3.build_carriage`: the window opening is only **z 1.07..1.60**
+and the side wall sits at x +/-1.44..1.56. The quadruped's own bounding box is
+0.88 x 0.98 m -- nearly square -- so at the 1.6x needed to clear a sill 1 m above
+the track bed it is **5.0 m wide**, wider than the ~2 m gap to the tunnel wall, and
+at 1.6x it punched straight through the carriage. The shot's premise ("runs
+alongside the train, framed by the glass") does not fit this animal at that
+distance. Six staging attempts were rendered and none put the animal in frame;
+that is recorded rather than hidden. It needs re-conception, not more tuning.

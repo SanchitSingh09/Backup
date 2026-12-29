@@ -107,4 +107,12 @@ class Creature:
         m.apply(tt)
         self.arm.location.x = place.x
         self.arm.location.y = place.y
+        # Motion.apply() writes the gait's body height in *local* units straight
+        # into arm.location.z, but the instance is scaled, so a mesh that should
+        # stand at 0.9 m sat at 0.19 m and the animal sank 0.69 m into the floor --
+        # a flat lump in s05 and entirely below the window sill in s10.
+        # + 0.0556 is the mesh's own standing offset in local units (its claws sit
+        # 5.6 cm below the body origin), measured from the evaluated mesh, so the
+        # animal's feet land exactly on the floor level the shot asks for.
+        self.arm.location.z = place.z + (self.arm.location.z + 0.0556) * self.scale
         bpy.context.view_layer.update()
