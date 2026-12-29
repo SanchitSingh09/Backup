@@ -465,7 +465,10 @@ def s14_door_tear(n):
     pax = sets3.crowd(6, length=14, xr=(-0.8, 0.8), yr=(3, 12))
     sitters = sets3.crowd_seated(7)
     setup_fog((0.012, 0.016, 0.022), 1.2, 12.0)
-    cre = Creature(location=(0.0, -3.6, 0.0), yaw=0.0, scale=1.0)
+    # 3.6x puts a 3.2 x 1.9 m animal inside a 2.9 m wide cabin, where it read as a
+    # ribbon draped over the seats.  0.6 x 3.6 = 2.2x, a 1.9 x 1.2 m animal that
+    # actually fits the carriage.
+    cre = Creature(location=(0.0, -3.6, 0.0), yaw=0.0, scale=0.6)
     rim = creep_rim(cre, power=900, offset=(0.0, 1.4, 2.4))
     cam = camera((0.85, 6.0, 1.5), lens=36)
     for f in range(n):
@@ -477,7 +480,7 @@ def s14_door_tear(n):
         for i, ob in enumerate(pax):
             ob.location.y += 0.02
         cam.location = (0.85 - 0.2 * u, 6.0 + 0.6 * u, 1.5)
-        sets3.look_at(cam, (0.0, 0.5, 1.5))
+        sets3.look_at(cam, (cre.arm.location.x, cre.arm.location.y + 0.4, 0.85))
         sets3.shake(cam, f, 0.6 + 0.6 * enter)
         yield f
 
@@ -510,7 +513,9 @@ def s16_aisle_lunge(n):
     """the creature lunges down the aisle toward the lens"""
     objs = sets3.build_carriage(origin=(0, 0, 0), city_outside=("tunnel", (0.05, 0.06, 0.09)))
     setup_fog((0.012, 0.016, 0.022), 1.2, 12.0)
-    cre = Creature(location=(0.0, 12.5, 0.0), yaw=math.pi, scale=1.0)
+    # it closes to 2.8 m of the lens, where a 3.2 m animal filled the whole frame;
+    # 0.6 x 3.6 = 2.2x is a 1.9 m animal that reads as a body
+    cre = Creature(location=(0.0, 12.5, 0.0), yaw=math.pi, scale=0.6)
     rim = creep_rim(cre, power=1300, offset=(0.0, 1.6, 2.2))
     cam = camera((0.0, 3.0, 1.5), lens=34)
     for f in range(n):
@@ -519,7 +524,7 @@ def s16_aisle_lunge(n):
         cre.perform(f / FPS * 1.2, "lunge", reach=0.5 + 0.4 * u)
         rim_follow(rim, cre, offset=(0.0, 1.5, 0.2))
         cam.location = (0.0, 3.0 - 0.8 * u, 1.5 + 0.1 * u)
-        sets3.look_at(cam, (0.0, cre.arm.location.y + 1.0, 1.7))
+        sets3.look_at(cam, (0.0, cre.arm.location.y + 0.8, 0.9))
         sets3.shake(cam, f, 1.6)
         yield f
 
@@ -613,8 +618,8 @@ def s20_crawler(n):
         cre.arm.location.y = 62.0 - 8.0 * u
         cre.perform(f / FPS * 0.55, "stalk", reach=0.25)
         rim_follow(rim, cre, offset=(1.2, 2.6, -0.2))
-        cam.location = (3.2 - 0.5 * u, 44.0 + 3.0 * u, 1.5)
-        sets3.look_at(cam, (0.0, 58.0, 1.6))
+        cam.location = (3.6 - 0.5 * u, 37.0 + 3.0 * u, 2.35)
+        sets3.look_at(cam, (0.0, 57.0, 1.35))
         sets3.shake(cam, f, 0.7)
         yield f
 
@@ -664,8 +669,9 @@ def s22_roof(n):
         cre.arm.location.y = 46.0 - 7.0 * u
         cre.perform(f / FPS * 0.65, "stalk", reach=0.2)
         rim_follow(rim, cre, offset=(0.0, 2.2, -1.6), target_z=4.2)
-        cam.location = (6.2 - 1.4 * u, 30.0 + 6.0 * u, 1.6 + 1.9 * u)
-        sets3.look_at(cam, (0.0, 40.0 - 3.0 * u, 3.9))
+        # it closed to 3.5 m of a 3.2 m animal and cropped at the top edge
+        cam.location = (7.4 - 1.2 * u, 26.0 + 5.0 * u, 2.6 + 2.6 * u)
+        sets3.look_at(cam, (0.0, cre.arm.location.y + 0.6, 4.9))
         sets3.shake(cam, f, 0.45)
         yield f
 
@@ -703,14 +709,16 @@ def s24_close(n):
     setup_fog((0.010, 0.012, 0.016), 2.0, 14.0)
     cre = Creature(location=(0.0, 10.0, 0.0), yaw=math.pi * 1.12, scale=1.0)
     key = sets3.add_point((1.3, 8.3, 3.7), 520, (0.72, 0.84, 1.0), 0.30)
-    cam = camera((0.10, 1.0, 2.35), lens=62)
+    cam = camera((0.55, 0.6, 2.10), lens=42)
     for f in range(n):
         u = f / (n - 1)
         cre.arm.location.y = 10.0 - 1.2 * sets3.ease(u)
         cre.perform(f / FPS * 0.55, "stalk", reach=0.30 * sets3.ease(max(0.0, u - 0.6) * 2.5))
-        key.data.energy = 520 * (0.12 if (f % 17 in (0, 1)) else 1.0)
-        cam.location = (0.10, 1.0 + 1.35 * u, 2.35)
-        sets3.look_at(cam, (0.0, 9.4, 2.9))
+        key.data.energy = 900 * (0.55 if (f % 17 in (0, 1)) else 1.0)
+        # aimed at 2.9 m, above a back that tops out at 1.9 m, so the animal sat
+        # half out of the bottom of the frame
+        cam.location = (0.55, 0.6 + 1.35 * u, 2.10)
+        sets3.look_at(cam, (0.0, 9.2, 1.05))
         sets3.shake(cam, f, 0.1)
         yield f
 

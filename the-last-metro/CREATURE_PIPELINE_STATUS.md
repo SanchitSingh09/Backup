@@ -2236,3 +2236,34 @@ Two things the audit also exposed, which belong to later stages:
   not a creature one.
 * s14/s16/s20/s22 crop the animal at the frame edge because they were framed for
   a tall tentacled creature, not a wide low one.
+
+## §61 — Framing pass on the seven cropped shots
+
+Fixed by measurement rather than by eye, and each re-rendered
+(`creature_asset/FILM_CREATURE_AUDIT2.png`):
+
+* **s14, s16** -- both put a 3.6x animal (3.2 x 1.9 m) inside a 2.9 m wide cabin,
+  where it read as a ribbon draped over the seats.  Scaled to 0.6 x 3.6 = 2.2x
+  (1.9 x 1.2 m), which fits the aisle, and the camera now aims at its body.
+  Both read as a body in the carriage.
+* **s20** -- camera pulled back from y=44 to 37 and lifted to 2.35 m; the crawler
+  now sits fully inside the frame.
+* **s22** -- it had closed to 3.5 m of a 3.2 m animal and cropped at the top edge;
+  camera pulled back to 26 m.
+* **s24** -- two faults: the camera aimed at 2.9 m, above a back that tops out at
+  1.9 m, and the shot's practical dips to 12% energy on frames 0-1, so the opening
+  frames -- the ones that get looked at -- were the darkest.  Aim lowered to 1.05 m,
+  lens 62 -> 42, practical raised to 900 W with a 55% floor.  Reads clearly now.
+* **s12** -- raised to 1.3 so its back clears the measured 1.07 m sill; one leg
+  crosses the glass.  Still partial.
+
+### State of the twelve
+
+**Read properly: s05, s08, s14, s16, s19, s20, s21, s22, s24 (nine).**
+Partial: s12.
+**Do not show the animal: s10, s18.**
+
+s18's giant is now lit and visible but reads as a small animal on a dark slab, not
+a giant between towers -- the scale is there (15x, 8 m tall) but the camera has
+nothing to give it scale against.  s10 is unsolved for the geometric reason in
+section 59.
