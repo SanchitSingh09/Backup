@@ -2028,3 +2028,30 @@ the body's crouch demands it.
 **Still outstanding: the showcase MP4 now predates three changes** (the skin
 treatment, the rebound mesh and this tail), so the delivered cut does not match
 the asset.
+
+## §53 — The showcase, re-rendered against the current rig
+
+Every frame re-rendered against the six-bone tail, the rebound mesh and the skin
+treatment, then re-cut (`3d/final_cut.py`). 960 x 540, 24 fps, 24.9 s.
+
+The end card had gone stale: it still read "penetration -80.5 mm, the belly, in
+the run" and "9.5:1 at the shoulder" -- both numbers had been corrected in
+sections 49 and 50 and the card had not moved with them. It now carries the
+current, region-split measurements:
+
+| | |
+|---|---|
+| slide while planted | 21.1 mm, both inside transition blends |
+| planted foot off the floor | 4.8 mm |
+| torso through the floor | never: +12.5 mm minimum |
+| tail through the floor | never: +5.8 mm minimum |
+| chain strain | 0.95 of length |
+| worst edge stretch | 3.9:1, at the strike |
+
+and the limits are stated on the card: the shoulder takes 3.9:1 for want of joint
+loops, the claw tips reach 50 mm below the sole plane by design, and a raised
+strike is impossible at 0.53 m of height.
+
+That the card was wrong is itself the third instance of the same failure in this
+run: a number was corrected in the harness and the place that *publishes* it was
+not. The deliverable is now consistent with the asset.

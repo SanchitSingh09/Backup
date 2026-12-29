@@ -30,15 +30,15 @@ CAPTIONS = {
 NUMBERS = [
     ("slide while planted", "21.1 mm   both inside blends"),
     ("planted foot off floor", "4.8 mm"),
-    ("penetration", "-80.5 mm   the belly, in the run"),
+    ("torso through the floor", "never: +12.5 mm minimum"),
+    ("tail through the floor", "never: +5.8 mm minimum"),
     ("chain strain", "0.95 of length"),
-    ("worst edge stretch", "9.5 : 1   at the shoulder"),
-    ("balance", "inside the polygon, every frame"),
+    ("worst edge stretch", "3.9 : 1   at the strike"),
 ]
 
 LIMITS = [
-    "no joint loops: the shoulder takes 9.5:1, visible on close inspection",
-    "the belly clears the floor by 80 mm in the run, by design",
+    "no joint loops: the shoulder takes 3.9:1, visible on close inspection",
+    "claw tips reach 50 mm below the sole plane; that is contact, not burial",
     "a full raised strike is impossible at 0.53 m of height; it stays a lunge",
 ]
 
