@@ -287,9 +287,13 @@ def s08_emergence(n):
     polish.fill_character(pax, energy=22)
     setup_fog((0.030, 0.043, 0.058), 3.5, 34.0, fog_max=0.85)
     # it starts beyond the platform end, i.e. still inside the tunnel
-    cre = Creature(location=(-3.4, L + 3.0, 0.0), yaw=math.pi, scale=1.15)
+    # Stage 2: this shot was staged for a 3.5 m tentacled animal.  The quadruped
+    # at the film's 3.6x match scale is 3.6 m long and 2.2 m tall, which put the
+    # rim light *inside* its body and blew the whole creature to a white mass.
+    # 0.85 x 3.6 = 3.1x, about 2.7 m long, and the rim sits outside the body.
+    cre = Creature(location=(-3.4, L + 3.0, 0.0), yaw=math.pi, scale=0.85)
     # a weak rim from inside the tunnel, not a showcase light
-    rim = creep_rim(cre, power=520, offset=(0.2, 2.6, 2.2), color=(1.0, 0.62, 0.34))
+    rim = creep_rim(cre, power=1100, offset=(0.7, 4.6, 3.2), color=(1.0, 0.62, 0.34))
     cam = camera((2.9, 43.0, 1.62), lens=58)
     for f in range(n):
         u = f / (n - 1)
@@ -297,11 +301,13 @@ def s08_emergence(n):
         cre.arm.location.y = (L + 3.0) - (L + 3.0 - 57.0) * sets3.ease(u)
         cre.arm.location.x = -3.4 + 1.6 * sets3.ease(u)
         cre.perform(f / FPS * 0.62, "walk")
-        rim_follow(rim, cre, offset=(0.2, 2.6, 0.4), target_z=2.0)
+        rim_follow(rim, cre, offset=(0.7, 4.6, 1.4), target_z=1.7)
         polish.react(pax, (cre.arm.location.x, cre.arm.location.y, 1.0),
                      max(0.0, u * 1.3 - 0.25), strength=1.0, seed=5)
-        cam.location = (2.9 - 0.35 * u, 43.0 + 1.2 * u, 1.62 + 0.10 * u)
-        sets3.look_at(cam, (-2.4, 60.0, 1.95))
+        # the camera was aimed at 1.95 m, the chest height of the old 3.5 m
+        # creature; a quadruped's back is at about 0.8 m, so aim at the animal
+        cam.location = (2.9 - 0.35 * u, 43.0 + 1.2 * u, 1.50 + 0.06 * u)
+        sets3.look_at(cam, (-2.2, 58.5, 1.15))
         sets3.shake(cam, f, 0.55)
         yield f
 

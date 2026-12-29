@@ -2117,3 +2117,31 @@ re-staging to frame a low quadruped -- s05 now shows the creature only at the
 bottom edge, because its camera aims at (3.0, 24.0) while the creature walks at
 y = 26.  A verification render of a re-staged shot was attempted and ran past 28
 minutes without producing a frame; it was abandoned rather than left running.
+
+## §57 — Stage 2 begins: re-staging the creature shots
+
+Baseline captured first, as instructed (s01, s08, s09 at 480x270, 6 spp). What it
+showed: passengers reading as mannequins, a near-black carriage interior, and in
+s08 the creature as a **blown white mass** where it lay on the platform.
+
+That white mass had a cause worth writing down. s08 was staged for a 3.5 m
+tentacled animal; the quadruped arrives at the film's 3.6x match scale, so it was
+3.6 m long and 2.2 m tall, and the rim light -- offset (0.2, 2.6, 2.2) m, tuned
+for the old creature -- ended up *inside* its body. Second, the camera aimed at
+1.95 m, the chest height of a 3.5 m creature, while a quadruped's back is at
+about 0.8 m, so the animal sat below the frame.
+
+Changed in s08: scale 1.15 -> 0.85 (3.1x, about 2.7 m long), rim moved outside the
+body to (0.7, 4.6, 3.2) at 1100 W, camera lowered to 1.50 m and aimed at 1.15 m.
+The creature now reads as a low pale quadruped on the platform behind the
+foreground passenger (`creature_asset/FILM_S08_RESTAGED.png`).
+
+Honest limits of this increment:
+
+* the creature is small and low-contrast where it stands; it needs its own key or
+  a stronger practical before it reads as the threat the shot needs
+* eleven other `perform()` call sites are untouched
+* s08 costs about 8.5 minutes per iteration because the station build and crowd
+  dominate, so each staging pass is expensive
+* environment, passengers and materials are untouched -- stages 3 to 6 of the
+  brief
