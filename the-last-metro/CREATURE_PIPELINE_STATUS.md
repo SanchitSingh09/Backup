@@ -3028,3 +3028,23 @@ Honest limits:
   s01 with the same lights, fixtures and materials -- that is now six candidates
   eliminated and none proven, and it should not be papered over with a stop
   indefinitely.
+
+## §83 — s06 stop chosen by measurement: -2.5, not -2.8
+
+The -2.5 stop version was rendered rather than assumed:
+
+| stop | mean | contrast |
+|---|---|---|
+| -2.8 | 30.9 | 29.1 |
+| **-2.5** | **36.3** | **31.2** |
+| s01 reference | 36.4 | 37.0 |
+| s02 reference | 34.7 | 35.1 |
+
+**-2.5 is the value that matches the film**: 36.3 against s01's 36.4, a tenth of a
+point apart.  `s06` is committed at -2.5 (`creature_asset/FILM_S06_FIXED.png`).
+
+What is still wrong: **contrast 31.2 against 37.0, a 16% loss.**  s06 is now correctly
+exposed as a whole and still flatter than its neighbours, because the correction is a
+global multiply over a scene that is genuinely too bright for the shot.  The honest
+statement is: s06 now matches the film's exposure, not its contrast, and the reason the
+same station reads at 106 here and 36 in s01 remains unexplained after six candidates.

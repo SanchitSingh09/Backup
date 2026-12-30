@@ -290,7 +290,7 @@ def s06_boarding(n):
     # where s01 stands at the dark start of the platform looking down its length.  The
     # scene is genuinely three times brighter here, so the camera is stopped down by
     # one and a half stops, which is the on-set answer to a hot setup.
-    setup_fog((0.030, 0.043, 0.058), 4.0, 42.0, stops=-2.8)
+    setup_fog((0.030, 0.043, 0.058), 4.0, 42.0, stops=-2.5)
     cam = camera((1.2, 1.5, 2.60), lens=35)
     for f in range(n):
         u = f / (n - 1)
