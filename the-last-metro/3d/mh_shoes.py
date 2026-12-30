@@ -221,7 +221,8 @@ def _loft(foot, y_heel, y_toe, pad=0.007, pad_bottom=0.003, toe_ext=0.010):
         for i in range(SEGMENTS):
             k = (i + 1) % SEGMENTS
             faces.append((small[k], small[i], c) if flip else (small[i], small[k], c))
-    return verts, faces, outline, rings, [(pr[0], pr[1]) for pr in profiles]
+    return (verts, faces, outline, rings, [(pr[0], pr[1]) for pr in profiles],
+            profiles[0][3])
 
 
 def _ridge(verts, faces, rings, centres, j0, j1, grow, ramp=0.30):
@@ -257,6 +258,175 @@ def _ridge(verts, faces, rings, centres, j0, j1, grow, ramp=0.30):
     return verts, faces
 
 
+def _sub(a, b):
+    return (a[0] - b[0], a[1] - b[1], a[2] - b[2])
+
+
+def _cross(a, b):
+    return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+
+
+def _norm(a):
+    d = math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]) or 1.0
+    return (a[0] / d, a[1] / d, a[2] / d)
+
+
+def _ortho(n):
+    ax = (0.0, 1.0, 0.0) if abs(n[1]) < 0.9 else (1.0, 0.0, 0.0)
+    u = _norm(_cross(n, ax))
+    return u, _norm(_cross(n, u))
+
+
+def _tube(verts, faces, p0, p1, r, seg=6):
+    """A closed hexagonal tube between two points: one lace segment."""
+    d = _norm(_sub(p1, p0))
+    u, v = _ortho(d)
+    a, b = [], []
+    for k in range(seg):
+        t = 2 * math.pi * k / seg
+        off = (math.cos(t) * u[0] + math.sin(t) * v[0],
+               math.cos(t) * u[1] + math.sin(t) * v[1],
+               math.cos(t) * u[2] + math.sin(t) * v[2])
+        verts.append((p0[0] + off[0] * r, p0[1] + off[1] * r, p0[2] + off[2] * r))
+        a.append(len(verts) - 1)
+        verts.append((p1[0] + off[0] * r, p1[1] + off[1] * r, p1[2] + off[2] * r))
+        b.append(len(verts) - 1)
+    for k in range(seg):
+        m = (k + 1) % seg
+        faces.append((a[k], b[k], b[m], a[m]))
+    for ring, p, flip in ((a, p0, True), (b, p1, False)):
+        verts.append(p)
+        c = len(verts) - 1
+        for k in range(seg):
+            m = (k + 1) % seg
+            faces.append((ring[m], ring[k], c) if flip else (ring[k], ring[m], c))
+
+
+def _eyelet(verts, faces, p, n, r_out=0.0028, r_in=0.0015, h=0.0007, seg=10):
+    """A closed ring solid sitting on the surface: an eyelet, not a disc."""
+    u, v = _ortho(n)
+    rings = []
+    for rad, sgn in ((r_out, -1), (r_out, 1), (r_in, 1), (r_in, -1)):
+        ring = []
+        for k in range(seg):
+            t = 2 * math.pi * k / seg
+            off = (math.cos(t) * u[0] + math.sin(t) * v[0],
+                   math.cos(t) * u[1] + math.sin(t) * v[1],
+                   math.cos(t) * u[2] + math.sin(t) * v[2])
+            verts.append((p[0] + off[0] * rad + n[0] * sgn * h * 0.5,
+                          p[1] + off[1] * rad + n[1] * sgn * h * 0.5,
+                          p[2] + off[2] * rad + n[2] * sgn * h * 0.5))
+            ring.append(len(verts) - 1)
+        rings.append(ring)
+    for a, b in zip(rings, rings[1:] + rings[:1]):
+        for k in range(seg):
+            m = (k + 1) % seg
+            faces.append((a[k], a[m], b[m], b[k]))
+
+
+def _laces(verts, faces, rings, dirs, slices):
+    """Tongue, two eyelet rows, a criss-cross lace run and a knot.
+
+    All of it sits outside the last and is appended after the containment face set is
+    recorded, so none of it is tested against the foot -- it is decoration on a surface whose
+    fit is already closed.
+    """
+    top = max(range(len(dirs)), key=lambda i: dirs[i][1])
+    j0, j1 = int(slices * 0.40), int(slices * 0.64)
+    rows = [j0 + round((j1 - j0) * k / 4.0) for k in range(5)]
+    off = 5                                  # 5 x 3.75 deg = 19 deg either side of the top
+    surf = {}
+    for j in rows:
+        for o in range(-off - 1, off + 2):
+            i = (top + o) % len(dirs)
+            x, y, z = verts[rings[j][i]]
+            n = _norm((dirs[i][0], 0.0, dirs[i][1]))
+            surf[(j, o)] = ((x, y, z), n)
+    # tongue: one patch of the surface under the lacing, raised 1.8 mm
+    prev = None
+    ja, jb = j0 - 2, j1 + 2
+    for j in range(ja, jb + 1):
+        row = []
+        for o in range(-off - 1, off + 2):
+            i = (top + o) % len(dirs)
+            x, y, z = verts[rings[j][i]]
+            n = _norm((dirs[i][0], 0.0, dirs[i][1]))
+            # taper to nothing at the border: a constant-offset patch read as a card laid on
+            # the shoe, with a hard step all the way round
+            u = (o + off + 1) / float(2 * off + 2)
+            v = (j - ja) / float(max(jb - ja, 1))
+            taper = min(1.0, 4.0 * min(u, 1.0 - u)) ** 0.7 * \
+                min(1.0, 4.0 * min(v, 1.0 - v)) ** 0.7
+            hgt = 0.0022 * taper
+            verts.append((x + n[0] * hgt, y, z + n[2] * hgt))
+            row.append(len(verts) - 1)
+        if prev is not None:
+            for k in range(len(row) - 1):
+                faces.append((prev[k], prev[k + 1], row[k + 1], row[k]))
+        prev = row
+    # eyelets
+    left, right = [], []
+    for j in rows:
+        lp, ln = surf[(j, -off)]
+        rp, rn = surf[(j, off)]
+        _eyelet(verts, faces, (lp[0] + ln[0] * 0.0004, lp[1], lp[2] + ln[2] * 0.0004), ln)
+        _eyelet(verts, faces, (rp[0] + rn[0] * 0.0004, rp[1], rp[2] + rn[2] * 0.0004), rn)
+        left.append((lp[0] + ln[0] * 0.004, lp[1], lp[2] + ln[2] * 0.004))
+        right.append((rp[0] + rn[0] * 0.004, rp[1], rp[2] + rn[2] * 0.004))
+    # Laces as ONE continuous chain through alternating eyelets, bowed up over the tongue.
+    # Independent segment-per-crossing built a dozen tiny tubes, and every tube cap rendered
+    # as a silver spike: a lace has two ends, both of which sit inside an eyelet.
+    def bowed(p, q, lift=0.0042, steps=4):
+        pts = [p]
+        mid = ((p[0] + q[0]) * 0.5, (p[1] + q[1]) * 0.5,
+               (p[2] + q[2]) * 0.5 + lift)
+        for k in range(1, steps):
+            t = k / float(steps)
+            a, b, c = (1 - t) ** 2, 2 * (1 - t) * t, t * t
+            pts.append((a * p[0] + b * mid[0] + c * q[0],
+                        a * p[1] + b * mid[1] + c * q[1],
+                        a * p[2] + b * mid[2] + c * q[2]))
+        pts.append(q)
+        return pts
+
+    # L0 -> R1 -> L1 -> R2 -> ... -> R(n-1).  Appending right[0] at the end sent the last
+    # segment from the top eyelet back down to the bottom one: a bare bar across the collar.
+    chain = [left[0]]
+    for k in range(1, len(rows)):
+        chain.append(right[k])
+        if k != len(rows) - 1:
+            chain.append(left[k])
+    pts = [chain[0]]
+    for a, b in zip(chain[:-1], chain[1:]):
+        seg = bowed(a, b)
+        pts.extend(seg[1:])
+    for a, b in zip(pts[:-1], pts[1:]):
+        _tube(verts, faces, a, b, 0.0019, seg=6)
+
+    # bow: two flat loops lying on the tongue above the top pair, plus two tails
+    lp, lpn = surf[(rows[-1], -off)]
+    rp, rpn = surf[(rows[-1], off)]
+    kx = (lp[0] + rp[0]) * 0.5
+    ky = (lp[1] + rp[1]) * 0.5
+    kz = (lp[2] + rp[2]) * 0.5
+    kn = _norm((lpn[0] + rpn[0], 0.0, lpn[2] + rpn[2]))
+    ky += 0.0045
+    knot = (kx, ky, kz + 0.010)
+    for sgn in (-1.0, 1.0):
+        u, v = _ortho(kn)
+        loop = []
+        for q in range(10):
+            t = 2 * math.pi * q / 10
+            c, sn = math.cos(t), math.sin(t)
+            loop.append((knot[0] + (u[0] * c + v[0] * sn * 0.55) * 0.009 + sgn * u[0] * 0.011,
+                         knot[1] - 0.001,
+                         knot[2] + (u[2] * c + v[2] * sn * 0.55) * 0.009 + sgn * u[2] * 0.011))
+        for q in range(10):
+            _tube(verts, faces, loop[q], loop[(q + 1) % 10], 0.0014, seg=5)
+    _tube(verts, faces, knot, (knot[0] - 0.011, knot[1] + 0.004, knot[2] - 0.008), 0.0015)
+    _tube(verts, faces, knot, (knot[0] + 0.011, knot[1] + 0.004, knot[2] - 0.008), 0.0015)
+
+
 def _new_object(name, verts, faces, mat, arm, bone):
     me = bpy.data.meshes.new(name)
     me.from_pydata([tuple(v) for v in verts], [], faces)
@@ -287,8 +457,8 @@ def build(obj, arm, upper_mat, sole_mat, side="L", collar=0.035, sole_thick=0.01
 
     ys = [p.y for p in foot]
     y_heel, y_toe = max(ys) + 0.004, min(ys) - 0.006
-    verts, faces, outline, rings, centres = _loft(foot, y_heel, y_toe, pad=pad,
-                                                  pad_bottom=pad_bottom)
+    verts, faces, outline, rings, centres, profiles_dirs = _loft(
+        foot, y_heel, y_toe, pad=pad, pad_bottom=pad_bottom)
     z_floor = min(p.z for p in foot) - pad_bottom - 0.001
 
     # Structure, all additive.  Ring 0 is the heel and ring SLICES-1 the toe.
@@ -299,7 +469,8 @@ def build(obj, arm, upper_mat, sole_mat, side="L", collar=0.035, sole_thick=0.01
     verts, faces = _ridge(verts, faces, rings, centres, mid - 5, mid - 2, 0.0025,
                           ramp=0.5)                                         # vamp seam
     faces = _fix_winding(verts, faces)
-    n_last = len(faces)          # the collar is appended after this and intersects the last,
+    n_last = len(faces)                     # everything below is outside the tested face set
+    _laces(verts, faces, rings, profiles_dirs, SLICES)          # the collar is appended after this and intersects the last,
                                  # which poisons a nearest-surface enclosure test
     last_verts = list(verts)
 

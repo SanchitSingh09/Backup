@@ -4060,3 +4060,35 @@ whatever the envelope does, every radius ends at least `raw + per_dir` for its d
 sole's footprint grew with the toe box (y −0.204 vs −0.194).
 
 Seated pose unchanged in every measured number (hip 0.4850, lowest vertex −0.0005).
+
+## §105 — Laces, eyelets, a tongue and a bow
+
+The last from §102–§104 was a smooth boot with three lines on it. It now has a lace kit:
+
+* **eyelet rings** — closed ring solids, 2.8 mm outer / 1.5 mm inner, 0.7 mm proud. A disc
+  would have read as a rivet; an eyelet has to have a hole in it.
+* **one lace** — a single chain `L0 → R1 → L1 → R2 → L2 → R3 → L3 → R4`, each segment bowed
+  up over the tongue, swept as hexagonal tubes 1.9 mm in radius.
+* **bow** — two flat loops of ten segments each above the top pair, plus two tails.
+* **tongue** — a patch of the last's own surface under the lacing, raised 2.2 mm.
+
+**Three bugs on the way, all visible:**
+
+1. One tube per crossing built a dozen tiny tubes, and **every tube cap rendered as a silver
+   spike**. A lace has exactly two ends — so it is one continuous chain, and both of its ends
+   are inside an eyelet.
+2. The tongue at a constant offset read as a **card laid on the shoe**, with a hard step all
+   the way round. Tapering its height to zero at the border makes it merge.
+3. The chain originally finished with `right[0]`, which sent the last segment from the **top**
+   eyelet back down to the **bottom** one — a bare bar across the collar.
+
+**Why the fit cannot regress:** all of it is appended *after* `n_last`, the index where the
+containment-tested face set ends. The eyelets, laces, bow and tongue stand proud of the last
+surface, so if they were inside the tested set a foot vertex would find the *nearest lace
+surface* and the test would compare against decoration. Containment stays **0 of 4184**.
+
+Honest state: the shoe is a plain dark lace-up. The laces share the shoe's material — there is
+no contrast, so at a distance they read from shadow only; the bow is small and half swallowed
+by the collar; the tongue panel is large for the shoe; and the whole thing is still chunky
+across the toe with a tall collar. There is no outsole pattern, no stitching anywhere, and the
+eyelet rows follow the surface but do not sit in a reinforced facing.
