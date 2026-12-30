@@ -2651,3 +2651,35 @@ Honest limits:
   FBX models, and the poses are still the same cycled set.
 * no accessories yet -- no scarves, hats, bags or hair variation beyond the models.
 * the widest figure in s09 still reads stiff: arms straight down, no weight shift.
+
+## §73 — Turning the coat system on: it does not work, and now there is proof
+
+The request was to enable `LMM_DRESS=mesh` and fix whatever breaks.  Measured
+outcome, in order:
+
+1. **`LMM_DRESS=mesh` on s09 produced zero coats.**  Object count with dressing off
+   and on is identical: `coat-ish objects = 0 of 20 meshes`, both ways.  Cause:
+   `_dress_all()` skips any model whose style starts with "Business", and
+   `crowd()` restricts everything nearer than `NEAR_SUITED_ONLY = 16 m` to the
+   SUITED pool.  Every figure in the carriage is suited, so every figure is skipped.
+   The setting is a no-op exactly where the audience is closest.
+2. **Forcing the experiment.**  Added `LMM_DRESS_SUITED=1` to bypass the skip, and
+   re-rendered.  The coats do build -- 24 coat objects for 3 figures -- and the
+   result is worse than no coat at all: the nearest passenger becomes a **tan
+   barrel**, the garment swallowing the body with the arms emerging as pale stubs
+   (`creature_asset/FILM_PAX_COATFAIL.png`).
+
+So section 24's decision to skip suited models was right, and the coat path is not
+the answer to point 4.
+
+### What is actually constraining the crowd
+
+`CAST` has eleven entries but only **seven unique models**, and the suited pool has
+four entries covering **two unique models**: `Business_Male_01` and
+`Business_Female_02`.  Nine avatar folders exist on disk and one of them
+(`Male_Adult_01`) is not cast at all.  Any close crowd in this film is drawn from
+two people, whatever else is done to it.
+
+That is an asset limit, not a code limit.  Colour tinting (section 72), poses,
+accessories and lighting can all be improved, but two models cannot be made to read
+as a crowd of ten without more suited characters.

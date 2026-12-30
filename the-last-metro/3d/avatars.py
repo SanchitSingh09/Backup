@@ -829,7 +829,11 @@ def _dress_all(chars, rnd):
         return chars
     SAFE = ("stand", "look", "lean")
     for i, c in enumerate(chars):
-        if c.get("style", "").startswith("Business"):
+        # Business models are skipped by default: coating an already-suited figure
+        # produced a jacket over a suit (section 24).  LMM_DRESS_SUITED=1 forces the
+        # experiment anyway, which is the only way to see what that looks like.
+        if c.get("style", "").startswith("Business") and \
+                os.environ.get("LMM_DRESS_SUITED") != "1":
             continue
         if c.get("pose_kind") not in SAFE:
             pose(c, "look" if rnd.random() < 0.55 else "stand", rnd)
