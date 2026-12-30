@@ -324,6 +324,72 @@ def _eyelet(verts, faces, p, n, r_out=0.0028, r_in=0.0015, h=0.0007, seg=10):
             faces.append((a[k], a[m], b[m], b[k]))
 
 
+def _patch(verts, faces, rings, dirs, top, j_range, o_range, height):
+    """A raised patch of the last's own surface, tapering to nothing at its border.
+
+    A constant-offset patch reads as a card laid on the shoe: the step all the way round is
+    louder than the patch itself.
+    """
+    ja, jb = j_range
+    oa, ob = o_range
+    prev = None
+    for j in range(ja, jb + 1):
+        row = []
+        for o in range(oa, ob + 1):
+            i = (top + o) % len(dirs)
+            x, y, z = verts[rings[j][i]]
+            n = _norm((dirs[i][0], 0.0, dirs[i][1]))
+            u = (o - oa) / float(max(ob - oa, 1))
+            v = (j - ja) / float(max(jb - ja, 1))
+            taper = (min(1.0, 3.4 * min(u, 1.0 - u)) ** 0.6 *
+                     min(1.0, 3.4 * min(v, 1.0 - v)) ** 0.6)
+            h = height * taper
+            verts.append((x + n[0] * h, y, z + n[2] * h))
+            row.append(len(verts) - 1)
+        if prev is not None:
+            for k in range(len(row) - 1):
+                faces.append((prev[k], prev[k + 1], row[k + 1], row[k]))
+        prev = row
+
+
+def _stitch_line(verts, faces, pts, r=0.0009, dash=0.0035, gap=0.0050, seg=4):
+    """Dashes along a polyline: thread, not a continuous bead."""
+    for a, b in zip(pts[:-1], pts[1:]):
+        seg_len = math.sqrt((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 + (b[2] - a[2]) ** 2)
+        if seg_len < 1e-9:
+            continue
+        d = ((b[0] - a[0]) / seg_len, (b[1] - a[1]) / seg_len, (b[2] - a[2]) / seg_len)
+        t = 0.0
+        while t < seg_len:
+            s1 = min(seg_len, t + dash)
+            _tube(verts, faces,
+                  (a[0] + d[0] * t, a[1] + d[1] * t, a[2] + d[2] * t),
+                  (a[0] + d[0] * s1, a[1] + d[1] * s1, a[2] + d[2] * s1), r, seg=seg)
+            t += dash + gap
+
+
+def _trim_materials():
+    """Lace, eyelet metal and thread.  Cached by name so a second shoe reuses them."""
+    spec = (("lace", (0.090, 0.084, 0.074), 0.82, 0.0),
+            ("eyelet", (0.40, 0.38, 0.35), 0.30, 0.95),
+            ("stitch", (0.15, 0.14, 0.12), 0.86, 0.0))
+    out = {}
+    for key, col, rough, metal in spec:
+        name = "mh_trim_" + key
+        m = bpy.data.materials.get(name)
+        if m is None:
+            m = bpy.data.materials.new(name)
+            m.use_nodes = True
+            node = m.node_tree.nodes.get("Principled BSDF")
+            if node is not None:
+                node.inputs["Base Color"].default_value = (col[0], col[1], col[2], 1.0)
+                node.inputs["Roughness"].default_value = rough
+                node.inputs["Metallic"].default_value = metal
+            m.diffuse_color = (col[0], col[1], col[2], 1.0)
+        out[key] = m
+    return out
+
+
 def _laces(verts, faces, rings, dirs, slices):
     """Tongue, two eyelet rows, a criss-cross lace run and a knot.
 
@@ -342,37 +408,27 @@ def _laces(verts, faces, rings, dirs, slices):
             x, y, z = verts[rings[j][i]]
             n = _norm((dirs[i][0], 0.0, dirs[i][1]))
             surf[(j, o)] = ((x, y, z), n)
-    # tongue: one patch of the surface under the lacing, raised 1.8 mm
-    prev = None
-    ja, jb = j0 - 2, j1 + 2
-    for j in range(ja, jb + 1):
-        row = []
-        for o in range(-off - 1, off + 2):
-            i = (top + o) % len(dirs)
-            x, y, z = verts[rings[j][i]]
-            n = _norm((dirs[i][0], 0.0, dirs[i][1]))
-            # taper to nothing at the border: a constant-offset patch read as a card laid on
-            # the shoe, with a hard step all the way round
-            u = (o + off + 1) / float(2 * off + 2)
-            v = (j - ja) / float(max(jb - ja, 1))
-            taper = min(1.0, 4.0 * min(u, 1.0 - u)) ** 0.7 * \
-                min(1.0, 4.0 * min(v, 1.0 - v)) ** 0.7
-            hgt = 0.0022 * taper
-            verts.append((x + n[0] * hgt, y, z + n[2] * hgt))
-            row.append(len(verts) - 1)
-        if prev is not None:
-            for k in range(len(row) - 1):
-                faces.append((prev[k], prev[k + 1], row[k + 1], row[k]))
-        prev = row
+    spans = {}
+    # tongue between the facings, and a raised facing strip under each eyelet row
+    f0 = len(faces)
+    _patch(verts, faces, rings, dirs, top, (j0 - 2, j1 + 2), (-off + 2, off - 2), 0.0020)
+    spans["tongue"] = (f0, len(faces))
+    f0 = len(faces)
+    for sgn in (-1, 1):
+        _patch(verts, faces, rings, dirs, top, (j0 - 1, j1 + 1),
+               (sgn * off - 2, sgn * off + 2), 0.0016)
+    spans["facing"] = (f0, len(faces))
     # eyelets
+    f0 = len(faces)
     left, right = [], []
     for j in rows:
         lp, ln = surf[(j, -off)]
         rp, rn = surf[(j, off)]
-        _eyelet(verts, faces, (lp[0] + ln[0] * 0.0004, lp[1], lp[2] + ln[2] * 0.0004), ln)
-        _eyelet(verts, faces, (rp[0] + rn[0] * 0.0004, rp[1], rp[2] + rn[2] * 0.0004), rn)
+        _eyelet(verts, faces, (lp[0] + ln[0] * 0.0020, lp[1], lp[2] + ln[2] * 0.0020), ln)
+        _eyelet(verts, faces, (rp[0] + rn[0] * 0.0020, rp[1], rp[2] + rn[2] * 0.0020), rn)
         left.append((lp[0] + ln[0] * 0.004, lp[1], lp[2] + ln[2] * 0.004))
         right.append((rp[0] + rn[0] * 0.004, rp[1], rp[2] + rn[2] * 0.004))
+    spans["eyelet"] = (f0, len(faces))
     # Laces as ONE continuous chain through alternating eyelets, bowed up over the tongue.
     # Independent segment-per-crossing built a dozen tiny tubes, and every tube cap rendered
     # as a silver spike: a lace has two ends, both of which sit inside an eyelet.
@@ -391,6 +447,7 @@ def _laces(verts, faces, rings, dirs, slices):
 
     # L0 -> R1 -> L1 -> R2 -> ... -> R(n-1).  Appending right[0] at the end sent the last
     # segment from the top eyelet back down to the bottom one: a bare bar across the collar.
+    f0 = len(faces)
     chain = [left[0]]
     for k in range(1, len(rows)):
         chain.append(right[k])
@@ -403,6 +460,8 @@ def _laces(verts, faces, rings, dirs, slices):
     for a, b in zip(pts[:-1], pts[1:]):
         _tube(verts, faces, a, b, 0.0019, seg=6)
 
+    spans["lace"] = (f0, len(faces))
+    f0 = len(faces)
     # bow: two flat loops lying on the tongue above the top pair, plus two tails
     lp, lpn = surf[(rows[-1], -off)]
     rp, rpn = surf[(rows[-1], off)]
@@ -425,9 +484,11 @@ def _laces(verts, faces, rings, dirs, slices):
             _tube(verts, faces, loop[q], loop[(q + 1) % 10], 0.0014, seg=5)
     _tube(verts, faces, knot, (knot[0] - 0.011, knot[1] + 0.004, knot[2] - 0.008), 0.0015)
     _tube(verts, faces, knot, (knot[0] + 0.011, knot[1] + 0.004, knot[2] - 0.008), 0.0015)
+    spans["bow"] = (f0, len(faces))
+    return spans
 
 
-def _new_object(name, verts, faces, mat, arm, bone):
+def _new_object(name, verts, faces, mat, arm, bone, mats=None, face_mat=None):
     me = bpy.data.meshes.new(name)
     me.from_pydata([tuple(v) for v in verts], [], faces)
     me.validate()
@@ -436,6 +497,13 @@ def _new_object(name, verts, faces, mat, arm, bone):
     me.update()
     if mat is not None:
         me.materials.append(mat)
+    for m in (mats or ()):
+        if m is not None:
+            me.materials.append(m)
+    if face_mat:
+        for i, poly in enumerate(me.polygons):
+            if i < len(face_mat):
+                poly.material_index = face_mat[i]
     ob = bpy.data.objects.new(name, me)
     bpy.context.scene.collection.objects.link(ob)
     ob.parent = arm
@@ -470,7 +538,28 @@ def build(obj, arm, upper_mat, sole_mat, side="L", collar=0.035, sole_thick=0.01
                           ramp=0.5)                                         # vamp seam
     faces = _fix_winding(verts, faces)
     n_last = len(faces)                     # everything below is outside the tested face set
-    _laces(verts, faces, rings, profiles_dirs, SLICES)          # the collar is appended after this and intersects the last,
+    spans = _laces(verts, faces, rings, profiles_dirs, SLICES)
+    # welt stitching along both outlines of the sole, and thread on the toe-cap seam crest
+    # Welt stitching sits on the sole's own wall, just under its top edge.  Placed above the
+    # top edge it floated outside the upper: the outline's x is the *sole's* extent and the
+    # upper curves inward above it, so a dash at that x has nothing behind it.
+    z_stitch = z_floor + 0.001 - 0.0035
+    f0 = len(faces)
+    _stitch_line(verts, faces, [(outline[k][1] - 0.0020, outline[k][0], z_stitch)
+                                for k in range(len(outline))])
+    _stitch_line(verts, faces, [(outline[k][2] + 0.0020, outline[k][0], z_stitch)
+                                for k in range(len(outline))])
+    spans["welt"] = (f0, len(faces))
+    f0 = len(faces)
+    seam = []
+    for o in range(-15, 16):
+        i = (max(range(len(profiles_dirs)), key=lambda q: profiles_dirs[q][1]) + o) % SEGMENTS
+        x, y, z = verts[rings[SLICES - 11][i]]
+        n = _norm((profiles_dirs[i][0], 0.0, profiles_dirs[i][1]))
+        # half-embedded in the ridge crest (4.0 mm): at 4.6 mm the dashes hovered above it
+        seam.append((x + n[0] * 0.0035, y, z + n[2] * 0.0035))
+    _stitch_line(verts, faces, seam)
+    spans["seam"] = (f0, len(faces))
                                  # which poisons a nearest-surface enclosure test
     last_verts = list(verts)
 
@@ -505,7 +594,16 @@ def build(obj, arm, upper_mat, sole_mat, side="L", collar=0.035, sole_thick=0.01
         faces.append((base[i], base[k], top[k], top[i]))
         faces.append((top[i], top[k], lip[k], lip[i]))
 
-    upper = _new_object(name, verts, faces, upper_mat, arm, bone)
+    trims = _trim_materials()
+    face_mat = [0] * len(faces)
+    for key, slot in (("eyelet", 2), ("lace", 1), ("bow", 1), ("welt", 3), ("seam", 3)):
+        span = spans.get(key)
+        if span:
+            for k in range(max(0, span[0]), min(len(face_mat), span[1])):
+                face_mat[k] = slot
+    upper = _new_object(name, verts, faces, upper_mat, arm, bone,
+                        mats=[trims["lace"], trims["eyelet"], trims["stitch"]],
+                        face_mat=face_mat)
     upper["last_faces"] = n_last
 
     # Sole: follows the last's own bottom outline.  A rectangular slab cut from the bounding

@@ -4092,3 +4092,34 @@ no contrast, so at a distance they read from shadow only; the bow is small and h
 by the collar; the tongue panel is large for the shoe; and the whole thing is still chunky
 across the toe with a tall collar. There is no outsole pattern, no stitching anywhere, and the
 eyelet rows follow the surface but do not sit in a reinforced facing.
+
+## §106 — Three materials, a facing, and stitching
+
+The lace-up from §105 was one dark material, so none of its structure was legible except by
+silhouette. Now:
+
+| slot | material | what it covers |
+|---|---|---|
+| 0 | the caller's leather (dark, 0.022) | the last, tongue, facing, cuff, heel counter |
+| 1 | `mh_trim_lace` — 0.090 grey, roughness 0.82 | lace chain and bow |
+| 2 | `mh_trim_eyelet` — 0.40, metallic 0.95, roughness 0.30 | the eyelet rings |
+| 3 | `mh_trim_stitch` — 0.15, roughness 0.86 | welt and toe-cap thread |
+
+Plus **a raised facing strip** under each eyelet row (`_patch`, 1.6 mm, tapering to nothing at
+its border — the same taper the tongue needed) and **stitching**: dashes 3.5 mm long with a
+5 mm gap, swept as four-sided thread, along both welt lines and along the toe-cap seam crest.
+
+**Two placement bugs, both of the same kind — thread with nothing behind it:**
+
+1. The welt dashes were placed above the sole's top edge at the outline's own x. But that x is
+   the *sole's* extent and the upper curves inward above it, so every dash floated outside the
+   shoe. They now sit on the sole's side wall, 3.5 mm below its top edge, half embedded.
+2. The toe-cap dashes were offset 4.6 mm from the surface while the ridge they follow is
+   4.0 mm proud, so they hovered above the crest. At 3.5 mm they are half embedded.
+
+Materials are assigned per face through a `face_mat` index list built from the span boundaries
+that `_laces` returns; the spans use `f0`, not `a`, because `a,b` were already the point pair
+in the lace loop and the first attempt silently stored a *point tuple* as a face index
+(`TypeError: '>' not supported between instances of 'tuple' and 'int'`).
+
+Containment unchanged: **0 of 4184**. Seated pose unchanged (hip 0.4850, low −0.0005).
