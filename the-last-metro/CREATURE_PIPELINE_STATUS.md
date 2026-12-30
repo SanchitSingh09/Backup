@@ -2616,3 +2616,38 @@ Honest observations from the sheet:
 * in s02 the nearest figure is oddly lit -- a pale face over a dark suit reads as a
   mask.
 * s03 is the strongest of the three: crowd, posters and practicals all in frame.
+
+## §72 — Point 4, start: why every passenger wore the same suit
+
+Three findings, all measured before changing anything:
+
+1. **The avatars are real textured characters**, not procedural mannequins.  A
+   loaded `Business_Male_01` carries `body.jpg`, `head.jpg` and `opacity.png`, each
+   **1024x1024 (512 for opacity) with real pixel data**, linked into the Principled
+   base colour.  So the faces exist; they were simply small, dark and identical.
+2. **The coat system is dormant.**  `_dress_all()` returns immediately unless
+   `LMM_DRESS` is `mesh` or `on`, and the default is **`off`**.  The whole
+   `tailored_coat` path -- and the `_COATS` palette -- never runs in the film.  That
+   is why widening the coat palette changed nothing on screen (it is kept, correctly
+   labelled, for when dressing is enabled).
+3. The only variation between figures was the FBX model, a 0.94-1.06 scale, a yaw
+   jitter and a cycled pose.  With **nine models on the whole cast**, a crowd of ten
+   read as clones.
+
+### The change that does something
+
+`_tint_body()` inserts a MULTIPLY node between each figure's body texture and its
+Principled base colour, with a per-figure colour from an eight-entry palette (navy,
+charcoal, brown, olive, burgundy, grey, camel, dusty blue).
+
+Measured on a fresh `crowd(10)` build: **10 of 10 body materials tinted, 6 distinct
+colours** in that draw.  s09 re-rendered (`creature_asset/FILM_PAX_TINT.png`): the
+near passengers now differ in garment colour and a face with eyes, brows, nose and
+mouth reads at close range.
+
+Honest limits:
+
+* this is **colour variety, not anatomy or posing**.  Silhouettes are still the nine
+  FBX models, and the poses are still the same cycled set.
+* no accessories yet -- no scarves, hats, bags or hair variation beyond the models.
+* the widest figure in s09 still reads stiff: arms straight down, no weight shift.

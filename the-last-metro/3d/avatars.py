@@ -317,8 +317,18 @@ def spawn(name, location=(0, 0, 0), yaw=0.0, scale=1.0):
 # elbow / wrist, a tapered torso shell and (standing only) a hem to the knee.
 # Everything is parented to the character's anchor empty, so it rides with the
 # placement and never fights the rig.
-_COATS = [(0.045, 0.052, 0.062), (0.062, 0.048, 0.040), (0.038, 0.042, 0.038),
-          (0.030, 0.034, 0.048), (0.070, 0.062, 0.050)]
+# The old palette was five near-blacks (0.030-0.070 albedo, i.e. within 0.04 of
+# each other), which is invisible on screen -- every passenger in the film wore the
+# same suit.  These are real winter-clothing values, including two that actually
+# read as colour, so a platform crowd has distinguishable people in it.
+_COATS = [(0.030, 0.038, 0.062),    # dark navy
+          (0.048, 0.048, 0.052),    # charcoal
+          (0.078, 0.056, 0.038),    # brown wool
+          (0.055, 0.064, 0.040),    # olive
+          (0.082, 0.034, 0.038),    # burgundy
+          (0.112, 0.112, 0.118),    # mid grey
+          (0.165, 0.125, 0.078),    # camel
+          (0.052, 0.072, 0.098)]    # dusty blue
 
 
 def _coat_mat(i, rnd):
@@ -830,6 +840,47 @@ def _dress_all(chars, rnd):
     return chars
 
 
+_SUIT_TINTS = [(0.30, 0.34, 0.44),   # blue-grey suit
+               (0.42, 0.38, 0.34),   # brown
+               (0.30, 0.30, 0.31),   # charcoal
+               (0.38, 0.34, 0.44),   # plum
+               (0.34, 0.40, 0.36),   # olive
+               (0.52, 0.50, 0.48),   # light grey
+               (0.44, 0.32, 0.30),   # rust
+               (0.28, 0.32, 0.38)]   # navy
+
+
+def _tint_body(ch, colour, rnd=None):
+    """multiply the body texture by a per-figure colour.
+
+    Every passenger in the film wore the same suit because the only variation
+    between them was the FBX model and a 0.94-1.06 scale.  With nine models on the
+    whole cast, a crowd of ten read as clones.  Tinting the body map gives each
+    figure its own garment colour without needing new assets.
+    """
+    n = 0
+    for m in ch["mesh"].data.materials:
+        if not m or not m.use_nodes or "body" not in m.name.lower():
+            continue
+        nt = m.node_tree
+        bsdf = next((x for x in nt.nodes if x.type == "BSDF_PRINCIPLED"), None)
+        if not bsdf:
+            continue
+        link = next((l for l in nt.links if l.to_node == bsdf
+                     and l.to_socket.name == "Base Color"), None)
+        if not link:
+            continue
+        src = link.from_socket
+        mix = nt.nodes.new("ShaderNodeMixRGB")
+        mix.blend_type = "MULTIPLY"
+        mix.inputs["Fac"].default_value = 0.85
+        mix.inputs["Color2"].default_value = (colour[0], colour[1], colour[2], 1.0)
+        nt.links.new(src, mix.inputs["Color1"])
+        nt.links.new(mix.outputs["Color"], bsdf.inputs["Base Color"])
+        n += 1
+    return n
+
+
 def crowd(n=10, seed=3, length=40.0, xr=(-1.0, 2.6), yr=(5.0, None),
           names=None, poses=("stand", "wait", "look", "stand", "look", "phone"),
           scale_r=(0.94, 1.06), **kw):
@@ -846,6 +897,7 @@ def crowd(n=10, seed=3, length=40.0, xr=(-1.0, 2.6), yr=(5.0, None),
         ch = spawn(nm, location=(rnd.uniform(*xr), y, 0.0),
                    yaw=FACING + rnd.choice([0.0, math.pi]) + rnd.uniform(-0.6, 0.6),
                    scale=rnd.uniform(*scale_r))
+        _tint_body(ch, rnd.choice(_SUIT_TINTS), rnd)
         # poses cycle through a shuffled list rather than being drawn
         # independently: independent draws put three identical folded-arm
         # figures in a row often enough to read as duplicated mannequins
