@@ -176,6 +176,21 @@ def bind(mesh_obj, arm, weights):
 
 
 # ------------------------------------------------------------------ assembly
+def landmarks(arm):
+    """Heights of the face's landmarks, taken from MakeHuman's own rig.
+
+    The mouth was first placed by guessing a distance below the eyes, which put the lip
+    mask in the wrong place.  `oris01` is the mouth bone, so it is measured instead.
+    """
+    out = {}
+    for key, bone in (("eye", "eye.L"), ("mouth", "oris01"), ("brow", "oculi02.L"),
+                      ("head", "head")):
+        b = arm.data.bones.get(bone)
+        if b is not None:
+            out[key] = b.head_local.copy()
+    return out
+
+
 def build(variant=None, name="mh_human"):
     """Returns (mesh_obj, arm_obj).  variant: list of (target, weight) for body shape."""
     verts_raw, uvs, faces, face_uv = _parse_obj(os.path.join(DATA, "base.obj"))
@@ -248,12 +263,33 @@ def add_eyes(body_verts_raw, z_offset=None, name="mh_eyes"):
     # The iris texture is an unwrap of the whole eyeball, so the proxy's own UVs are the
     # only thing that puts the pupil in the right place.  Dropping them made the eye
     # sample a single dark pixel -- which is why the sockets read as black slits.
+    uv_layer = None
     if len(uvs):
-        uvl = me.uv_layers.new(name="UVMap")
+        uv_layer = me.uv_layers.new(name="UVMap")
         for poly, tidx in zip(me.polygons, pfu):
             for k, loop_i in enumerate(poly.loop_indices):
                 uv = uvs[tidx[k]] if tidx[k] < len(uvs) else (0.0, 0.0)
-                uvl.data[loop_i].uv = (uv[0], uv[1])
+                uv_layer.data[loop_i].uv = (uv[0], uv[1])
+    # The iris covers too much of the lid opening, which is why the eyes read as black
+    # almonds: scaling each eye's UVs about its own disc centre by 1.45 pulls the sclera
+    # into view around the iris without touching the geometry.
+    if len(uvs) and uv_layer is not None:
+        import numpy as _np
+        for sign in (-1, 1):
+            mine = [i for i, p in enumerate(pos) if _np.sign(p[0]) == sign]
+            if not mine:
+                continue
+            loops = []
+            for poly in me.polygons:
+                if _np.sign(me.vertices[poly.vertices[0]].co[0]) == sign:
+                    loops.extend(poly.loop_indices)
+            if not loops:
+                continue
+            cu = sum(uv_layer.data[i].uv[0] for i in loops) / len(loops)
+            cv = sum(uv_layer.data[i].uv[1] for i in loops) / len(loops)
+            for i in loops:
+                u, v = uv_layer.data[i].uv
+                uv_layer.data[i].uv = (cu + (u - cu) * 1.45, cv + (v - cv) * 1.45)
     for poly in me.polygons:
         poly.use_smooth = True
     me.update()
@@ -263,42 +299,69 @@ def add_eyes(body_verts_raw, z_offset=None, name="mh_eyes"):
 
 
 # ------------------------------------------------------------------ hair
-def scalp_faces(obj, brow_z, top_z):
-    """Faces that make up the scalp: above the brow line, plus the back of the head.
-
-    Built from the mesh's own polys rather than a guessed dome.  The earlier hair attempt
-    on the old avatars failed because a dome was sized by hand and ended up inside the
-    skull (section 90); here the scalp IS body geometry, so it cannot be mis-sized.
-    """
+def skull_metrics(obj, brow_z):
+    """Centre and radii of the cranium, measured from the mesh above the brow line."""
     me = obj.data
-    out = []
-    for poly in me.polygons:
-        c = poly.center
-        if c.y > -0.070:
-            # sides and back: down to the nape
-            if c.z > brow_z - 0.050:
-                out.append(poly.index)
-        else:
-            # front: the hairline sits well above the brow, which is what stops it
-            # reading as a cap pulled down over the forehead
-            if c.z > brow_z + 0.030:
-                out.append(poly.index)
-    return out
+    pts = [v.co[:] for v in me.vertices
+           if v.co.z > brow_z and (v.co.y > -0.085 or v.co.z > brow_z + 0.045)]
+    if not pts:
+        return None
+    a = np.array(pts)
+    lo, hi = a.min(0), a.max(0)
+    c = (lo + hi) / 2.0
+    r = (hi - lo) / 2.0
+    return c, r
+
+
+def _hairline_z(y, front_z, back_z, y_front=-0.095, y_back=0.050):
+    """Hair boundary as a function of front/back position.
+
+    A constant z threshold gives a horizontal cut across the forehead -- literally a bowl
+    cut, which is what the first two attempts looked like.  The boundary has to run from
+    high at the brow to low at the nape.
+    """
+    t = (y - y_front) / max(1e-6, (y_back - y_front))
+    t = max(0.0, min(1.0, t))
+    return front_z + (back_z - front_z) * t
 
 
 def add_hair(obj, arm, style="short", colour=(0.045, 0.032, 0.026),
-             brow_z=1.628, top_z=1.752, name="mh_hair", seed=0):
-    """A hair shell grown from the scalp faces, thickened and bound to the head bone."""
+             brow_z=1.60, name="mh_hair", seed=0, **kw):
+    """Hair grown directly off the scalp faces, with a tapered, hairline-shaped edge.
+
+    Three attempts preceded this one, and each failed for a different reason:
+
+    1. a shell offset along the scalp normals with a *constant* z boundary -> a bowl cut
+       with a hard solidified rim
+    2. an ellipsoid around the skull cut along the hairline -> a staircase edge, and
+       inverted normals that rendered as black patches
+    3. the same ellipsoid with the rim compressed toward the axis -> the cap floated above
+       the forehead, because the ellipsoid's surface at hairline height is further out than
+       the scalp
+
+    The lesson from 3 is that the hair rim has to lie on the head, so this goes back to
+    scalp geometry -- which follows the skull exactly -- and fixes what was actually wrong
+    with attempt 1: the boundary follows a hairline curve instead of a constant height, the
+    offset tapers to zero at that boundary so there is no rim, and the normals are
+    recalculated.  No solidify.
+    """
     import random as _r
     rnd = _r.Random(seed)
     me = obj.data
-    faces = scalp_faces(obj, brow_z, top_z)
-    if not faces:
-        return None
-    vmap = {}
-    verts, norms, polys = [], [], []
-    for fi in faces:
-        poly = me.polygons[fi]
+    top = max(v.co.z for v in me.vertices)
+    front_z = brow_z + 0.030
+    back_z = brow_z - 0.075
+    span = max(1e-6, front_z - back_z)
+
+    polys = []
+    for poly in me.polygons:
+        c = poly.center
+        zmin = _hairline_z(c.y, front_z, back_z)
+        if c.z >= zmin:
+            polys.append(poly)
+
+    vmap, verts, norms, faces = {}, [], [], []
+    for poly in polys:
         idx = []
         for vi in poly.vertices:
             if vi not in vmap:
@@ -307,42 +370,113 @@ def add_hair(obj, arm, style="short", colour=(0.045, 0.032, 0.026),
                 verts.append([v.co[0], v.co[1], v.co[2]])
                 norms.append([v.normal[0], v.normal[1], v.normal[2]])
             idx.append(vmap[vi])
-        polys.append(tuple(idx))
+        faces.append(tuple(idx))
 
-    # push the shell off the skull, unevenly, so it does not read as a helmet
-    # A hair shell that keeps a constant offset reads as a plastic cap with a cut edge.
-    # Thickness now tapers to almost nothing at the hairline and grows over the crown,
-    # and the boundary is jittered so the edge breaks up instead of forming a clean line.
+    # Boundary vertices decide the silhouette.  Left on the mesh's own edge loop they form
+    # a sawtooth along the forehead, which is what made the previous version look cut out
+    # with scissors.  Projecting just those vertices onto the hairline curve turns the
+    # boundary into a continuous line; the interior faces simply stretch to reach it.
+    edge_use = {}
+    for f in faces:
+        for k in range(len(f)):
+            e = (min(f[k], f[(k + 1) % len(f)]), max(f[k], f[(k + 1) % len(f)]))
+            edge_use[e] = edge_use.get(e, 0) + 1
+    boundary = {i for e, c in edge_use.items() if c == 1 for i in e}
+
+    for i in boundary:
+        v = verts[i]
+        v[2] = _hairline_z(v[1], front_z, back_z)
+
     for i, v in enumerate(verts):
         n = norms[i]
-        t = max(0.0, min(1.0, (v[2] - brow_z) / max(1e-6, (top_z - brow_z))))
-        crown = t ** 0.7
-        base = (0.0022 + 0.0075 * crown) * (0.80 + 0.40 * rnd.random())
-        if style == "long" and v[1] > 0.0 and v[2] < top_z - 0.05:
-            base *= 1.35
-        # noise on the surface, so the silhouette is not a smooth shell
-        jitter = 1.0 + 0.35 * math.sin(23.0 * v[0] + 11.0 * v[1]) * math.sin(17.0 * v[2])
-        off = base * jitter
+        zmin = _hairline_z(v[1], front_z, back_z)
+        t = max(0.0, min(1.0, (v[2] - zmin) / 0.045))
+        # zero at the hairline, full volume over the crown: no rim, no gap
+        vol = (0.0006 + 0.0090 * (t ** 0.65)) * (0.85 + 0.30 * rnd.random())
+        if i in boundary:
+            vol *= 0.25
+        if style == "long" and v[1] > 0.02 and v[2] < top - 0.06:
+            vol *= 1.4
+        wobble = 1.0 + 0.30 * math.sin(31.0 * v[0] + 17.0 * v[1]) * math.sin(23.0 * v[2])
+        off = vol * wobble
         v[0] += n[0] * off
         v[1] += n[1] * off
         v[2] += n[2] * off
 
     hme = bpy.data.meshes.new(name)
-    hme.from_pydata([tuple(v) for v in verts], [], polys)
+    hme.from_pydata([tuple(v) for v in verts], [], faces)
     hme.validate()
+    import bmesh as _bm
+    bmv = _bm.new()
+    bmv.from_mesh(hme)
+    _bm.ops.recalc_face_normals(bmv, faces=bmv.faces)
+    bmv.to_mesh(hme)
+    bmv.free()
     for poly in hme.polygons:
         poly.use_smooth = True
     hme.update()
     hob = bpy.data.objects.new(name, hme)
     bpy.context.scene.collection.objects.link(hob)
-
-    sol = hob.modifiers.new("Solidify", "SOLIDIFY")
-    sol.thickness = 0.006
-    sol.offset = 1.0
-
     hob.parent = arm
     vg = hob.vertex_groups.new(name="head")
     vg.add(list(range(len(hme.vertices))), 1.0, "REPLACE")
-    m = hob.modifiers.new("Armature", "ARMATURE")
-    m.object = arm
+    hob.modifiers.new("Armature", "ARMATURE").object = arm
     return hob
+
+
+def add_brows(obj, arm, eye_x, eye_z, colour_mat=None, name="mh_brows"):
+    """Eyebrows.  The core CC0 assets have no brow or lash geometry, and without them a
+    face reads as a mannequin however good the skin is.
+
+    Built as a short strip sampled *on* the face surface -- the first version used flattened
+    spheres offset 4 mm in front of the brow ridge and rendered as grey ovals hovering in
+    the air.
+    """
+    me = obj.data
+    made = []
+    for sign in (-1, 1):
+        pts = []
+        for k in range(7):
+            t = (k / 6.0) * 2.0 - 1.0                     # -1 inner .. +1 outer
+            x = sign * (eye_x + t * 0.017)                # a little wider than the eye
+            z = eye_z + 0.020 - 0.004 * (t * t)           # arch
+            best = None
+            for v in me.vertices:
+                if abs(v.co.x - x) > 0.010:
+                    continue
+                if abs(v.co.z - z) > 0.012:
+                    continue
+                if v.co.y > -0.06:
+                    continue
+                d = abs(v.co.x - x) + abs(v.co.z - z)
+                if best is None or d < best[0]:
+                    best = (d, v.co.copy())
+            if best is not None:
+                c = best[1]
+                # sit just proud of the skin so it is not swallowed by the surface
+                pts.append((c.x, c.y - 0.0012, c.z))
+        if len(pts) < 2:
+            continue
+        verts, faces = [], []
+        for (x, y, z) in pts:
+            verts.append((x, y, z + 0.0022))
+            verts.append((x, y, z - 0.0022))
+        for i in range(len(pts) - 1):
+            a = i * 2
+            faces.append((a, a + 1, a + 3, a + 2))
+        bme = bpy.data.meshes.new("%s_%s" % (name, "L" if sign > 0 else "R"))
+        bme.from_pydata(verts, [], faces)
+        bme.validate()
+        for poly in bme.polygons:
+            poly.use_smooth = True
+        bme.update()
+        bob = bpy.data.objects.new(bme.name, bme)
+        bpy.context.scene.collection.objects.link(bob)
+        if colour_mat is not None:
+            bob.data.materials.append(colour_mat)
+        bob.parent = arm
+        vg = bob.vertex_groups.new(name="head")
+        vg.add(list(range(len(bme.vertices))), 1.0, "REPLACE")
+        bob.modifiers.new("Armature", "ARMATURE").object = arm
+        made.append(bob)
+    return made

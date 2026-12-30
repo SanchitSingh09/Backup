@@ -3614,3 +3614,65 @@ is bound to the head.
 
 That is stage 1-3 of the user's eight points.  Stages 4-8 (calibration, animation
 adaptation, crowd behaviour, replacement, comparison renders) are still to do.
+
+## §96 — Hair and eyes, four attempts each, and what finally worked
+
+### Hair
+
+| attempt | what it was | what went wrong |
+|---|---|---|
+| 1 | scalp faces offset along normals, constant z boundary, solidified | bowl cut with a hard rim |
+| 2 | ellipsoid around the skull, faces cut below the hairline | **staircase edge**, and inverted normals rendered black |
+| 3 | same ellipsoid, rim compressed toward the axis | **floated above the forehead** -- the ellipsoid at hairline height is further out than the scalp |
+| 4 | scalp faces, boundary **projected onto the hairline curve**, offset tapered to zero | works |
+
+The lesson from 3 is that the rim has to lie on the head, so the geometry has to be the
+head's own.  Attempt 4 keeps scalp geometry and fixes what was actually wrong with
+attempt 1: the boundary follows `_hairline_z(y)` (high at the brow, low at the nape)
+instead of a constant height, the offset tapers from 0.6 mm at the edge to 9 mm over the
+crown, boundary vertices are projected onto the hairline so there is no sawtooth, and the
+normals are recalculated.  No solidify, so no rim.
+
+### Eyes
+
+1. own OBJ coordinates -> eyeballs at the groin, then inside the skull
+2. `.mhclo` proxy fitting -> numerically **exact**: fitted centre (±0.0308, -0.1310,
+   1.5733) against MakeHuman's own `eye.L` head (0.0308, -0.1245, 1.5733)
+3. UV layer missing -> the iris sampled a single dark pixel, eyes read as black slits
+4. UVs scaled 1.45 about each disc centre -> the sclera comes into view around the iris
+
+Attempt 4 is the one that made the eyes read as eyes (`MH_EYE_BLOBS.png`): brown iris,
+visible sclera, correctly inside the lids.
+
+### Eyebrows
+
+There is no brow or lash geometry in the core assets.  `add_brows()` builds a 7-point
+strip sampled **on the face surface** 1.2 mm proud of the skin.  The first version used
+flattened spheres 4 mm in front of the brow ridge and rendered as grey ovals hovering in
+the air.
+
+### Landmarks are measured, not guessed
+
+`landmarks(arm)` reads the heights from MakeHuman's own rig: **eye z 1.6306, mouth z
+1.5451, brow z 1.6370** on the 1.750 m build.  The mouth was previously placed by
+subtracting a guessed distance from the eye height, which put the lip mask in the wrong
+place.
+
+### The white cheek blobs
+
+Two small white marks appeared beside the nose in every earlier render.  Ruled out by
+measurement, in order: loose geometry (the body is one island plus single stray verts),
+flipped normals (a normals-as-emission render is smooth and consistent), the bump node
+(no hot pixels above 235 at any of three settings), and the eyeballs (toggled: no change).
+They **do not reproduce** in the current material and light setup, so they are recorded as
+unexplained rather than fixed.
+
+### Where the face stands
+
+Works: eyes, brows, hair with a real hairline, correct landmarks, skin with SSS and
+object-space variation.
+
+Still wrong, and visible: **the hair has no strand detail** and reads as a swim cap;
+**the brows are chunky faceted strips**; **the lip mask does not show** at any framing
+tried so far; the skin is pale and waxy at this tone; the ears are flat.  Clothing is
+still absent and none of this is integrated into the film yet.
