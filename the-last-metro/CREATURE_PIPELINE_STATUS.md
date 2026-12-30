@@ -2589,3 +2589,30 @@ before the closing paren of `lookdev.haze()`, so `station.py` **would not import
 and every station shot would have fallen back to the block-out.  Caught by
 `py_compile` on the next command and fixed in `8253325`; all five touched modules
 (station, interior, sets3, materials2, film4) now compile clean.
+
+## §71 — Haze change checked across the station, not just s01
+
+Three platform shots re-rendered at 320x180 / 4 spp (the build dominates either way,
+about 9 minutes each):
+
+| shot | mean luma | contrast |
+|------|----------:|---------:|
+| s01 platform wide | 37.4 | 37.7 |
+| s02 platform detail | 37.5 | 36.8 |
+| s03 waiting | 50.7 | 44.4 |
+
+Sheet: `creature_asset/FILM_STATION_HAZE.png`.
+
+All three hold up with the 0.006 haze.  What now reads that did not before: the
+tiled wall courses, the pillar dados and caps, the ceiling coffers and fixture
+lenses, poster frames on the wall (s03), and the platform floor's wet sheen.
+
+Honest observations from the sheet:
+
+* the **passengers** are now the weakest thing in every station frame -- mannequin
+  faces, identical dark suits, stiff poses.  Reducing the haze made the set better
+  and the crowd more obviously fake at the same time.  That is stage 4 of the brief
+  and it is now the binding constraint on the station looking right.
+* in s02 the nearest figure is oddly lit -- a pale face over a dark suit reads as a
+  mask.
+* s03 is the strongest of the three: crowd, posters and practicals all in frame.
