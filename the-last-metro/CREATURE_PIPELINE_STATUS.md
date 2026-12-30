@@ -2770,3 +2770,31 @@ Honest limits:
 * four models repeated ten times is still repetition.
 * the stance reads at medium distance; in the s09 close-up the framing cuts the legs,
   so the weight shift cannot be judged from that shot.
+
+## §76 — Head-to-toe verification at 480p, and a second summer-clothes leak
+
+s02 (low angle along the bench, passengers at 10-18 m, 480x270, 8 spp, 501 s) was
+rendered to judge the cast, sleeves and stance head to toe.
+
+**First render: a sleeveless purple dress at mid distance.**  `NEAR_SUITED_ONLY` was
+16 m, so the far pool -- which still contains the four summer models -- supplied
+anyone beyond that, and 10-18 m is not far.  Raised to **30 m**, which is where a
+figure is a silhouette inside the shot's 4-42 m fog.  Re-rendered (495 s): the purple
+dress is gone, every figure is in dark winter clothing.
+
+`creature_asset/FILM_PAX_S02.png`, mean luma **32.5**, contrast **36.0**.
+
+What the picture actually shows, without flattery:
+
+* four figures, full height, correct winter dress, no bare arms and no shorts
+* the foreground pair have readable faces -- brow, nose, jaw and a catchlight -- so
+  the head textures earn their keep at this distance
+* the stance is applied but **reads weakly**: the figures are near-silhouettes at this
+  exposure, so a 10-degree thigh angle is not visible.  The weight shift is real in
+  the rig and invisible in the frame
+* the tint is equally invisible here for the same reason: everything is dark
+* the bench, floor sheen, pillar faces and ceiling lamps read well, and the haze cut
+  from section 70 is holding
+
+So the crowd is now **correctly dressed and no longer identical**, and still reads as
+dark silhouettes.  That is the honest state of point 4 at this exposure.

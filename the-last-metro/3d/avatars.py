@@ -44,7 +44,11 @@ CAST = ["Business_Male_01", "Business_Female_02", "Business_Male_01",
 # split by distance rather than patched with a garment on top (see §24).
 SUITED = [n for n in CAST if n.startswith("Business")]
 CASUAL = [n for n in CAST if not n.startswith("Business")]
-NEAR_SUITED_ONLY = 16.0     # metres from the camera end of the platform
+# Was 16 m, which let summer clothing into shot at 10-20 m where it reads clearly:
+# a sleeveless purple dress appeared in a winter platform wide.  Thirty metres is
+# where a figure is a silhouette in this fog (4-42 m), so that is where the summer
+# models are allowed.
+NEAR_SUITED_ONLY = 30.0     # metres from the camera end of the platform
 
 # Section 24 kept every near figure in a suit because the casual textures were said
 # to wear short sleeves.  Reading the body maps was not enough -- they suggested five
