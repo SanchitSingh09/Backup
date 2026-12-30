@@ -11,6 +11,7 @@ import math
 import random
 
 import bpy
+from mathutils import Vector
 
 
 # ------------------------------------------------------------------ lighting
@@ -77,7 +78,8 @@ def react(roots, toward, t, strength=1.0, seed=3):
     return roots
 
 
-def fill_character(pax, energy=35.0, colour=(0.55, 0.68, 0.92)):
+def fill_character(pax, energy=35.0, colour=(0.55, 0.68, 0.92),
+                   location=None, size=6.0):
     """A soft cool fill on the nearest passengers so faces read in the dark.
 
     Placed between camera and crowd, low power, no shadows: it lifts the faces
@@ -90,10 +92,27 @@ def fill_character(pax, energy=35.0, colour=(0.55, 0.68, 0.92)):
         return None
     d = bpy.data.lights.new("pax_fill", "AREA")
     d.energy = energy
-    d.size = 6.0
+    d.size = size
     d.color = colour
     d.use_shadow = False
     ob = bpy.data.objects.new("pax_fill", d)
     bpy.context.scene.collection.objects.link(ob)
-    ob.location = (arm.location.x + 2.4, arm.location.y - 5.0, 2.3)
+    # The default offset is a station judgement: 2.4 m to the side is fine on an open
+    # platform and puts the lamp *outside the wall* of a 2.6 m wide carriage, where it
+    # lit nothing at all (measured: 40 W changed 18 pixels of s09).  Interiors pass an
+    # explicit location and a smaller size.
+    ob.location = location or (arm.location.x + 2.4, arm.location.y - 5.0, 2.3)
+    # An area light emits along its local -Z, and this one was never rotated: it
+    # pointed straight down at the floor.  On an open platform the 6 m lamp still
+    # sprayed enough light sideways to lift faces by 10%, but in a carriage the 2.2 m
+    # lamp left the passengers untouched (200 W changed 13 pixels).  Aim it at them.
+    try:
+        pts = [o.location for o in pax if hasattr(o, "location")]
+        target = sum(pts, Vector((0, 0, 0))) / max(1, len(pts))
+        target.z = 1.35                      # chest height, not the floor
+        d = target - ob.location
+        if d.length > 0.01:
+            ob.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
+    except Exception:
+        pass
     return ob

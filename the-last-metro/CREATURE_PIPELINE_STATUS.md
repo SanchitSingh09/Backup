@@ -2826,3 +2826,68 @@ Honest limits:
 * 45 W was a judgement call, not a search; 60 W would lift more and start to flatten.
 * only s02 was changed.  s05-s07 and the carriage shots have their own fills at
   14-22 W and were not re-examined this round.
+
+## §78 — Fill-light audit across every passenger shot, and the bug under all of them
+
+### The audit
+
+Every shot in `film4.py` that builds a crowd was checked for a `fill_character` call:
+
+| shot | crowd | fill W | verdict |
+|---|---|---|---|
+| s01_platform_wide | yes | 60 | ok |
+| s02_platform_detail | yes | none | **fixed, now 45** |
+| s03_waiting | yes | 26 | ok |
+| s04_arrival | yes | none | not the subject (train arrival) - left |
+| s06_boarding | yes | none | **fixed, now 30** |
+| s07_lookback | yes | none | **fixed, now 22** |
+| s08_emergence | yes | 22 | ok |
+| s09_carriage | yes | 14 | **fixed, now 400 inside the carriage** |
+| s10_window_runner | yes | none | crowd deliberately behind camera - left |
+| s11_blackout / s12 / s14 | yes | none | blackout and action shots - left |
+| s13_panic / s15_aisle | yes | 18 / 16 | low but deliberately bleak - left |
+
+### The bug under all of them
+
+Chasing why s09's fill did nothing turned up two faults, both in
+`polish.fill_character()`:
+
+1. **The lamp was never rotated.**  A Blender area light emits along its local -Z, so
+   every "fill" in the film pointed **straight down at the floor**.  On an open
+   platform the 6 m lamp still sprayed enough sideways to lift faces 10%; inside a
+   carriage a 2.2 m lamp lit nothing.  It is now aimed at the crowd centroid at
+   1.35 m (chest height).
+2. **The default offset is a station judgement.**  `x + 2.4 m` is fine on a platform
+   and puts the lamp **outside the wall** of a 2.6 m carriage.  `fill_character` now
+   takes `location=` and `size=`, and interiors place it inside.
+
+### Measurements
+
+s09 energy ladder at 320x180/4 spp, aimed lamp inside the carriage:
+
+| energy | whole mean | whole contrast | face region |
+|---|---|---|---|
+| 40 W | 19.4 | 38.8 | 32.7 / 49.6 |
+| 400 W | 20.7 | 38.7 | 34.2 / 49.5 |
+| 900 W | 22.6 | 38.6 | 36.1 / 49.5 |
+| 5000 W | 38.0 | 39.6 | blown out - proof the lamp works |
+
+400 W chosen: whole +6.7%, faces +4.6%, contrast unchanged at 38.7.
+`creature_asset/FILM_PAX_S09_LIT.png` (480p, 53 s).
+
+s02 re-measured with the **aimed** lamp, since the global change invalidated §77's
+number:
+
+| region | no fill | aimed 45 W | change |
+|---|---|---|---|
+| whole | 32.5 / 36.0 | 34.7 / 35.1 | +6.8% / -2.5% |
+| passenger band | 26.9 / 31.4 | 29.3 / 30.9 | **+8.9%** / -1.6% |
+
+`creature_asset/FILM_PAX_S02_LIT.png` (409 s).  §77's +10% was close to right for the
+wrong reason: the lamp was aimed at the floor and worked by spill alone.
+
+### Not verified
+
+**s06 (30 W) and s07 (22 W) are patched but not rendered.**  Both are station shots at
+roughly 500 s each and the round had no budget left for them.  Their numbers are
+judgement calls and are recorded as such.

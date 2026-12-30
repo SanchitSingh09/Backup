@@ -253,6 +253,7 @@ def s06_boarding(n):
     """doors open, commuters step up into the lit carriage"""
     L, lights = sets3.build_station()
     pax = sets3.crowd(12, length=40, xr=(-1.0, 2.8), yr=(12, 30))
+    polish.fill_character(pax, energy=30)     # fill audit: this shot had none
     train = sets3.build_train(x=-5.2)
     for ob in train:
         ob.location.y = 14.0
@@ -274,6 +275,7 @@ def s07_lookback(n):
     """one passenger stops and looks into the dark"""
     L, lights = sets3.build_station()
     pax = sets3.crowd(3, length=30, xr=(-0.6, 1.0), yr=(20, 26))
+    polish.fill_character(pax, energy=22)     # fill audit: this shot had none
     setup_fog((0.030, 0.043, 0.058), 3.0, 30.0)
     cam = camera((1.5, 16.0, 1.65), lens=52)
     for f in range(n):
@@ -337,7 +339,9 @@ def s09_carriage(n):
         if i % 2:
             ob.rotation_euler = (0, 0, 0)
     polish.tame_emissives(limit=1.0, fixture_scale=0.92)
-    polish.fill_character(pax, energy=14)
+    # interior: the default station offset lights nothing inside a 2.6 m carriage
+    polish.fill_character(pax, energy=float(os.environ.get("LMM_PAX_FILL_09", "400")),
+                          location=(0.0, 1.0, 1.85), size=2.2)
     setup_fog((0.020, 0.026, 0.034), 2.0, 18.0)
     cam = camera((1.1, -2.0, 1.45), lens=30)
     for f in range(n):
