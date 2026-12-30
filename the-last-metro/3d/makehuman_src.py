@@ -907,3 +907,111 @@ def add_red_zones(obj, arm=None, name="redness", gloss_name="gloss"):
         red_attr.data[i].color = (w_red, w_red, w_red, 1.0)
         gl_attr.data[i].color = (w_gl, w_gl, w_gl, 1.0)
     return len(zones), n_knuckle
+
+def _palm_normal(points):
+    """Smallest-eigenvector normal of the hand's point cloud, i.e. the palm/back axis."""
+    import numpy as _np
+    a = _np.array([[p[0], p[1], p[2]] for p in points])
+    if len(a) < 8:
+        return None
+    a = a - a.mean(axis=0)
+    w, v = _np.linalg.eigh(a.T @ a)
+    n = v[:, 0]
+    return (float(n[0]), float(n[1]), float(n[2]))
+
+
+def _ellipsoid(verts, faces, centre, u, v, w, radii, nu=10, nv=6):
+    """An oriented ellipsoid: `u, v, w` unit axes, `radii` metres along each."""
+    rings = []
+    for j in range(nv + 1):
+        th = math.pi * j / nv
+        st, ct = math.sin(th), math.cos(th)
+        ring = []
+        for i in range(nu):
+            ph = 2.0 * math.pi * i / nu
+            sp, cp = math.sin(ph), math.cos(ph)
+            x = st * cp * radii[0]
+            y = st * sp * radii[1]
+            z = ct * radii[2]
+            verts.append((centre[0] + u[0] * x + v[0] * y + w[0] * z,
+                          centre[1] + u[1] * x + v[1] * y + w[1] * z,
+                          centre[2] + u[2] * x + v[2] * y + w[2] * z))
+            ring.append(len(verts) - 1)
+        rings.append(ring)
+    for j in range(nv):
+        a, b = rings[j], rings[j + 1]
+        for i in range(nu):
+            k = (i + 1) % nu
+            faces.append((a[i], a[k], b[k], b[i]))
+
+
+def add_hand_details(obj, arm, nail_mat, skin_mat=None, name="mh_hand"):
+    """Ten fingernails and a ridge over each knuckle.
+
+    §113 added specular zones that had almost nothing to catch: `base.obj`'s hand is a paddle
+    with flat, wide fingers, no nails and no joint geometry.  This gives it the three forms
+    that make a hand read -- nail plates, knuckle ridges, and a lighter gloss on the nails.
+
+    Placement is measured from the rig, not guessed: each nail sits on the **tail of that
+    finger's `fingerN-3` bone**, which is the fingertip, and each knuckle ridge on the head of
+    `fingerN-1`.  The palm's own plane is found by PCA over the hand's vertices and the sign is
+    chosen so the axis points away from the body, so the nails land on the back of the hand and
+    not the palm.  Every piece is skinned 100% to the bone it sits on, so it follows the finger
+    when the hand is animated.
+    """
+    import numpy as _np
+    me = obj.data
+    made = []
+    for side, sign in (("L", 1.0), ("R", -1.0)):
+        reg = [v.co[:] for v in me.vertices
+               if v.co.x * sign > 0.36 and 0.94 < v.co.z < 1.13]
+        n = _palm_normal(reg)
+        if n is None:
+            continue
+        if n[0] * sign < 0:
+            n = (-n[0], -n[1], -n[2])
+        for k in range(1, 6):
+            b1 = arm.data.bones.get("finger%d-1.%s" % (k, side))
+            b3 = arm.data.bones.get("finger%d-3.%s" % (k, side))
+            if b3 is None:
+                continue
+            tip = b3.tail_local.copy()
+            par = b3.head_local.copy()
+            d = (tip - par)
+            L = d.length or 1.0
+            u = (d.x / L, d.y / L, d.z / L)
+            v = (n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2],
+                 n[0] * u[1] - n[1] * u[0])
+            Lv = math.sqrt(v[0] ** 2 + v[1] ** 2 + v[2] ** 2) or 1.0
+            v = (v[0] / Lv, v[1] / Lv, v[2] / Lv)
+            # nail: a small dome half-buried in the back of the fingertip
+            c = (tip.x + n[0] * 0.0035, tip.y + n[1] * 0.0035, tip.z + n[2] * 0.0035)
+            verts, faces = [], []
+            _ellipsoid(verts, faces, c, u, v, n, (0.0036, 0.0025, 0.0011))
+            made.append((name + "_nail%d%s" % (k, side), verts, faces, nail_mat,
+                         "finger%d-3.%s" % (k, side)))
+            if b1 is not None:
+                h = b1.head_local
+                c2 = (h.x + n[0] * 0.0016, h.y + n[1] * 0.0016, h.z + n[2] * 0.0016)
+                verts, faces = [], []
+                _ellipsoid(verts, faces, c2, u, v, n, (0.0038, 0.0032, 0.0017))
+                made.append((name + "_knuckle%d%s" % (k, side), verts, faces,
+                             skin_mat or nail_mat, "finger%d-1.%s" % (k, side)))
+    out = []
+    for nm, verts, faces, mat, bone in made:
+        mesh = bpy.data.meshes.new(nm)
+        mesh.from_pydata(verts, [], faces)
+        mesh.validate()
+        for poly in mesh.polygons:
+            poly.use_smooth = True
+        mesh.update()
+        if mat is not None:
+            mesh.materials.append(mat)
+        ob = bpy.data.objects.new(nm, mesh)
+        bpy.context.scene.collection.objects.link(ob)
+        vg = ob.vertex_groups.new(name=bone)
+        vg.add(list(range(len(mesh.vertices))), 1.0, "REPLACE")
+        ob.parent = arm
+        ob.modifiers.new("Armature", "ARMATURE").object = arm
+        out.append(ob)
+    return out

@@ -4352,3 +4352,32 @@ Improving knuckles needs a hand, not a shader.
 
 Unchanged: shoe containment **0 of 4184**, body 45,121 faces, seated hip 0.4850, low vertex
 −0.0004.
+
+## §114 — Nails and knuckle ridges, measured off the rig
+
+§113's specular had almost nothing to catch, because `base.obj`'s hand is a paddle: wide flat
+fingers, no nails, no joint forms. Twenty small pieces now sit on it — and every one is placed
+from the rig rather than from a guessed coordinate:
+
+| piece | count | where | skinned to |
+|---|---|---|---|
+| nail dome | 10 | the **tail** of `fingerN-3.L/R` (the fingertip) | `fingerN-3` |
+| knuckle ridge | 10 | the **head** of `fingerN-1.L/R` (the knuckle) | `fingerN-1` |
+
+The palm's own plane comes from a **PCA over the hand's vertices** (`_palm_normal`), and its sign
+is flipped per side so the axis points away from the body — that is what puts the nails on the
+back of the hand and not through the palm. Each piece is skinned 100% to the bone it belongs to,
+so nails follow the fingertip and ridges follow the proximal phalanx when the hand is posed.
+
+Nails use their own material (`nail_mat`): lighter than skin, roughness 0.26, subsurface 0.18 —
+the translucency is most of what makes a nail look like a nail.
+
+Honest state: the nails read as pale tips in the hand panel and the knuckle ridges as faint
+bumps. They are **small and crude**, and the hand's *silhouette* is untouched — it is still the
+base mesh's paddle, with fingers that are wide, flat and webbed at the base. I did **not**
+attempt to thin or separate the fingers: that means editing `base.obj`'s topology, which the
+whole rig and its weights depend on. So the nails are detail added to a hand that is still, in
+outline, a mitten.
+
+Unchanged: shoe containment **0 of 4184**, body 45,121 faces, seated hip 0.4850, low vertex
+−0.0004.

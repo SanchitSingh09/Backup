@@ -313,3 +313,20 @@ def lash_mat(name="mh_lash", colour=(0.010, 0.008, 0.008), rough=0.42):
         node.inputs["Roughness"].default_value = rough
     m.diffuse_color = (colour[0], colour[1], colour[2], 1.0)
     return m
+
+
+def nail_mat(name="mh_nail", tone=(0.34, 0.24, 0.22), rough=0.26):
+    """Fingernails: slightly lighter than skin, much glossier, a little translucent."""
+    import bpy
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    node = m.node_tree.nodes.get("Principled BSDF")
+    if node is not None:
+        node.inputs["Base Color"].default_value = (tone[0], tone[1], tone[2], 1.0)
+        node.inputs["Roughness"].default_value = rough
+        if "Subsurface Weight" in node.inputs:
+            node.inputs["Subsurface Weight"].default_value = 0.18
+            node.inputs["Subsurface Radius"].default_value = (0.006, 0.003, 0.002)
+            node.inputs["Subsurface Scale"].default_value = 0.004
+    m.diffuse_color = (tone[0], tone[1], tone[2], 1.0)
+    return m
