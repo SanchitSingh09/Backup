@@ -3235,3 +3235,56 @@ Honest limits:
   back of the carriage.
 * **glass is still untouched**: it has a smudge term on roughness but no streaks, no
   dirt on the lower edge and no difference between inside and outside.
+
+## §88 — Glass: rain streaks and a dirt line, and two bugs found building it
+
+`glass()` had a tint, full transmission at IOR 1.47, one smudge noise driving roughness
+0.03..0.25 and a faint bump.  No streaks, no dirt anywhere, no sense that the pane has
+been outside.
+
+Added:
+
+* **rain streaks** -- noise stretched (9, 9, 0.45) so water runs down the pane, raising
+  roughness by 0.30 where it collects
+* **dirt along the bottom** -- a band that both roughens (+0.22) and tints the glass
+  darker, because rain brings dirt down and nothing wipes the bottom of a window
+
+### Two bugs, both worth remembering
+
+1. **The masks were silent.**  With ramp stops at 0.48/0.70 the noise never reached
+   them, so both effects evaluated to ~zero and two renders were **bit-identical**.
+   Measured: 0.0% of pixels changed.  Lowered to 0.34/0.56 and it works.
+2. **Generated coordinates are useless for a flat pane.**  Generated Z runs along the
+   *object's* bounding box, and a window pane has no thickness, so Z is constant across
+   the whole face -- the dirt band had no gradient to follow.  Switched to **Object**
+   coordinates, which carry the pane's real height.
+
+Both were caught only by measuring: the shader looked correct on paper and rendered
+identically.  A material that changes nothing is easy to miss by eye.
+
+### Measured
+
+Isolated pane with a mottled backdrop behind it (`FILM_GLASS_AB.png`):
+
+| | mean | contrast |
+|---|---|---|
+| uniform smear, roughness 0.10 | 142.2 | 8.4 |
+| streaks + dirt band | **133.1** | 8.0 |
+
+**82.0% of pixels changed.**  Honest read of the picture: it looks **more diffuse**, not
+convincingly dirty.  The roughness streaks read as blur and the dirt band is subtle
+because a transmissive plane is driven by what is behind it, not by its base colour.
+
+### In the carriage
+
+s09 re-rendered (71 s, identical camera and seed): 21.4 -> 21.1 mean, contrast unchanged,
+**1.4% of pixels changed**.  Negligible -- the windows in this shot are small and dark.
+
+### What that says
+
+Glass is the third material in this pass whose effect is real and invisible in frame,
+after moquette and (at 480p) the floor streaks.  The pattern is consistent: **the film's
+dark, foggy, low-key frames do not carry fine material detail.**  Material work only
+matters where the camera gets close and the surface is lit -- so the next honest step is
+to choose shots that show materials, or to light the surfaces where they matter, rather
+than to keep adding shader detail.

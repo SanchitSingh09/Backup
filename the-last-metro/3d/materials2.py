@@ -394,6 +394,66 @@ def glass(name="glass", tint=(0.90, 0.94, 0.96), smear=0.6, rough=0.03):
     links.new(rm.outputs[0], b.inputs["Roughness"])
     _bump(nodes, links, b, smudge.outputs["Fac"], strength=0.03 * smear,
           distance=0.002)
+
+    if os.environ.get("LMM_GLASS_WEAR", "1") == "0":
+        return m
+
+    # Rain and wash streaks.  A train window is not uniformly smeared: water has run
+    # down it in lines and those lines are where the light scatters.
+    smap = nodes.new("ShaderNodeMapping")
+    smap.inputs["Scale"].default_value = (9.0, 9.0, 0.45)
+    links.new(vec, smap.inputs["Vector"])
+    slog = _noise(nodes, links, smap.outputs["Vector"], scale=3.0, detail=8,
+                  rough=0.55)
+    smask = _ramp(nodes, links, slog.outputs["Fac"],
+                  [(0.34, (0, 0, 0)), (0.56, (1, 1, 1))])
+
+    # Dirt collects along the bottom of a pane, where rain brings it and nothing wipes
+    # it off.  Generated coordinates are 0..1 across the object, so the low end of Z is
+    # the bottom of the glass whatever its size.
+    # NOTE: Generated coordinates on a flat pane are constant along the pane normal,
+    # so Generated Z gives no gradient at all -- the dirt line needs the *world/object*
+    # position of the pane itself.  Object coordinates carry that, and the range is
+    # taken from the pane's own height so the band is a fixed fraction of a window.
+    tc = nodes.new("ShaderNodeTexCoord")
+    sep = nodes.new("ShaderNodeSeparateXYZ")
+    links.new(tc.outputs["Object"], sep.inputs[0])
+    lowdirt = nodes.new("ShaderNodeMapRange")
+    links.new(sep.outputs["Z"], lowdirt.inputs[0])
+    lowdirt.inputs[1].default_value = -0.05
+    lowdirt.inputs[2].default_value = 0.30
+    lowdirt.inputs[3].default_value = 1.0
+    lowdirt.inputs[4].default_value = 0.0
+
+    # roughness = base + streaks + bottom dirt
+    r1 = nodes.new("ShaderNodeMath")
+    r1.operation = "MULTIPLY"
+    r1.inputs[1].default_value = 0.30 * smear
+    links.new(smask.outputs["Color"], r1.inputs[0])
+    r2 = nodes.new("ShaderNodeMath")
+    r2.operation = "MULTIPLY"
+    r2.inputs[1].default_value = 0.22 * smear
+    links.new(lowdirt.outputs[0], r2.inputs[0])
+    racc = nodes.new("ShaderNodeMath")
+    racc.operation = "ADD"
+    links.new(b.inputs["Roughness"].links[0].from_socket, racc.inputs[0])
+    links.new(r1.outputs[0], racc.inputs[1])
+    racc2 = nodes.new("ShaderNodeMath")
+    racc2.operation = "ADD"
+    links.new(racc.outputs[0], racc2.inputs[0])
+    links.new(r2.outputs[0], racc2.inputs[1])
+    links.new(racc2.outputs[0], b.inputs["Roughness"])
+
+    # the dirt line is also visibly dirtier: dust settles on the glass itself
+    dcol = _mix(nodes, links, tint, (0.30, 0.28, 0.24), 1.0, "MULTIPLY")
+    dmix = nodes.new("ShaderNodeMath")
+    dmix.operation = "MULTIPLY"
+    dmix.inputs[1].default_value = 0.55
+    links.new(lowdirt.outputs[0], dmix.inputs[0])
+    dval = _mix(nodes, links, b.inputs["Base Color"].links[0].from_socket
+                if b.inputs["Base Color"].links else tint,
+                dcol, dmix.outputs[0], "MIX")
+    links.new(dval, b.inputs["Base Color"])
     return m
 
 
