@@ -82,6 +82,24 @@ def _mix(nodes, links, a, b, fac, blend="MIX"):
     return m.outputs[2]
 
 
+def _rough_var(nodes, links, bsdf, fac, lo, hi):
+    """Drive roughness from a factor socket.
+
+    Fabric, rubber, plastic and leather all shipped with a constant roughness value,
+    which is why they read as smooth vinyl however much noise went into their colour:
+    a surface with one roughness has one highlight, and that is the visual signature of
+    a plastic sheet.
+    """
+    r = nodes.new("ShaderNodeMapRange")
+    links.new(fac, r.inputs[0])
+    r.inputs[1].default_value = 0.0
+    r.inputs[2].default_value = 1.0
+    r.inputs[3].default_value = lo
+    r.inputs[4].default_value = hi
+    links.new(r.outputs[0], bsdf.inputs["Roughness"])
+    return r
+
+
 def _bump(nodes, links, bsdf, height, strength=0.25, distance=0.02):
     b = nodes.new("ShaderNodeBump")
     b.inputs["Strength"].default_value = strength
@@ -299,7 +317,8 @@ def rubber(name="rubber", colour=(0.014, 0.014, 0.015), rough=0.62):
     links.new(_mix(nodes, links, colour,
                    tuple(c * 2.1 for c in colour), n.outputs["Fac"]),
               b.inputs["Base Color"])
-    b.inputs["Roughness"].default_value = rough
+    # ribbed matting scuffs: handled areas polish, the rest stays dead matte
+    _rough_var(nodes, links, b, n.outputs["Fac"], rough - 0.16, rough + 0.14)
     b.inputs["Specular IOR Level"].default_value = 0.35
     _bump(nodes, links, b, n.outputs["Fac"], strength=0.22, distance=0.003)
     return m
@@ -314,7 +333,8 @@ def plastic(name="plastic", colour=(0.10, 0.11, 0.12), rough=0.30,
     sc = _noise(nodes, links, vec, scale=140.0, detail=8, rough=0.75)
     links.new(_mix(nodes, links, colour, tuple(c * 0.7 for c in colour),
                    sc.outputs["Fac"]), b.inputs["Base Color"])
-    b.inputs["Roughness"].default_value = rough
+    _rough_var(nodes, links, b, sc.outputs["Fac"], max(0.04, rough - 0.16),
+               rough + 0.22)
     _bump(nodes, links, b, sc.outputs["Fac"], strength=0.09 * scratches,
           distance=0.002)
     return m
@@ -341,7 +361,17 @@ def fabric(name="moquette", colour=(0.045, 0.075, 0.085), weave=220.0,
     links.new(_mix(nodes, links, base,
                    tuple(min(1.0, c * 1.5) for c in colour), wr.outputs["Color"]),
               b.inputs["Base Color"])
-    b.inputs["Roughness"].default_value = rough
+    # worn moquette polishes where people sit and slide: those patches are smoother,
+    # and mixing that into the weave is most of what makes a seat look sat in
+    wmix = nodes.new("ShaderNodeMath")
+    wmix.operation = "MULTIPLY"
+    wmix.inputs[1].default_value = 0.6
+    links.new(w.outputs["Fac"], wmix.inputs[0])
+    wsum = nodes.new("ShaderNodeMath")
+    wsum.operation = "ADD"
+    links.new(wmix.outputs[0], wsum.inputs[0])
+    links.new(wr.outputs["Color"], wsum.inputs[1])
+    _rough_var(nodes, links, b, wsum.outputs[0], rough - 0.30, rough + 0.06)
     if "Sheen Weight" in b.inputs:
         b.inputs["Sheen Weight"].default_value = sheen
         b.inputs["Sheen Roughness"].default_value = 0.5
@@ -359,7 +389,9 @@ def leather(name="leather", colour=(0.035, 0.026, 0.022), rough=0.45,
     links.new(_mix(nodes, links, colour,
                    tuple(c * 0.6 for c in colour), crease.outputs["Fac"]),
               b.inputs["Base Color"])
-    b.inputs["Roughness"].default_value = rough
+    # creases and rubbed edges: leather polishes where it is handled
+    _rough_var(nodes, links, b, crease.outputs["Fac"], max(0.05, rough - 0.18),
+               rough + 0.16)
     h = nodes.new("ShaderNodeMath")
     h.operation = "MULTIPLY_ADD"
     h.inputs[1].default_value = 0.5

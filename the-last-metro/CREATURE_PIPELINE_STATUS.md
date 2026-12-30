@@ -3104,3 +3104,48 @@ the wall (s02's bench, s07) would show it far better.
 
 Not done: glass, rubber, plastic, leather and moquette still have **no roughness
 variation**; fabric in particular reads as smooth.  That is the next obvious gap.
+
+## §85 — Fabric, rubber, plastic and leather: roughness variation, and why it shows nothing
+
+The audit's finding was that these four materials set **one constant roughness** each,
+however much noise went into their colour -- and a surface with a single roughness has
+a single highlight, which is the visual signature of a vinyl sheet.
+
+Added `_rough_var()` and wired it in:
+
+* **moquette** -- weave noise plus the worn-patch mask (0.61..1.15, i.e. sat-in patches
+  polish) and sheen kept
+* **rubber** -- scuffs (0.46..0.76)
+* **plastic / plastic_cream** -- fingerprints and smudges (rough -0.16 .. rough +0.22)
+* **leather** -- creases (rough -0.18 .. rough +0.16)
+
+All six now report roughness driven by a texture rather than a constant.
+
+### Measured, honestly
+
+Isolated A/B of the moquette at a realistic key (`FILM_FABRIC_AB.png`):
+
+| | mean | contrast |
+|---|---|---|
+| constant roughness 0.88 | 118.8 | 15.9 |
+| weave + worn-patch roughness | 118.9 | **16.7** |
+
+So: **+5% contrast, visible as patchy sheen in the highlight, and subtle.**  That is
+the whole effect.
+
+**In the film it is unmeasurable.**  s09 re-rendered with the same camera, crowd and
+seed -- a valid A/B -- changed **572 pixels of 129,600 (0.4%)**, and the seat band is
+identical to one decimal (**6.3 luma** before and after).
+
+### What that means
+
+The seats are almost unlit.  Micro-detail on a surface sitting at 6.3 luma cannot
+appear; the material work is correct and invisible.  For the carriage interior the next
+lever is **light on the seats**, not shader detail -- which is the same conclusion the
+station produced with the tile: the shot has to show the material for the material to
+matter.
+
+Point 6 state: tile now carries per-tile tone, glaze wear and vertical grime (verified
+visible at film exposure); fabric, rubber, plastic and leather now carry roughness
+variation (verified, subtle, invisible in the dark frames); **metal wear, glass
+smearing, concrete staining and any texture-level imperfection at 1:1 are untouched.**
