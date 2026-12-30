@@ -2718,3 +2718,55 @@ Honest limits:
 * sleeves were checked on the **texture sheet**, not at full resolution in a close-up.
   Worth one 720p frame before the master render.
 * posture is unchanged: the same cycled poses, arms mostly straight down.
+
+## §75 — Poses: a stance the rig never had, and a regression caught by rendering
+
+### The stance
+
+Every standing kind in `pose()` set only the upper body.  The legs were never
+touched, both arms hung at the same 48 degrees, and the spine was left at rest -- the
+literal definition of a mannequin, and no amount of colour hides it.
+
+`_stance()` now puts the weight on one hip, softens and turns out the unloaded knee,
+angles the feet, tilts the spine, breaks the arm symmetry (43-56 degrees, forearms
+14-36), and puts a hand in a pocket on 28% of figures.  Measured on a crowd of six,
+thigh, spine and head angles all differ per figure, e.g.:
+
+| figure | thigh L | thigh R | calf R | spine Z | head Z |
+|---|---|---|---|---|---|
+| Business_Female_02 | 10.7 | 1.7 | 0.0 | -2.1 | -4.3 |
+| Female_Adult_03 | 7.8 | 1.2 | 0.0 | 3.3 | -22.9 |
+| Female_Adult_07 | -1.0 | 5.0 | -11.3 | 3.8 | -2.0 |
+| Female_Adult_07 (2) | 8.4 | -2.9 | 0.0 | 0.9 | -10.0 |
+
+### The regression
+
+Broadening the cast to seven models (§74) was done by reading the body textures, and
+that read was **wrong**.  The first render after it put a woman in a **sleeveless
+purple dress** in the middle of a winter carriage.
+
+So all eight models were rendered front on, 300x520, and the sleeves judged from the
+picture (`creature_asset/PAX_SLEEVES.png`):
+
+| model | clothing | verdict |
+|---|---|---|
+| Business_Male_01 | grey suit, long sleeves | winter |
+| Business_Female_02 | plum blazer, long sleeves | winter |
+| Male_Adult_04 | grey hoodie, long sleeves | winter |
+| Female_Adult_07 | grey top, long sleeves | winter |
+| Male_Adult_09 | short-sleeve t-shirt | summer |
+| Female_Adult_01 | short-sleeve pink polo | summer |
+| Female_Adult_03 | sleeveless purple top | summer |
+| Male_Adult_01 | striped t-shirt **and shorts** | summer |
+
+`NEAR_POOL` is now those four winter-dressed models: **double** section 24's pool of
+two, and every one verified in a render rather than inferred from a texture.
+
+Honest limits:
+
+* all four wear dark tailored clothing, so at this grading the crowd still reads as
+  similar people.  The tint multiply helps less than hoped at face value -- the tint
+  colours are 0.28-0.52 and the multiply darkens more than it colours.
+* four models repeated ten times is still repetition.
+* the stance reads at medium distance; in the s09 close-up the framing cuts the legs,
+  so the weight shift cannot be judged from that shot.

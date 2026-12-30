@@ -47,13 +47,25 @@ CASUAL = [n for n in CAST if not n.startswith("Business")]
 NEAR_SUITED_ONLY = 16.0     # metres from the camera end of the platform
 
 # Section 24 kept every near figure in a suit because the casual textures were said
-# to wear short sleeves.  Inspected: five of the six casual body maps are long
-# sleeved (Male_04 a dark jacket, Female_01/03/07 and Male_09 all covered to the
-# wrist).  Only Male_Adult_01 is short sleeved.  Casting from a two-model suited
-# pool made every close crowd a pair of twins, so the near pool now takes the
-# long-sleeved casuals as well and leaves Male_Adult_01 to the far platform.
-SHORT_SLEEVE = {"Male_Adult_01"}
-NEAR_POOL = SUITED + [n for n in CASUAL if n not in SHORT_SLEEVE]
+# to wear short sleeves.  Reading the body maps was not enough -- they suggested five
+# of six casuals were long sleeved, and a carriage render immediately produced a
+# woman in a sleeveless purple dress.  So every model was rendered front on at 300x520
+# (creature_asset/PAX_SLEEVES.png) and the sleeves judged from the picture:
+#
+#   Business_Male_01   grey suit, long sleeves      WINTER
+#   Business_Female_02 plum blazer, long sleeves    WINTER
+#   Male_Adult_04      grey hoodie, long sleeves    WINTER
+#   Female_Adult_07    grey top, long sleeves       WINTER
+#   Male_Adult_09      short-sleeve t-shirt         summer
+#   Female_Adult_01    short-sleeve pink polo       summer
+#   Female_Adult_03    sleeveless purple top        summer
+#   Male_Adult_01      striped t-shirt and shorts   summer
+#
+# Four models are dressed for the weather, double section 24's pool of two.
+WINTER_DRESSED = ("Business_Male_01", "Business_Female_02",
+                  "Male_Adult_04", "Female_Adult_07")
+SHORT_SLEEVE = set(CAST) - set(WINTER_DRESSED)
+NEAR_POOL = [n for n in CAST if n in WINTER_DRESSED]
 
 _CACHE = {}
 FACING = 0.0        # rig rest already looks down -Y (toward the film cameras)
@@ -702,6 +714,42 @@ def _rot(arm, bone, x=0.0, y=0.0, z=0.0):
     return pb
 
 
+def _stance(arm, rnd):
+    """Give a standing figure legs, weight and asymmetry.
+
+    Every standing kind used to set only the upper body: both legs stayed in the
+    rest pose, both arms hung at the same 48 degrees, and the spine was untouched.
+    Ten of those in a row is a row of mannequins no matter how the colours differ.
+    This puts the weight on one hip, bends the other knee, angles the feet and
+    breaks the arm symmetry.
+    """
+    side = "L" if rnd.random() < 0.5 else "R"
+    other = "R" if side == "L" else "L"
+    # weight over one leg: the hip and spine tilt, the unloaded knee softens
+    sgn = 1.0 if side == "L" else -1.0
+    _rot(arm, "Bip01 Pelvis", x=rnd.uniform(-2, 2), y=2.2 * sgn, z=rnd.uniform(-4, 4))
+    _rot(arm, "Bip01 Spine", x=rnd.uniform(-1.5, 2.5), y=-1.4 * sgn, z=rnd.uniform(-4, 4))
+    _rot(arm, "Bip01 Spine1", x=rnd.uniform(-1, 2), z=rnd.uniform(-3, 3))
+    _rot(arm, "Bip01 Spine2", x=rnd.uniform(-1, 2), z=rnd.uniform(-2, 2))
+    # loaded leg straight, free leg bent and turned out a little
+    _rot(arm, "Bip01 %s Thigh" % side, x=rnd.uniform(-3, 3), z=rnd.uniform(-4, 4))
+    _rot(arm, "Bip01 %s Thigh" % other, x=rnd.uniform(4, 11), z=rnd.uniform(-7, 7))
+    _rot(arm, "Bip01 %s Calf" % other, x=-rnd.uniform(6, 20))
+    _rot(arm, "Bip01 %s Foot" % other, x=rnd.uniform(2, 9))
+    _rot(arm, "Bip01 %s Foot" % side, z=rnd.uniform(-9, 9))
+    # arms down but not parallel
+    _rot(arm, "Bip01 L UpperArm", x=rnd.uniform(-5, 7), y=rnd.uniform(43, 56))
+    _rot(arm, "Bip01 R UpperArm", x=rnd.uniform(-5, 7), y=-rnd.uniform(43, 56))
+    _rot(arm, "Bip01 L Forearm", x=-rnd.uniform(14, 36), z=rnd.uniform(-6, 10))
+    _rot(arm, "Bip01 R Forearm", x=-rnd.uniform(14, 36), z=-rnd.uniform(-6, 10))
+    _rot(arm, "Bip01 Head", x=rnd.uniform(-4, 6), z=rnd.uniform(-16, 16))
+    if rnd.random() < 0.28:      # hand in pocket / holding a bag strap
+        h = "L" if rnd.random() < 0.5 else "R"
+        s_ = 1.0 if h == "L" else -1.0
+        _rot(arm, "Bip01 %s UpperArm" % h, x=6, y=58 * s_)
+        _rot(arm, "Bip01 %s Forearm" % h, x=-68, z=18 * s_)
+
+
 def pose(ch, kind="stand", rnd=None):
     """Biped pose library.  Biped bones point +Z along the limb (Blender armature
     space), so arm swing is X, spread is Y, twist is Z."""
@@ -721,6 +769,7 @@ def pose(ch, kind="stand", rnd=None):
         _rot(arm, "Bip01 R Forearm", x=-24)
         _rot(arm, "Bip01 L Clavicle", z=-2)
         _rot(arm, "Bip01 R Clavicle", z=2)
+        _stance(arm, rnd)
         if kind == "look":
             _rot(arm, "Bip01 Head", x=rnd.uniform(-3, 5), z=rnd.uniform(-30, 30))
             _rot(arm, "Bip01 Neck", z=rnd.uniform(-8, 8))
