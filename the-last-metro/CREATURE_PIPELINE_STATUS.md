@@ -2578,3 +2578,14 @@ Honest notes:
 * the shot's own `setup_fog(4.0, 42.0)` is untouched and still contributes;
   raising its 4 m start is the next lever, and it costs another render
 * the figures remain mannequins, and they are still what the eye lands on
+
+### §70a — verification of the baked default
+
+A fresh render of s01 with no env override now measures **luma 37.4, contrast 37.7**,
+matching the 37.5 / 37.2 from the isolated test, so the 0.006 default is what runs.
+
+Recorded mistake: the commit that baked the default (`f95ee05`) left a `#` comment
+before the closing paren of `lookdev.haze()`, so `station.py` **would not import**
+and every station shot would have fallen back to the block-out.  Caught by
+`py_compile` on the next command and fixed in `8253325`; all five touched modules
+(station, interior, sets3, materials2, film4) now compile clean.
