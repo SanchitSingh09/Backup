@@ -4123,3 +4123,24 @@ in the lace loop and the first attempt silently stored a *point tuple* as a face
 (`TypeError: '>' not supported between instances of 'tuple' and 'int'`).
 
 Containment unchanged: **0 of 4184**. Seated pose unchanged (hip 0.4850, low −0.0005).
+
+## §107 — Tread and the last four stitch lines
+
+The shoe is finished as a standalone asset. Added:
+
+* **Outsole tread** — transverse bars cut *up* into the sole on a 15.5 mm pitch, 2.4 mm deep,
+  from a **triangle** wave. A sine tread renders as soft waves; bars need sharp crests. Because
+  the grooves go up and never down, the ground contact plane is unchanged (silhouette from the
+  side ripples, the sole still stands on `zbot`).
+* **Heel-counter border** thread along ring 8 over the visible arc.
+* **Cuff rim** thread just inside the elliptical top edge.
+* (with §106) **welt** thread on the sole's side wall and **toe-cap seam** thread on the ridge
+  crest.
+
+The shoe-alone sheet now has a fourth camera under the shoe (`MH_SHOE_ONLY.png`, "sole from
+below"), because none of the existing views could see the underside at all — I had added tread
+and had no way to look at it. First attempt was blown out to white by a 90 W under-light; the
+useful number is about 7 W from a grazing angle.
+
+Every measured number is unchanged: **0 of 4184** foot vertices outside the last, seated hip
+0.4850, low vertex −0.0004, standing ground shift −0.0098, sole z 0.0112..0.0251.

@@ -594,9 +594,34 @@ def build(obj, arm, upper_mat, sole_mat, side="L", collar=0.035, sole_thick=0.01
         faces.append((base[i], base[k], top[k], top[i]))
         faces.append((top[i], top[k], lip[k], lip[i]))
 
+    # Heel-counter border: thread along the counter's rear edge, on the surface, over the
+    # visible arc only (the underside is hidden by the sole).
+    f0 = len(faces)
+    top_i = max(range(len(profiles_dirs)), key=lambda q: profiles_dirs[q][1])
+    border = []
+    for o in range(-26, 27):
+        i = (top_i + o) % SEGMENTS
+        if profiles_dirs[i][1] <= -0.30:
+            continue
+        x, y, z = verts[rings[8][i]]
+        n = _norm((profiles_dirs[i][0], 0.0, profiles_dirs[i][1]))
+        border.append((x + n[0] * 0.0007, y, z + n[2] * 0.0007))
+    _stitch_line(verts, faces, border)
+    spans["counter"] = (f0, len(faces))
+
+    # Cuff rim: a stitched line just inside the top edge, following the elliptical rim.
+    f0 = len(faces)
+    rim = []
+    for i in top:
+        x, y, z = verts[i]
+        rim.append((ax + (x - ax) * 0.985, ay + (y - ay) * 0.985, z - 0.0016))
+    _stitch_line(verts, faces, rim + rim[:1])
+    spans["cuff"] = (f0, len(faces))
+
     trims = _trim_materials()
     face_mat = [0] * len(faces)
-    for key, slot in (("eyelet", 2), ("lace", 1), ("bow", 1), ("welt", 3), ("seam", 3)):
+    for key, slot in (("eyelet", 2), ("lace", 1), ("bow", 1), ("welt", 3), ("seam", 3),
+                      ("counter", 3), ("cuff", 3)):
         span = spans.get(key)
         if span:
             for k in range(max(0, span[0]), min(len(face_mat), span[1])):
@@ -617,7 +642,14 @@ def build(obj, arm, upper_mat, sole_mat, side="L", collar=0.035, sole_thick=0.01
         sv.extend([(xl - 0.002, y, ztop), (xr + 0.002, y, ztop)])
     top_n = len(sv)
     for (y, xl, xr) in outline:
-        sv.extend([(xl - 0.002, y, zbot), (xr + 0.002, y, zbot)])
+        # Tread: transverse bars cut into the underside.  A flat slab soles nothing -- the
+        # bars also give the sole a silhouette instead of a straight line from the side.
+        # triangle wave, not a sine: sine tread reads as soft waves.  The grooves cut *up*
+        # into the sole, so nothing ever dips below zbot and the ground contact is unchanged.
+        phase = (y - y_heel) / 0.0155
+        tri = 2.0 / math.pi * math.asin(math.sin(2.0 * math.pi * phase))
+        zb = zbot + 0.0024 * (0.5 + 0.5 * tri)
+        sv.extend([(xl - 0.002, y, zb), (xr + 0.002, y, zb)])
     for j in range(n - 1):
         a, b = 2 * j, 2 * (j + 1)
         a2, b2 = top_n + 2 * j, top_n + 2 * (j + 1)
