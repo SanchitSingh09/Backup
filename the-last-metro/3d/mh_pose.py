@@ -204,7 +204,7 @@ def ground(arm, target=0.0):
 
 
 def sit(arm, lean=6.0, head_turn=0.0, hand_lift=0.055, hand_forward=0.30,
-        seat_height=None, ankle_h=0.082):
+        seat_height=None, ankle_h=0.088):
     """Seated: thighs forward along the seat, shins down, hands resting on the thighs.
 
     Order matters.  Legs first, arms last: the hands are aimed at points measured on the

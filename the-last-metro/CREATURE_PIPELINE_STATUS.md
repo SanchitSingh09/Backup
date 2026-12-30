@@ -3947,3 +3947,64 @@ comparison tool between parameter sets, not an absolute count.
   these would still read as copies.
 
 `3d/mh_poses_test.py` reproduces all four panels and prints every number quoted above.
+
+## §102 — Shoes as a lofted last, and six bugs between here and a shoe
+
+The user asked for shoes that read as shoes. They do now: a smooth last with a rounded toe,
+flat sole and ankle cuff, and **0 of 4184 foot vertices outside it in rest and 0 of 1064 in
+the stand pose** (the second number is measured on the evaluated, posed body). Getting there
+took six defects, five of which I had introduced myself.
+
+### What the shoe is
+
+`3d/mh_shoes.py` lofts a last from the foot and then proves it:
+
+1. each slice of the foot along its length becomes a **convex support profile** — the
+   distance to the furthest point in each of **96** directions, all measured from the foot's
+   single centre;
+2. the profiles are dilated **four slices either way**, smoothed **eight passes** along the
+   length and three around the ring, then cleared by a **per-direction constant**;
+3. rings are swept heel to toe with a flat underside, a 72% end ring and cap at each end,
+   plus an ankle cuff that flares into the last;
+4. the sole is cut from the last's own bottom outline — measured: x 0.173..0.274,
+   y −0.194..0.052, z 0.0111..0.0251, thickness 0.014.
+
+### Six bugs, in the order they bit
+
+1. **The trousers included the feet.** The shoe was watertight and the body was inside it,
+   yet grey lumps still covered the toe box. With the body hidden the lumps vanished
+   (`MH_SHOE_POSED.png`): they were the trouser *legging* over the foot, poking through the
+   shoe. Trousers are now hips and legs only.
+2. **28 directions is not enough.** The ring is the polygon *through* the support points,
+   which equals the half-plane intersection only in the limit. At 28 directions the
+   inscribed polygon cut 20 mm inside the cross-section and 500 vertices poked out. At 96
+   the chord deficit is 0.04 mm.
+3. **Per-slice centroids are not a frame.** The ankle band's centroid is 40 mm above the toe
+   band's; a radius taken from one band and applied at another produced a ring three times
+   the width of the foot (162 mm against a 96 mm foot) *while still cutting through it*.
+4. **The sole plane was above the foot.** `min_z + 0.003` put the shoe's underside 3 mm
+   higher than the sole it was meant to cover, so every sole vertex tested as outside.
+5. **The toe cap was wound backwards.** Its normal pointed +Y, into the shoe: 322 false
+   penetrations and a toe box shaded from the wrong side.
+6. **Clamping to the raw supports preserves the toes.** `max(smoothed, dilated_raw)` locks
+   the surface onto the per-band maxima — which *are* the five toes — so the shoe kept four
+   lumpy ridges down its whole length no matter how much it was smoothed. A per-direction
+   constant lift clears the raw supports while leaving the smoothing intact.
+
+Two approaches were tried and abandoned on the way, both recorded in the module docstring so
+they are not retried: a **3D convex hull** (encloses perfectly, but faceted, and neither a
+per-triangle push-out nor snapping to the hull's offset surface could smooth it — the push
+crinkled it, the snap left 379 vertices outside because a chord between two points outside a
+convex body can pass through it), and an **alternating relax/enforce loop** (unstable; mean
+pushes lost to the relaxation, maximum pushes spiked).
+
+### What the shoe is not
+
+It is a **plain last**: no laces, no toe-cap seam, no heel counter, no waist, no welt, no
+outsole pattern, and the cuff is a plain cylinder. It reads as a featureless slip-on or clog
+and it is too bulbous over the instep. That is a shape-quality gap, not a fitting one: the
+fit is measured and closed.
+
+The ankle height for the seated solve moved with the sole: the sole hangs 0.088 m below the
+ankle bone, so `mh_pose.sit(ankle_h=0.088)` puts the seated feet on the floor (lowest vertex
+−0.0005 m).

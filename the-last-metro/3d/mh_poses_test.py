@@ -22,6 +22,7 @@ import makehuman_src as mhs
 import mh_clothes as mc
 import mh_materials as mm
 import mh_pose as mp
+import mh_shoes as ms
 
 ROOT = "/home/user/Backup/the-last-metro"
 SHOTS = os.path.join("/tmp", "shots4")
@@ -75,36 +76,55 @@ shirt = mc.build_garment(obj, arm, "shirt", offset=0.022, thickness=0.006,
                          name="mh_shirt", mat=flat("mh_shirt_mat", (0.075, 0.082, 0.092)),
                          trim_bones=(), z_bounds=(0.97, 1.60), smooth=(0.5, 6, 5),
                          min_dist=0.013)
-# Trousers and shoes are left as plain offset shells.  Relaxing them opened a slit at the
-# crotch and turned the shoes into lumpy black blobs: the foot is a small, high-curvature
-# region where 8 relaxation iterations per cycle fight the 13 mm push-out and win.
+# Trousers stay a plain offset shell for now: relaxing them opened a slit at the crotch.
 trous = mc.build_garment(obj, arm, "trousers", offset=0.016, thickness=0.008,
                          name="mh_trousers", mat=flat("mh_trs_mat", (0.040, 0.042, 0.048)),
                          z_bounds=(0.0, 1.05), smooth=(0.5, 0, 1), min_dist=0.0)
-shoes = mc.build_garment(obj, arm, "shoes", offset=0.014, thickness=0.007,
-                         name="mh_shoes", mat=flat("mh_shoe_mat", (0.020, 0.020, 0.022), 0.55),
-                         smooth=(0.5, 0, 1), min_dist=0.0)
-soles = mc.add_sole(obj, arm, flat("mh_sole_mat", (0.016, 0.015, 0.015), 0.75))
-print("GARMENTS", [g.name if g else None for g in (shirt, trous, shoes)], "soles",
-      [s.name for s in soles])
+shoes = ms.build_all(obj, arm,
+                     flat("mh_shoe_mat", (0.022, 0.022, 0.025), 0.45),
+                     flat("mh_sole_mat", (0.016, 0.015, 0.015), 0.80))
+print("GARMENTS", [g.name if g else None for g in (shirt, trous)],
+      "shoes", {k: [o.name for o in v if o] for k, v in shoes.items()})
 
-# measure the sole against the body's own foot footprint
-near = mc.nearest_bone_map(obj, arm)
-pts = []
-for fi, (bn, _d) in near.items():
-    if bn.startswith(("foot", "toe")):
-        for vi in obj.data.polygons[fi].vertices:
-            pts.append(obj.data.vertices[vi].co.copy())
-fx = (min(p.x for p in pts), max(p.x for p in pts))
-fy = (min(p.y for p in pts), max(p.y for p in pts))
-fz = min(p.z for p in pts)
-print("FOOT bbox x %.3f..%.3f  y %.3f..%.3f  zmin %.4f" % (fx[0], fx[1], fy[0], fy[1], fz))
-bpy.context.view_layer.update()   # the last-created cube's dims/matrix were stale
-for s in soles:
-    d = s.dimensions
-    zs = [(s.matrix_world @ v.co).z for v in s.data.vertices]
-    print("SOLE %s  x %.3f  y %.3f  thick %.3f  top %.4f bottom %.4f  centre xy %.3f/%.3f"
-          % (s.name, d.x, d.y, d.z, max(zs), min(zs), s.location.x, s.location.y))
+def foot_outside(upper, side):
+    """How many foot vertices are outside the shoe -- i.e. poking through it."""
+    from mathutils.bvhtree import BVHTree
+    deps = bpy.context.evaluated_depsgraph_get()
+    g = upper.evaluated_get(deps)
+    gme = g.to_mesh()
+    n_last_f = upper.get("last_faces", len(gme.polygons))
+    bvh = BVHTree.FromPolygons([v.co.copy() for v in gme.vertices],
+                               [tuple(p.vertices) for p in gme.polygons[:n_last_f]],
+                               all_triangles=False)
+    g.to_mesh_clear()
+    foot, _ankle = mc._clouds if False else (None, None)
+    near = mc.nearest_bone_map(obj, arm)
+    pts = []
+    for fi, (bn, _d) in near.items():
+        if bn.endswith("." + side) and bn.startswith(("foot", "toe")):
+            pts.extend(obj.data.vertices[i].co.copy() for i in obj.data.polygons[fi].vertices)
+    n = 0
+    worst = 0.0
+    for p in pts:
+        loc, nor, idx, d = bvh.find_nearest(p)
+        if loc is None:
+            continue
+        if (p - loc).dot(nor) > 0:
+            n += 1
+            worst = max(worst, (p - loc).length)
+    return n, len(pts), worst
+
+
+bpy.context.view_layer.update()
+for side in ("L", "R"):
+    upper, sole = shoes[side]
+    n, tot, worst = foot_outside(upper, side)
+    zs = [(sole.matrix_world @ v.co).z for v in sole.data.vertices]
+    xs = [(sole.matrix_world @ v.co).x for v in sole.data.vertices]
+    ys = [(sole.matrix_world @ v.co).y for v in sole.data.vertices]
+    print("SHOE %s: foot verts outside the upper %d/%d (deepest %.4f); sole x %.3f..%.3f "
+          "y %.3f..%.3f z %.4f..%.4f"
+          % (side, n, tot, worst, min(xs), max(xs), min(ys), max(ys), min(zs), max(zs)))
 
 # ---------------------------------------------------------------- room
 world = bpy.data.worlds.new("w")
@@ -197,7 +217,7 @@ paths = []
 # ---- 1. standing, full body
 mp.stand(arm, lean=2.0, weight=1.0, head_turn=10)
 shift = mp.ground(arm)
-for gob, nm in ((shirt, "shirt"), (trous, "trousers"), (shoes, "shoes")):
+for gob, nm in ((shirt, "shirt"), (trous, "trousers")):
     n, tot, worst = penetration(gob)
     print("PEN stand %-8s %4d/%4d inside, deepest %.4f m" % (nm, n, tot, worst))
 print("STAND ground shift %.4f  report %s" % (shift, mp.report(arm)))
@@ -251,7 +271,8 @@ sb.hide_render = True
 mp.stand(arm, lean=2.0, weight=1.0, head_turn=0)
 mp.ground(arm)
 print("FEET shot zmin %.4f" % zmin())
-paths.append(shot("feet", (0.52, -1.05, 0.30), (0.0, -0.10, 0.10), 70, (520, 700)))
+paths.append(shot("shoes34", (0.62, -0.85, 0.34), (0.10, -0.06, 0.09), 80, (520, 700)))
+paths.append(shot("shoeside", (-0.95, -0.20, 0.16), (-0.12, -0.07, 0.09), 80, (520, 700)))
 
 # ---------------------------------------------------------------- sheet
 from PIL import Image, ImageDraw
@@ -262,7 +283,7 @@ h = max(i.height for i in imgs) + 26
 sheet = Image.new("RGB", (w, h), (10, 10, 12))
 x = 0
 for im, cap in zip(imgs, ["stand", "shoulder / face", "seated, seat %.3f m" % seat,
-                          "soles, front"]):
+                          "shoes, 3/4", "shoes, side"]):
     sheet.paste(im, (x, 26))
     ImageDraw.Draw(sheet).text((x + 8, 8), cap, fill=(220, 220, 220))
     x += im.width

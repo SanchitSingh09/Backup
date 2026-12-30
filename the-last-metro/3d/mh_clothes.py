@@ -97,8 +97,11 @@ def regions_for(arm):
         # shirt: torso plus the arms down to the wrist; the neck is included so the
         # garment closes at the collar
         "shirt": pick("torso", "arms"),
-        # trousers: hips and legs; the feet are a separate garment
-        "trousers": pick("torso", "legs", "feet"),
+        # trousers: hips and legs only.  The feet used to be included, which made the
+        # trousers a full legging over the foot -- and once the shoe was a solid last, the
+        # legging's toe forms showed through it as grey lumps on the shoe's surface
+        # (rendered proof: MH_SHOE_POSED.png has no lumps with the body hidden).
+        "trousers": pick("torso", "legs"),
         # shoes: the feet only.  Including "legs" here produced a boot that swallowed the
         # whole shin, which read as a wetsuit rather than footwear.
         "shoes": pick("feet"),
