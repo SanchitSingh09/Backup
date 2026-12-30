@@ -191,6 +191,47 @@ def landmarks(arm):
     return out
 
 
+def add_lips(obj, mouth_pos, lip_mat, half_x=0.021, half_z=0.0085, front_y=-0.150,
+             name="mh_lips"):
+    """Assign the lip faces to their own material slot, by geometry.
+
+    Masks in object space were tried twice and failed twice, so the lips are selected
+    where they actually are: a small ellipsoid around MakeHuman's `oris01` bone, limited to
+    the front of the face.  The selection travels with the mesh and cannot drift.
+    Returns the number of faces painted.
+    """
+    me = obj.data
+    slot = len(me.materials)
+    me.materials.append(lip_mat)
+    n = 0
+    for poly in me.polygons:
+        c = poly.center
+        if (abs(c.x - mouth_pos.x) < half_x
+                and abs(c.z - mouth_pos.z) < half_z
+                and c.y < front_y):
+            poly.material_index = slot
+            n += 1
+    me.update()
+    return n
+
+
+def measure_face(obj, eye_z):
+    """Lip and brow heights taken from the mesh's own surface.
+
+    The mouth bone sits at 1.5451 m but the lip surface is at 1.5358 m -- a centimetre of
+    error is the difference between lips and a chin smudge, which is exactly what the mask
+    produced before this was measured.
+    """
+    import numpy as _np
+    co = _np.array([v.co[:] for v in obj.data.vertices])
+    lips = co[(_np.abs(co[:, 0]) < 0.030) & (co[:, 2] > 1.49) & (co[:, 2] < 1.60)]
+    lip_z = float(lips[lips[:, 1].argmin(), 2]) if len(lips) else 1.536
+    brow = co[(_np.abs(co[:, 0]) > 0.014) & (_np.abs(co[:, 0]) < 0.050)
+              & (co[:, 2] > eye_z + 0.006) & (co[:, 2] < eye_z + 0.040)]
+    brow_z = float(brow[brow[:, 1].argmin(), 2]) + 0.004 if len(brow) else eye_z + 0.020
+    return {"lip_z": lip_z, "brow_z": brow_z, "lip_y": float(lips[:, 1].min())}
+
+
 def build(variant=None, name="mh_human"):
     """Returns (mesh_obj, arm_obj).  variant: list of (target, weight) for body shape."""
     verts_raw, uvs, faces, face_uv = _parse_obj(os.path.join(DATA, "base.obj"))
@@ -436,8 +477,9 @@ def add_brows(obj, arm, eye_x, eye_z, colour_mat=None, name="mh_brows"):
     made = []
     for sign in (-1, 1):
         pts = []
-        for k in range(7):
-            t = (k / 6.0) * 2.0 - 1.0                     # -1 inner .. +1 outer
+        N = 13
+        for k in range(N):
+            t = (k / (N - 1.0)) * 2.0 - 1.0               # -1 inner .. +1 outer
             x = sign * (eye_x + t * 0.017)                # a little wider than the eye
             z = eye_z + 0.020 - 0.004 * (t * t)           # arch
             best = None
@@ -451,17 +493,31 @@ def add_brows(obj, arm, eye_x, eye_z, colour_mat=None, name="mh_brows"):
                 d = abs(v.co.x - x) + abs(v.co.z - z)
                 if best is None or d < best[0]:
                     best = (d, v.co.copy())
+            if best is None:
+                # widen the search rather than drop the point: a dropped point left a gap
+                # in the middle of the brow that rendered as two broken segments
+                for v in me.vertices:
+                    if abs(v.co.x - x) > 0.018 or abs(v.co.z - z) > 0.020:
+                        continue
+                    if v.co.y > -0.06:
+                        continue
+                    d = abs(v.co.x - x) + abs(v.co.z - z)
+                    if best is None or d < best[0]:
+                        best = (d, v.co.copy())
             if best is not None:
                 c = best[1]
-                # sit just proud of the skin so it is not swallowed by the surface
                 pts.append((c.x, c.y - 0.0012, c.z))
         if len(pts) < 2:
             continue
         verts, faces = [], []
-        for (x, y, z) in pts:
-            verts.append((x, y, z + 0.0022))
-            verts.append((x, y, z - 0.0022))
-        for i in range(len(pts) - 1):
+        n_pts = len(pts)
+        for i, (x, y, z) in enumerate(pts):
+            # taper the ends: a strip of constant height reads as a staple
+            t = i / max(1, n_pts - 1)
+            h = 0.0013 + 0.0009 * math.sin(math.pi * t)
+            verts.append((x, y, z + h))
+            verts.append((x, y, z - h))
+        for i in range(n_pts - 1):
             a = i * 2
             faces.append((a, a + 1, a + 3, a + 2))
         bme = bpy.data.meshes.new("%s_%s" % (name, "L" if sign > 0 else "R"))

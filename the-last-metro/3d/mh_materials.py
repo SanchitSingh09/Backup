@@ -126,39 +126,16 @@ def skin_mat(name, tone=(0.46, 0.31, 0.24), eye_z=1.573, mouth_z=1.492,
     mix = nt.nodes.new("ShaderNodeMix")
     mix.data_type = "RGBA"
     mix.blend_type = "MIX"
-    mix.inputs[0].default_value = 0.22
+    mix.inputs[0].default_value = 0.34
     mix.inputs[6].default_value = (tone[0], tone[1], tone[2], 1.0)
-    mix.inputs[7].default_value = (tone[0] * 0.80, tone[1] * 0.72, tone[2] * 0.72, 1.0)
+    mix.inputs[7].default_value = (tone[0] * 0.74, tone[1] * 0.62, tone[2] * 0.60, 1.0)
     nt.links.new(mottle.outputs["Fac"], mix.inputs[0])
 
-    # --- lips: a narrow band at mouth height, narrow in x, only on the front of the face
-    zband = _band(nt, xyz.outputs["Z"], mouth_z, 0.011)
-    xband = _band(nt, xyz.outputs["X"], 0.0, 0.020)
-    yfront = _maprange(nt, xyz.outputs["Y"], -0.085, -0.055, 0.0, 1.0)
-    lip = _mul(nt, _mul(nt, zband, xband), yfront)
-
-    lipmix = nt.nodes.new("ShaderNodeMix")
-    lipmix.data_type = "RGBA"
-    lipmix.blend_type = "MIX"
-    nt.links.new(lip.outputs[0], lipmix.inputs[0])
-    nt.links.new(mix.outputs[2], lipmix.inputs[6])
-    lipmix.inputs[7].default_value = (tone[0] * 0.74, tone[1] * 0.46, tone[2] * 0.44, 1)
-
-    # --- brow shadow: a soft band above the eyes, not the whole face
-    browband = _band(nt, xyz.outputs["Z"], brow_z, 0.016)
-    browy = _maprange(nt, xyz.outputs["Y"], -0.085, -0.060, 0.0, 1.0)
-    brow = _mul(nt, browband, browy)
-    browfac = nt.nodes.new("ShaderNodeMath")
-    browfac.operation = "MULTIPLY"
-    nt.links.new(brow.outputs[0], browfac.inputs[0])
-    browfac.inputs[1].default_value = 0.45
-    browmix = nt.nodes.new("ShaderNodeMix")
-    browmix.data_type = "RGBA"
-    browmix.blend_type = "MULTIPLY"
-    nt.links.new(browfac.outputs[0], browmix.inputs[0])
-    nt.links.new(lipmix.outputs[2], browmix.inputs[6])
-    browmix.inputs[7].default_value = (0.62, 0.55, 0.50, 1)
-    nt.links.new(browmix.outputs[2], bsdf.inputs["Base Color"])
+    # Lips and brows are NOT done with masks here.  Two attempts at object-space masks
+    # both failed: one inverted in Y (mask zero over the mouth, so no lips ever appeared)
+    # and one whose measured centre landed on the nose tip.  They are material slots keyed
+    # to geometry instead -- see `add_lips()` in makehuman_src.py.
+    nt.links.new(mix.outputs[2], bsdf.inputs["Base Color"])
 
     # --- roughness varies so highlights are not one flat sheen
     rn = _noise(nt, coords, 140.0, 6.0, 0.6)
@@ -183,7 +160,7 @@ def skin_mat(name, tone=(0.46, 0.31, 0.24), eye_z=1.573, mouth_z=1.492,
         bsdf.inputs["Subsurface Radius"].default_value = (0.009, 0.003, 0.002)
         bsdf.inputs["Subsurface Scale"].default_value = 0.007
     if "Specular IOR Level" in bsdf.inputs:
-        bsdf.inputs["Specular IOR Level"].default_value = 0.42
+        bsdf.inputs["Specular IOR Level"].default_value = 0.34
     return mat
 
 
@@ -207,10 +184,27 @@ def eye_mat(name, image_path):
 
 
 def hair_mat(name, colour=(0.045, 0.032, 0.026)):
+    """Hair with strand-level shading.
+
+    A flat noise mix reads as felt.  Strands are long vertical features, so the variation
+    is a Wave texture (bands) distorted by noise, stretched along Z: high frequency around
+    the head, low along it.  That gives fine vertical streaks in both colour and roughness,
+    which is the cheapest thing that stops hair reading as a painted cap.
+    """
     mat = bpy.data.materials.new(name)
     nt, bsdf = _nt(mat)
     coords = _obj_coords(nt)
-    n = _noise(nt, coords, 60.0, 8.0, 0.7)
+    mapping = nt.nodes.new("ShaderNodeMapping")
+    nt.links.new(coords, mapping.inputs["Vector"])
+    mapping.inputs["Scale"].default_value = (26.0, 26.0, 2.2)   # squashed along Z: strands
+    wave = nt.nodes.new("ShaderNodeTexWave")
+    wave.wave_type = "BANDS"
+    wave.bands_direction = "Z"
+    wave.inputs["Scale"].default_value = 2.0
+    wave.inputs["Distortion"].default_value = 6.0
+    wave.inputs["Detail"].default_value = 3.0
+    nt.links.new(mapping.outputs["Vector"], wave.inputs["Vector"])
+    n = wave
     mix = nt.nodes.new("ShaderNodeMix")
     mix.data_type = "RGBA"
     mix.blend_type = "MIX"
@@ -219,7 +213,9 @@ def hair_mat(name, colour=(0.045, 0.032, 0.026)):
     mix.inputs[7].default_value = (colour[0] * 1.9, colour[1] * 1.8, colour[2] * 1.7, 1)
     nt.links.new(n.outputs["Fac"], mix.inputs[0])
     nt.links.new(mix.outputs[2], bsdf.inputs["Base Color"])
-    bsdf.inputs["Roughness"].default_value = 0.42
+    # roughness varies with the same strands, so the sheen breaks up along them
+    rough = _maprange(nt, n.outputs["Fac"], 0.0, 1.0, 0.34, 0.58)
+    nt.links.new(rough.outputs[0], bsdf.inputs["Roughness"])
     if "Specular IOR Level" in bsdf.inputs:
         bsdf.inputs["Specular IOR Level"].default_value = 0.35
     # anisotropic sheen is what separates hair from felt; approximating with a low
@@ -227,4 +223,27 @@ def hair_mat(name, colour=(0.045, 0.032, 0.026)):
     sheen = bsdf.inputs.get("Sheen Weight")
     if sheen is not None:
         sheen.default_value = 0.25
+    return mat
+
+
+def lip_mat(name, tone=(0.46, 0.31, 0.24)):
+    """Lip surface: darker, redder and glossier than the surrounding skin."""
+    mat = bpy.data.materials.new(name)
+    nt, bsdf = _nt(mat)
+    coords = _obj_coords(nt)
+    n = _noise(nt, coords, 180.0, 4.0, 0.5)
+    mix = nt.nodes.new("ShaderNodeMix")
+    mix.data_type = "RGBA"
+    mix.blend_type = "MIX"
+    mix.inputs[0].default_value = 0.30
+    mix.inputs[6].default_value = (tone[0] * 0.66, tone[1] * 0.34, tone[2] * 0.33, 1)
+    mix.inputs[7].default_value = (tone[0] * 0.78, tone[1] * 0.42, tone[2] * 0.40, 1)
+    nt.links.new(n.outputs["Fac"], mix.inputs[0])
+    nt.links.new(mix.outputs[2], bsdf.inputs["Base Color"])
+    r = _maprange(nt, n.outputs["Fac"], 0.3, 0.7, 0.30, 0.44)
+    nt.links.new(r.outputs[0], bsdf.inputs["Roughness"])
+    if "Subsurface Weight" in bsdf.inputs:
+        bsdf.inputs["Subsurface Weight"].default_value = 0.15
+        bsdf.inputs["Subsurface Radius"].default_value = (0.010, 0.003, 0.002)
+        bsdf.inputs["Subsurface Scale"].default_value = 0.006
     return mat

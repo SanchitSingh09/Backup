@@ -3676,3 +3676,49 @@ Still wrong, and visible: **the hair has no strand detail** and reads as a swim 
 **the brows are chunky faceted strips**; **the lip mask does not show** at any framing
 tried so far; the skin is pale and waxy at this tone; the ears are flat.  Clothing is
 still absent and none of this is integrated into the film yet.
+
+## §97 — Face detail: lips moved from masks to geometry, hair strands, brows
+
+### Lips: two mask attempts failed, a material slot works
+
+1. object-space band, `MapRange` with From Min > From Max -> mask evaluated to 1 over the
+   whole face (a pink stripe, section 95)
+2. the corrected band, but the *Y orientation was backwards*: the face points -Y, so
+   "front" is more negative, and the mask read 1 at the back of the head.  Zero lips at
+   every framing.
+3. `measure_face()` took the front-most vertex in the mouth's z band -- which is the **nose
+   tip** -- and put a pink nose on the model (1.5927 instead of the bone's 1.5451)
+4. `add_lips()` assigns the faces inside a small ellipsoid around MakeHuman's `oris01`
+   bone to a **lip material slot**.  No mask, no drift.  12 faces after narrowing.
+
+The first widening of that ellipsoid caught 222 faces and produced a clown mouth spanning
+cheek to cheek; `half_x` 0.021, `half_z` 0.0085 and `front_y` -0.150 give a lip.
+
+### Hair strands
+
+`hair_mat` now uses a Wave texture (Z bands, distortion 6) fed through a Mapping scaled
+26/26/2.2, so variation is high-frequency around the head and stretched along it -- that is
+what reads as strands.  Roughness varies with the same texture, which breaks the sheen up
+along the strands instead of across a smooth cap.
+
+### Brows
+
+13 sample points instead of 7, and a widened fallback search so a point is never dropped:
+a dropped point left a gap that rendered as two broken segments.  Ends taper.
+
+### The cheek blobs: still unexplained
+
+Ruled out, by measurement: stray geometry (one island plus loose verts), flipped normals
+(normals-as-emission render is smooth), the bump node (removed: they remain), the eyeballs
+(toggled: no change), and they appear with plain clay as well as the skin shader.  They are
+two small symmetric pale marks on the cheekbones and they are still there.  My last attempt
+to localise them by peak detection picked up the text labels in my own comparison sheet, so
+the investigation is where it stands: **unexplained**.
+
+### At film scale
+
+`MH_AT_FILM_SCALE.png`: the same figure at 1280x720, four metres away, 50 mm.  Anatomy,
+proportions, hands and face structure hold up; the figure reads as a human rather than a
+mannequin.  But it is **nude**, in a **T-pose**, and the **skin is uniformly pale and
+waxy** at distance, and the cheek marks are still visible.  Clothes and animation are now
+the dominant problems, not the face.
