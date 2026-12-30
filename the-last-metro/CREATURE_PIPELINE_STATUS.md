@@ -3722,3 +3722,39 @@ proportions, hands and face structure hold up; the figure reads as a human rathe
 mannequin.  But it is **nude**, in a **T-pose**, and the **skin is uniformly pale and
 waxy** at distance, and the cheek marks are still visible.  Clothes and animation are now
 the dominant problems, not the face.
+
+## §98 — Clothing: offset shells of the body, and four things that went wrong
+
+There are no clothes in the core CC0 assets, so `3d/mh_clothes.py` builds them as **offset
+shells of the body's own faces**.  Two consequences worth stating: a garment fits exactly,
+because it *is* the body surface, and it inherits the CC0 skin weights for free -- garment
+vertex i is body vertex j, so the weights are copied by name with no weighting step and no
+weight painting.
+
+Face counts on the 1.750 m figure: **shirt 2554, trousers 3592, shoes 2078**.
+
+### Four failures, all found in renders
+
+1. **A hole across the chest.**  Regions were listed by hand as the obvious torso bones;
+   the chest faces were nearest to `breast.L/R`, which was not on the list.  Every one of
+   the 163 bones is now classified into head / torso / arms / hand / legs / feet, so a
+   region is complete by construction.
+2. **A boot that swallowed the shin.**  The shoe region included the leg bones.  Shoes
+   are now feet only.
+3. **Trousers climbing to the chest.**  "Torso" includes the whole spine.  A `z_bounds`
+   waist cut was added, and the shirt now sits *outside* the trousers so its hem covers the
+   waistband rather than ending in mid-air.
+4. **A scalloped hem.**  Cutting along face edges zigzags, the same defect the hair had.
+   The hem loop is relaxed along its own neighbours (6 iterations) before offsetting, which
+   straightens it to a smooth curve.
+
+### What the garments are, and are not
+
+They are **skin-tight offset shells**.  At film distance they read as a sweater and
+trousers, and they deform with the rig.  What they are **not** is cloth: there is no drape,
+no folds, no pockets, belt, collar or cuffs, and the trousers are effectively leggings.
+The shirt is also far too bright for the film's palette -- it will need the material tuned
+against the actual grade, not against a neutral test light.
+
+Honest summary: this is the first state where the figure is presentably dressed rather
+than nude, and it is a long way from wardrobe.
