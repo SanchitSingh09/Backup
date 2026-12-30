@@ -761,6 +761,37 @@ def s24_close(n):
 
 
 # ================================================================== registry
+
+def s25_closeup(n):
+    """A two-shot at 1.9 m: the MakeHuman figure and a Rocketbox passenger.
+
+    Sections 108-116 built face detail that s02's framing cannot show -- the head there is
+    60x52 px, so an eye is about 3 px.  At 1.9 m with an 85 mm lens the head is ~220 px and
+    the eyes are ~12 px: this is the shot the face work was for.  Same location and light rig
+    as s02, so the only thing that changes is the distance.
+    """
+    import avatars
+    L, lights = sets3.build_station()
+    ch_mh = avatars.spawn_makehuman(location=(0.86, 11.05, 0.0), yaw=0.30)
+    ch_rb = avatars.spawn("Business_Male_01", location=(0.28, 11.42, 0.0), yaw=0.62)
+    chars = [ch_mh, ch_rb]
+    pax = avatars.roots(chars)
+    polish.tame_emissives(limit=1.05, fixture_scale=0.94)
+    polish.fill_character([ch_rb], energy=30,
+                          location=(1.5, 10.0, 1.9), size=1.4)
+    polish.fill_character([ch_mh], energy=10,
+                          location=(1.6, 10.2, 2.05), size=0.9)
+    setup_fog((0.030, 0.043, 0.058), 3.0, 30.0)
+    cam = camera(lens=85)
+    for f in range(n):
+        u = f / (n - 1)
+        # slow arc that keeps both heads in frame and lets the parallax separate them
+        cam.location = (0.78 - 0.24 * u, 9.30 - 0.18 * u, 1.50 + 0.05 * u)
+        sets3.look_at(cam, (0.62 - 0.10 * u, 11.2, 1.50))
+        sets3.shake(cam, f, 0.06)
+        yield f
+
+
 SHOTS = [
     ("s01", s01_platform_wide, 108),
     ("s02", s02_platform_detail, 84),
@@ -786,6 +817,7 @@ SHOTS = [
     ("s22", s22_roof, 132),
     ("s23", s23_second_station, 120),
     ("s24", s24_close, 168),
+    ("s25", s25_closeup, 96),
 ]
 BY_ID = {sid: (fn, n) for sid, fn, n in SHOTS}
 TOTAL = sum(n for _, _, n in SHOTS)

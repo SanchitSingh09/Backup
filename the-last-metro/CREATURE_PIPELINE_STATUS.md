@@ -4443,3 +4443,34 @@ detail buys is close-ups; what s02 needs is either a nearer framing or less deta
 
 `MH_FACE_LIGHT.png` is the four-way sheet: at a ~200 px head height the face reads well in all
 four, which is the other half of the point — the asset is fine and the shot is simply far away.
+
+## §117 — A close-up, and the four things it finds
+
+`s25` is a two-shot at 1.9 m with an 85 mm lens in s02's location and light: `spawn_makehuman`
+beside a Rocketbox `Business_Male_01`. The head is **350 px** tall here (60 px in s02), the eyes
+about 20 px — this is the framing the face work of §108–§114 was for.
+
+It holds up better than the crowd shot did, and it **finds four defects that 60 px could not
+show**. In order of how much they cost:
+
+1. **The hair is a helmet.** A solid bowl with a perfectly straight hairline across the forehead,
+   square corners at the temples and a shelf that runs under the ear. At 350 px this is the first
+   thing anyone sees. The shells cover the top of the skull and stop at a hard rim.
+2. **The nostrils are on the front of the nose.** A single black dot sits on the nose's face,
+   nowhere near the underside. §110 put the nostril ellipses at `z_m + 0.040 .. 0.056`, which is
+   4–5.6 cm *above* the mouth line — that lands on the nose, not under it. Two dots under the
+   tip, angled in, is what is wanted.
+3. **The lash lines are too heavy.** They read as smudged makeup and pull the eyes toward
+   "closed"; the iris is a small dark blob in the corner of the lid shape.
+4. **The mouth line runs too long.** It crosses the lips and continues onto the cheeks as a
+   straight dark slash, so the lips read as a painted oval with a cut through it rather than as
+   lips with corners.
+
+Also visible, and not fixed: the shoulders slope straight off the neck with no trapezius or
+clavicle, and the ear is a flat paddle.
+
+So: the asset is good enough to cut to, and the honest gap between it and the Rocketbox man
+standing next to it is in **hair, nose and eyes**, not in skin or colour — exactly the three
+things §116 said a crowd shot could never test.
+
+Render: 1280×720, 6 spp, 214 s and 428 s per frame for the two.
