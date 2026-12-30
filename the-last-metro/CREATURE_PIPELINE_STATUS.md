@@ -3327,3 +3327,58 @@ added hair geometry.
 
 That is the honest state of point 4 at film resolution, and it should have been checked
 at 720p before the cast work was declared delivered.
+
+## §90 — Hair geometry: attempted, built, and occluded. Left off.
+
+§89 established that the avatars have no hair geometry: hair is painted into the head
+texture, one model's atlas paints it as bare skin, the rest stretch it across the
+scalp.  The attempt was to build a hair shell.
+
+What was built (`avatars.add_hair`, behind `LMM_HAIR=1`):
+
+* a dome from a UV sphere, with the front-lower region deleted so the face stays clear
+  (the rig looks down -Y)
+* **sized from the mesh, not guessed** -- every vertex above the neck is measured and
+  the dome is set to that spread plus a margin
+* **coloured from the model's own head texture** -- the mean of its darkest pixels, so
+  each figure's hair colour is theirs rather than a shared constant
+* **bound to `Bip01 Head`** so it follows head turns, with the basis solved from the
+  desired world matrix because BONE parenting anchors at the bone tail
+
+### What went wrong
+
+The first version used guessed radii of 0.093 and was entirely inside the skull: no
+change in the render at all.  The second measured the head and produced a dome with
+plausible bounds (z 1.514..1.740, radius 0.100 on a 1.72 m figure) -- and still rendered
+as nothing.
+
+Measured with the shell forced to emit red, to separate "invisible" from "invisible
+because dark":
+
+| shell size | visible red pixels |
+|---|---|
+| 1.0x (measured + margin) | **116** |
+| 1.5x (inflated about its centre) | **147** |
+
+So the dome is **occluded**, not mis-sized, and inflating it by half again barely helps.
+The cause was not found.  Possibilities not yet excluded: the head mesh containing
+invisible hair cards that already occupy that space, or a parenting/basis error that
+places the evaluated object somewhere other than its reported world matrix.
+
+`LMM_HAIR` therefore defaults to **0**.  The film is unchanged, and the code is kept
+with its measurements rather than deleted, so the next attempt starts from the numbers
+instead of the guesses.
+
+### Also found while doing this
+
+Cycles reports **missing specular maps** on every avatar:
+
+```
+ERROR Image file '.../f007/textures/f007_body_specular.tga' does not exist.
+ERROR Image file '.../f007/textures/f007_head_specular.tga' does not exist.
+```
+
+The FBX references specular maps that were not shipped with the assets.  That is very
+likely why the skin reads waxy and plastic in the 720p crops: the models are rendering
+without the roughness/specular information that was authored for them.  This is a
+plausible, testable cause and it was **not** tested.

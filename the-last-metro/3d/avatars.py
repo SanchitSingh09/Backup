@@ -330,9 +330,19 @@ def spawn(name, location=(0, 0, 0), yaw=0.0, scale=1.0):
         _bake_scale(arm, mesh)      # experimental, off: see docs section 15b
     for pb in arm.pose.bones:
         pb.rotation_mode = "XYZ"
-    return dict(name=name, arm=arm, mesh=mesh, root=anchor, anchor=anchor,
-                phase=random.uniform(0, math.tau), style=name,
-                seated=False)
+    ch = dict(name=name, arm=arm, mesh=mesh, root=anchor, anchor=anchor,
+              phase=random.uniform(0, math.tau), style=name,
+              seated=False)
+    # OFF by default.  The shells build, bind to the head bone and size themselves from
+    # the measured head, but they are occluded: 116 red-emitting pixels at 1.0x and 147
+    # at 1.5x, so almost the whole dome sits inside something.  Unexplained, so the
+    # option is left off rather than shipped invisible.  See section 90.
+    if os.environ.get("LMM_HAIR", "0") == "1":
+        try:
+            add_hair(ch)
+        except Exception as exc:
+            print("[pax] hair failed (%s)" % exc)
+    return ch
 
 
 # -------------------------------------------------------------------- wardrobe
@@ -914,6 +924,117 @@ _SUIT_TINTS = [(0.30, 0.34, 0.44),   # blue-grey suit
                (0.52, 0.50, 0.48),   # light grey
                (0.44, 0.32, 0.30),   # rust
                (0.28, 0.32, 0.38)]   # navy
+
+
+def _hair_colour(ch):
+    """Average the dark pixels of the model's own head texture.
+
+    The hair is painted into head.jpg, so the texture knows what colour this person's
+    hair is even though the mesh has no hair geometry.  Sampling the darkest quarter of
+    the map gives that colour without a hard-coded palette.
+    """
+    try:
+        for m in ch["mesh"].data.materials:
+            if not m or "head" not in m.name.lower():
+                continue
+            img = next((n.image for n in m.node_tree.nodes
+                        if n.type == "TEX_IMAGE" and n.image), None)
+            if img is None or not img.has_data:
+                continue
+            px = list(img.pixels)
+            n = len(px) // 4
+            step = max(1, n // 40000)          # sample at most 40k pixels
+            dark = []
+            for i in range(0, n, step):
+                r, g, b = px[i * 4], px[i * 4 + 1], px[i * 4 + 2]
+                if (r + g + b) / 3.0 < 0.16:
+                    dark.append((r, g, b))
+            if len(dark) > 50:
+                k = len(dark)
+                return (sum(d[0] for d in dark) / k,
+                        sum(d[1] for d in dark) / k,
+                        sum(d[2] for d in dark) / k)
+    except Exception:
+        pass
+    return (0.030, 0.022, 0.018)
+
+
+def add_hair(ch, rnd=None, colour=None):
+    """A hair shell over the scalp, because there is no hair on these models.
+
+    The avatars carry body, head and opacity materials and nothing else: their hair is
+    painted into the head texture, so the scalp UVs stretch it and one model's map
+    paints the area as bare skin.  At 720p that reads as torn patches and bald heads
+    (section 89).  This builds a dome over the skull, sized from the head bone, coloured
+    from the model's own texture, bound to the head bone so it follows the pose.
+    """
+    arm = ch["arm"]
+    pb = arm.pose.bones.get("Bip01 Head")
+    if pb is None:
+        return None
+    import bmesh
+    from mathutils import Matrix, Vector
+    import materials2
+
+    col = colour or _hair_colour(ch)
+
+    # skull: the head bone origin sits at the top of the neck, in world space
+    base = (arm.matrix_world @ pb.matrix).translation
+
+    # Size it from the head itself rather than guessing radii: take every vertex above
+    # the neck, and use its spread about the head axis.  The first attempt used guessed
+    # radii (0.093) that sat *inside* the skull, so nothing was visible at all.
+    mw = ch["mesh"].matrix_world
+    top = -1e9
+    rmax_x = rmax_y = 0.0
+    cz = base.z + 0.07
+    for v in ch["mesh"].data.vertices:
+        w = mw @ v.co
+        if w.z < base.z + 0.01:
+            continue
+        top = max(top, w.z)
+        rmax_x = max(rmax_x, abs(w.x - base.x))
+        rmax_y = max(rmax_y, abs(w.y - base.y))
+    if top < -1e8:                     # no head vertices found: fall back
+        top = base.z + 0.20
+        rmax_x, rmax_y = 0.10, 0.10
+    centre = Vector((base.x, base.y + 0.006, (base.z + 0.01 + top) * 0.5))
+    rx = rmax_x + 0.016
+    ry = rmax_y + 0.020
+    rz = (top - centre.z) + 0.018
+
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=28, v_segments=18, radius=1.0)
+    # keep the crown, back and sides; drop the face (the rig looks down -Y)
+    doomed = [f for f in bm.faces
+              if f.calc_center_median().y < -0.30
+              and f.calc_center_median().z < 0.42]
+    bmesh.ops.delete(bm, geom=doomed, context="FACES")
+    for v in bm.verts:
+        v.co.x *= rx
+        v.co.y *= ry
+        v.co.z *= rz
+        v.co += centre
+    me = bpy.data.meshes.new("hair_%s" % ch["mesh"].name)
+    bm.to_mesh(me)
+    bm.free()
+    for poly in me.polygons:
+        poly.use_smooth = True
+    ob = bpy.data.objects.new("hair_%s" % ch["mesh"].name, me)
+    bpy.context.scene.collection.objects.link(ob)
+    ob.data.materials.append(materials2.hair("hair_%s" % ch["mesh"].name, col))
+
+    # bind to the head bone: BONE parenting puts the child at the bone *tail*, so the
+    # basis is solved from the desired world matrix
+    ob.parent = arm
+    ob.parent_type = "BONE"
+    ob.parent_bone = "Bip01 Head"
+    want = Matrix.Translation(centre) @ Matrix.Diagonal((1, 1, 1, 1))
+    anchor = (arm.matrix_world @ pb.matrix
+              @ Matrix.Translation((0.0, pb.length, 0.0)))
+    ob.matrix_basis = anchor.inverted() @ want
+    ch["hair"] = ob
+    return ob
 
 
 def _tint_body(ch, colour, rnd=None):
