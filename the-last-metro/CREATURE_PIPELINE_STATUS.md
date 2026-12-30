@@ -4269,3 +4269,32 @@ occludes it; the nostrils are round dots rather than openings and sit slightly h
 alae; there is no philtrum; and the mouth's interior reads as a grey band.
 
 Unchanged: shoe containment **0 of 4184**, seated hip 0.4850, low vertex −0.0004.
+
+## §111 — Skin: two scales of colour, and one that was doing nothing
+
+The skin material already had mottling, roughness variation, a pore bump and subsurface. It
+still read as chalky at 0.3 m, which is a *colour variation* problem, not a feature problem:
+one noise layer at scale 22 mixing 34% toward a 26%-darker copy is almost invisible under AgX
+at that size.
+
+Rebuilt as **two scales doing different jobs**, because they are not the same thing:
+
+| scale | period | what it does |
+|---|---|---|
+| broad noise, 6.0 | ~30 cm | luminance drift across the body — built **twice**, as a warm and a cool variant |
+| mid noise, 34.0 | ~5 cm | mixes the warm and cool variants: this is the **blotchiness** |
+
+The trick is that the mid-scale factor mixes *between two finished colours* rather than
+modulating one. A third fine colour layer was tried and dropped: at this surface resolution it
+only made the skin look dirty, so fine detail stays with the roughness (0.52–0.74 now, up from
+0.46–0.64) and the pore bump.
+
+Honest state: the skin has variation now and no longer reads as one flat colour, and the nose
+picks up warmth from the cool/warm mix by chance. But that warmth is **not anatomical** — there
+is no reddening at the nose, ears, cheeks or knuckles, because the zone masks I would need are
+object-space and two earlier attempts at object-space face masks both failed (§98, §109). The
+regions would have to be driven by geometry, as the lips now are, and that is the next step if
+this is not enough.
+
+Unchanged: shoe containment **0 of 4184**, body 45,121 faces, seated hip 0.4850, low vertex
+−0.0004.

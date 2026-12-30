@@ -121,27 +121,46 @@ def skin_mat(name, tone=(0.46, 0.31, 0.24), eye_z=1.573, mouth_z=1.492,
     coords = _obj_coords(nt)
     xyz = _sep(nt, coords)
 
-    # --- base tone with slow mottling, so skin is not one flat colour
-    mottle = _noise(nt, coords, 22.0, 4.0, 0.6)
-    mix = nt.nodes.new("ShaderNodeMix")
-    mix.data_type = "RGBA"
-    mix.blend_type = "MIX"
-    mix.inputs[0].default_value = 0.34
-    mix.inputs[6].default_value = (tone[0], tone[1], tone[2], 1.0)
-    mix.inputs[7].default_value = (tone[0] * 0.74, tone[1] * 0.62, tone[2] * 0.60, 1.0)
-    nt.links.new(mottle.outputs["Fac"], mix.inputs[0])
+    # --- base tone in two scales.
+    # One noise layer at scale 22 was not enough: at 0.3 m the skin still read as a single
+    # flat chalky colour.  What real skin has that paint does not is *blotchy redness* at a
+    # few centimetres, sitting on a slower luminance drift across the body.
+    #   broad (scale 6, ~30 cm): luminance drift.  Built twice -- a warm and a cool variant.
+    #   mid   (scale 34, ~5 cm): mixes those two, which is the blotchiness.
+    # Fine grain is left to the roughness and the pore bump; a third colour layer only ever
+    # made the surface look dirty at this resolution.
+    def _mix(col_a, col_b, fac_node):
+        m = nt.nodes.new("ShaderNodeMix")
+        m.data_type = "RGBA"
+        m.blend_type = "MIX"
+        m.inputs[6].default_value = (col_a[0], col_a[1], col_a[2], 1.0)
+        m.inputs[7].default_value = (col_b[0], col_b[1], col_b[2], 1.0)
+        nt.links.new(fac_node, m.inputs[0])
+        return m
 
-    # Lips and brows are NOT done with masks here.  Two attempts at object-space masks
-    # both failed: one inverted in Y (mask zero over the mouth, so no lips ever appeared)
-    # and one whose measured centre landed on the nose tip.  They are material slots keyed
-    # to geometry instead -- see `add_lips()` in makehuman_src.py.
-    nt.links.new(mix.outputs[2], bsdf.inputs["Base Color"])
+    broad = _noise(nt, coords, 6.0, 3.0, 0.5)
+    b_fac = _maprange(nt, broad.outputs["Fac"], 0.35, 0.68, 0.16, 0.50)
+    warm = (tone[0] * 1.06, tone[1] * 0.90, tone[2] * 0.88)
+    cool = (tone[0] * 0.94, tone[1] * 0.97, tone[2] * 1.02)
+    w = _mix(warm, (warm[0] * 0.80, warm[1] * 0.74, warm[2] * 0.74), b_fac.outputs[0])
+    c = _mix(cool, (cool[0] * 0.80, cool[1] * 0.76, cool[2] * 0.78), b_fac.outputs[0])
+    mid = _noise(nt, coords, 34.0, 5.0, 0.62)
+    m_fac = _maprange(nt, mid.outputs["Fac"], 0.36, 0.64, 0.06, 0.44)
+    blotch = _mix((0.0, 0.0, 0.0), (0.0, 0.0, 0.0), m_fac.outputs[0])
+    nt.links.new(c.outputs[2], blotch.inputs[6])
+    nt.links.new(w.outputs[2], blotch.inputs[7])
+    nt.links.new(blotch.outputs[2], bsdf.inputs["Base Color"])
+
+    # Lips and brows are NOT masks here.  Two attempts at object-space masks both failed --
+    # one inverted in Y (no lips ever appeared), one whose measured centre landed on the nose
+    # tip.  They are material slots keyed to geometry instead: see add_lips() in
+    # makehuman_src.py.
 
     # --- roughness varies so highlights are not one flat sheen
     rn = _noise(nt, coords, 140.0, 6.0, 0.6)
     # floor raised after hard specular blobs appeared on the cheekbones: the low-poly
     # face cannot carry a tight highlight without faceting
-    rr = _maprange(nt, rn.outputs["Fac"], 0.3, 0.7, 0.46, 0.64)
+    rr = _maprange(nt, rn.outputs["Fac"], 0.3, 0.7, 0.52, 0.74)
     nt.links.new(rr.outputs[0], bsdf.inputs["Roughness"])
 
     # --- pores
