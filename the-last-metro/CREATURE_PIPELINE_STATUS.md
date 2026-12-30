@@ -3446,3 +3446,37 @@ So: hands are still wrong, the cause is unproven, and I stopped rather than spen
 renders guessing at framing.  The next attempt should project the hand into screen space
 **and** verify the object is in frame by rendering a wide shot first, rather than
 placing a camera from bone coordinates and hoping.
+
+## §93 — Avatar audit: a checker, and the decisions it makes obvious
+
+Built `3d/avatar_check.py`, which imports each folder in `creature_asset/avatars/` and
+reports rig, materials, missing maps and a hair proxy -- so any new avatar can be
+validated in seconds instead of discovered on the render.
+
+Run against the current library (8 folders with an FBX):
+
+* **rigs are consistent**: 80 bones, 30 finger bones, body + head + opacity on every
+  model, 7.4k-9.2k triangles
+* **every model is missing 8-12 referenced maps** -- the specular and normal TGAs the FBX
+  points at were never shipped, which is the section 91 cause
+* **no body material has an alpha link**, despite `with_opacity_version` in the source
+  paths -- the untested hypothesis in section 92
+* **no model has hair geometry or a hair material** at all
+
+Two things the audit cannot tell you, both learned the hard way:
+
+* the hair proxy does not predict baldness.  `Female_Adult_07` scores 0.486 dark mass on
+  her head atlas and still renders completely bald, because the atlas paints that part of
+  her scalp as skin.  Hair has to be judged in a render.
+* wardrobe is in the atlas, not in the metadata; four of eight models passed the winter
+  check only by being rendered (`PAX_SLEEVES.png`).
+
+One bug found in my own tooling while writing it: in Blender 5 an image whose pixels read
+fine still reports `has_data == False`, so every texture measured as missing.  The audit
+now uses PIL.  **The same bug is in `avatars._hair_colour()`** -- it reads
+`img.has_data` and therefore always fell back to the default colour.  Left in place
+because hair generation is off (section 90), but it is a live bug for whoever revives it.
+
+`creature_asset/ASSET_AUDIT.md` carries the table and the four options for sourcing
+avatars, with a recommendation: more avatars in the same format (cheap, no code), and
+frame around heads and hands until then.
