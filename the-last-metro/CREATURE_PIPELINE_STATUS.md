@@ -2683,3 +2683,38 @@ two people, whatever else is done to it.
 That is an asset limit, not a code limit.  Colour tinting (section 72), poses,
 accessories and lighting can all be improved, but two models cannot be made to read
 as a crowd of ten without more suited characters.
+
+## §74 — Broadening the cast from two models to seven
+
+Section 24 kept every near figure in a suit because the casual textures were said to
+wear short sleeves.  That was taken on trust, so this time the body maps were
+**looked at**: all eight `body.jpg` files were pulled into one sheet and inspected.
+Five of the six casual models are long sleeved -- Male_04 a dark jacket, Female_01
+pink, Female_03 purple, Female_07 dark brown, Male_09 a denim jacket.  **Only
+`Male_Adult_01` is short sleeved.**
+
+Changes:
+
+* `NEAR_POOL = SUITED + long-sleeved casuals`, so everything inside 16 m now draws
+  from **seven unique models** instead of two
+* `Male_Adult_01` added to `CAST` (it existed on disk and was never cast)
+* `Male_Adult_01` excluded from the near pool and kept to the far platform
+
+Measured:
+
+| | before | after |
+|---|---|---|
+| near pool, unique models | 2 | **7** |
+| models drawn in a sample crowd(10) | 2 | **5** |
+
+s09 re-rendered (`creature_asset/FILM_PAX_CAST.png`): the carriage now holds a woman
+in a burgundy top, a figure in a dark jacket, and others behind them, where before
+it held the same suit twice plus a tint.
+
+Honest limits:
+
+* still nine avatar folders, seven cast, five usually on screen in a crowd of ten.
+  Better than two, not a crowd of strangers.
+* sleeves were checked on the **texture sheet**, not at full resolution in a close-up.
+  Worth one 720p frame before the master render.
+* posture is unchanged: the same cycled poses, arms mostly straight down.

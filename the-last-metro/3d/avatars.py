@@ -37,7 +37,7 @@ ALL = ["Male_Adult_04", "Male_Adult_09", "Business_Male_01", "Female_Adult_01",
 CAST = ["Business_Male_01", "Business_Female_02", "Business_Male_01",
         "Male_Adult_04", "Business_Female_02", "Male_Adult_09",
         "Female_Adult_01", "Business_Male_01", "Female_Adult_07",
-        "Female_Adult_03", "Business_Female_02"]
+        "Female_Adult_03", "Business_Female_02", "Male_Adult_01"]
 
 # The casual models wear short sleeves in the source textures.  That is invisible
 # at the far end of a platform and unforgivable in a close-up, so casting is
@@ -45,6 +45,15 @@ CAST = ["Business_Male_01", "Business_Female_02", "Business_Male_01",
 SUITED = [n for n in CAST if n.startswith("Business")]
 CASUAL = [n for n in CAST if not n.startswith("Business")]
 NEAR_SUITED_ONLY = 16.0     # metres from the camera end of the platform
+
+# Section 24 kept every near figure in a suit because the casual textures were said
+# to wear short sleeves.  Inspected: five of the six casual body maps are long
+# sleeved (Male_04 a dark jacket, Female_01/03/07 and Male_09 all covered to the
+# wrist).  Only Male_Adult_01 is short sleeved.  Casting from a two-model suited
+# pool made every close crowd a pair of twins, so the near pool now takes the
+# long-sleeved casuals as well and leaves Male_Adult_01 to the far platform.
+SHORT_SLEEVE = {"Male_Adult_01"}
+NEAR_POOL = SUITED + [n for n in CASUAL if n not in SHORT_SLEEVE]
 
 _CACHE = {}
 FACING = 0.0        # rig rest already looks down -Y (toward the film cameras)
@@ -896,7 +905,7 @@ def crowd(n=10, seed=3, length=40.0, xr=(-1.0, 2.6), yr=(5.0, None),
     out = []
     for i in range(n):
         y = rnd.uniform(yr[0], y1)
-        pool = SUITED if y < NEAR_SUITED_ONLY else SUITED + CASUAL
+        pool = NEAR_POOL if y < NEAR_SUITED_ONLY else SUITED + CASUAL
         nm = rnd.choice(pool)
         ch = spawn(nm, location=(rnd.uniform(*xr), y, 0.0),
                    yaw=FACING + rnd.choice([0.0, math.pi]) + rnd.uniform(-0.6, 0.6),
