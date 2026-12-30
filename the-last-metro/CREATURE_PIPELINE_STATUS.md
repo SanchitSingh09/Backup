@@ -4236,3 +4236,36 @@ worth remembering before treating any of these numbers as anatomical truth.
 
 Unchanged everywhere else: shoe containment **0 of 4184**, shirt 14/4940 (3.0 mm), trousers
 15/3256 (0.9 mm), seated hip 0.4850, low vertex −0.0004.
+
+## §110 — Smooth mask edges: refine the boundary, not the whole face
+
+§109 finished with a ragged lip border. The mask was a binary per-face test, so its edge could
+only ever be a staircase of whole faces. Two changes fix that:
+
+1. **The marks are now signed-distance fields**, not boxes: an ellipse for the vermilion
+   (19.4 mm half-width, 8.4 mm tall, centred 0.4 mm below the measured line), a 0.5 mm band for
+   the mouth line, and a 2.1 × 1.4 mm ellipse for each nostril.
+2. **`refine_mask_edge()`** subdivides only the faces within one face-length of *any* field's
+   boundary, three levels deep. The edge is cut at roughly 0.3 mm while the rest of the face
+   keeps the density it had — refining the whole box to that resolution would have cost
+   hundreds of thousands of faces.
+
+Measured on the resulting body: **45,507 faces** (from 13,378 at intake), of which 8,475 are
+vermilion. That is the price of a smooth mask edge, and it matters for a crowd: this is one
+face, and the adapative cost is concentrated at the edges, but the absolute number is 3.4× the
+base mesh.
+
+Two more corrections:
+
+* the dark material rendered **grey** at base 0.012 / roughness 0.55 — AgX lifts a 1 % surface
+  and a 0.55 roughness gives it a broad highlight. It is 0.006 / 0.90 now, and reads black.
+* the vermilion ellipse at 21.2 mm half-width reached **past the mouth's corners** — the dark
+  line ended before the pink did. 19.4 mm brings them together.
+
+Honest state: at figure scale this is the first mouth on this character that reads as a mouth —
+mouth line, upper and lower lip, corners. At 100 mm it is still an **ellipse**, not a lip
+shape; the crease band's lower edge is still stepped where the base mesh's own lip geometry
+occludes it; the nostrils are round dots rather than openings and sit slightly high on the
+alae; there is no philtrum; and the mouth's interior reads as a grey band.
+
+Unchanged: shoe containment **0 of 4184**, seated hip 0.4850, low vertex −0.0004.

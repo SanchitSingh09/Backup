@@ -670,7 +670,7 @@ def add_brows(obj, arm, eye_x, eye_z, colour_mat=None, name="mh_brows", n=15):
         made.append(bob)
     return made
 
-def refine_face(obj, x=0.034, z_lo=1.458, z_hi=1.582, y_max=-0.112, cuts=3):
+def refine_face(obj, x=0.034, z_lo=1.458, z_hi=1.582, y_max=-0.112, cuts=2):
     """Subdivide the face region so material masks stop looking like Lego.
 
     The base mesh's face is 5-8 mm per triangle.  Painted lips, a mouth line and nostrils all
@@ -725,27 +725,51 @@ def find_mouth_line(obj, x_limit=0.006, z_lo=1.470, z_hi=1.560, step=0.0015,
                 best = i
     return float(zs[best]) if best is not None else 1.521
 
-def add_lips(obj, mouth_pos=None, lip_mat=None, half_x=0.0212, front_y=-0.130,
-             name="mh_lips", dark_mat=None):
-    """Lips, mouth crease and nostrils, painted where the surface actually is.
+def _face_scale(f):
+    e = list(f.edges)
+    return sum(x.calc_length() for x in e) / max(1, len(e))
 
-    Three attempts at adding *geometry* failed and are worth recording, because the base
-    mesh already contains the anatomy:
 
-      * a raycast patch rendered as a striped pink band -- the face's facets are 5-10 mm, so a
-        grid inherits the facets and cuts in and out of the skin;
-      * two swept "lip" ellipses rendered as pink sausages laid on the chin, with a dark slot
-        between them, because they were placed around a mouth line measured at z 1.4955 which
-        is the *mentolabial* crease (chin), not the mouth;
-      * nostril discs rendered as light grey pills on the alae.
+def refine_mask_edge(bm, field, levels=2, factor=1.1):
+    """Subdivide only the faces that straddle a mask boundary.
 
-    What is actually wrong is the placement: `oris01` is at z 1.4907 and the mask was painted
-    around it, 30 mm below the lips the base mesh already has.  So: measure the mouth line,
-    paint the lip faces there, add a thin dark band for the crease, and paint the two nostrils
-    dark.  Returns (n_lip_faces, z_mouth).
+    Binary per-face masks inherit the mesh: a lip edge came out as a 2 mm staircase.  Cutting
+    the whole face four more times would multiply everything; refining only the faces within
+    one face-length of the boundary gives a ~0.3 mm edge for a few thousand extra faces.
     """
+    import bmesh as _bm
+    for _ in range(levels):
+        sel = []
+        for f in bm.faces:
+            if abs(field(f.calc_center_median())) < _face_scale(f) * factor:
+                sel.append(f)
+        if not sel:
+            break
+        edges = set()
+        for f in sel:
+            edges.update(f.edges)
+        _bm.ops.subdivide_edges(bm, edges=list(edges), cuts=1, use_grid_fill=True)
+        bm.faces.ensure_lookup_table()
+    return len(bm.faces)
+
+
+def add_lips(obj, mouth_pos=None, lip_mat=None, half_x=0.0194, front_y=-0.130,
+             name="mh_lips", dark_mat=None, levels=3):
+    """Lips, mouth crease and nostrils painted from signed-distance fields.
+
+    The masks used to be per-face tests against a box, which produced a staircase edge.  Now
+    each mark is a smooth field -- an ellipse for the vermilion, a band for the mouth line, an
+    ellipse for each nostril -- faces within one face-length of a field's boundary are refined
+    (~2 mm -> ~0.3 mm), and the material is assigned from the field at each face centre.
+
+    The base mesh has its own modelled lips; this only puts colour on them.  The mouth line is
+    measured (see find_mouth_line): `oris01` at z 1.4907 is 14 mm below the surface's actual
+    line, which is why the first version painted the chin.
+    """
+    import bmesh as _bm
     import math as _m
     z_m = find_mouth_line(obj)
+    lip_cy = -0.0004                      # a lip ellipse centred just below the line
     me = obj.data
     lip_slot = len(me.materials)
     me.materials.append(lip_mat)
@@ -753,38 +777,54 @@ def add_lips(obj, mouth_pos=None, lip_mat=None, half_x=0.0212, front_y=-0.130,
     if dark_mat is not None:
         dark_slot = len(me.materials)
         me.materials.append(dark_mat)
-    n_lip = 0
-    n_dark = 0
-    nostril = []
-    if dark_mat is not None:
-        import numpy as _np
-        co = _np.array([v.co[:] for v in me.vertices])
-        for sign in (-1, 1):
-            band = co[(co[:, 0] * sign > 0.004) & (np.abs(co[:, 0]) < 0.016)
-                      & (co[:, 2] > z_m + 0.044) & (co[:, 2] < z_m + 0.062) & (co[:, 1] < -0.135)]
-            if len(band):
-                k = band[:, 1].argmin()
-                nostril.append((float(band[k, 0]), float(band[k, 1]), float(band[k, 2])))
-    for poly in me.polygons:
-        c = poly.center
+
+    def f_lip(c):
+        if c.y > front_y:
+            return 1.0
+        dz = c.z - z_m - lip_cy
+        return (_m.sqrt((c.x / half_x) ** 2 + (dz / 0.0084) ** 2) - 1.0) * 0.0084
+
+    def f_crease(c):
         if c.y > front_y or abs(c.x) > half_x + 0.002:
-            continue
-        dz = c.z - z_m
-        if -0.0092 <= dz <= 0.0076:
-            # no philtrum exclusion: cutting a skin notch out of the upper lip reads as a
-            # white gap in the lip, not as a philtrum
-            if True:
-                poly.material_index = lip_slot
-                n_lip += 1
-                if abs(dz) < 0.0007 and abs(c.x) < 0.0215 and dark_slot is not None:
-                    poly.material_index = dark_slot        # the mouth line itself
-                    n_dark += 1
-                continue
-        if dark_slot is not None:
-            for nx, ny, nz in nostril:
-                if (((c.x - nx) / 0.0030) ** 2 + ((c.z - nz) / 0.0021) ** 2) < 1.0                         and c.y < -0.138:
-                    poly.material_index = dark_slot
-                    n_dark += 1
-                    break
+            return 1.0
+        return abs(c.z - z_m) - 0.0005
+
+    nostrils = []
+    co = [v.co for v in me.vertices]
+    for sign in (-1, 1):
+        band = [(v.co, v.index) for v in me.vertices
+                if v.co.x * sign > 0.004 and abs(v.co.x) < 0.016
+                and z_m + 0.040 < v.co.z < z_m + 0.056 and v.co.y < -0.135]
+        if band:
+            p = min(band, key=lambda t: t[0].y)[0]
+            nostrils.append((p.x, p.z))
+
+    def f_nostril(c):
+        if c.y > -0.138:
+            return 1.0
+        best = 1.0
+        for nx, nz in nostrils:
+            r = _m.sqrt(((c.x - nx) / 0.0021) ** 2 + ((c.z - nz) / 0.0014) ** 2)
+            best = min(best, (r - 1.0) * 0.0021)
+        return best
+
+    def f_all(c):
+        return min(f_lip(c), f_crease(c), f_nostril(c))
+
+    bm = _bm.new()
+    bm.from_mesh(me)
+    n_faces = refine_mask_edge(bm, f_all, levels=levels)
+    bm.faces.ensure_lookup_table()
+    n_lip = n_dark = 0
+    for f in bm.faces:
+        c = f.calc_center_median()
+        if dark_slot is not None and (f_crease(c) < 0.0 or f_nostril(c) < 0.0):
+            f.material_index = dark_slot
+            n_dark += 1
+        elif f_lip(c) < 0.0:
+            f.material_index = lip_slot
+            n_lip += 1
+    bm.to_mesh(me)
+    bm.free()
     me.update()
-    return n_lip, z_m
+    return n_lip, z_m, n_faces
