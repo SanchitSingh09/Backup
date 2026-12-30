@@ -3530,3 +3530,87 @@ that mismatch visible instead of silent, but it is not a fix.
 
 `avatar_check.py` now prints the rig convention and the mapping fraction per model, so a
 dropped-in folder is validated before it is ever posed.
+
+## §95 — CC0 humans: MakeHuman integration (stage 1-3 of 8)
+
+The user asked for autonomous asset sourcing (CC0 only), integration, calibration and
+replacement of the mannequins.  This is the first part of that: a working human builder
+from CC0 assets, not yet wired into the film.
+
+### Sourcing
+
+`makehumancommunity/makehuman` (GitHub, reachable from the sandbox).  Its `LICENSE.md`
+states the *assets* -- base mesh, proxies, targets, textures, clothes -- are
+**CC0 1.0 Universal**, and `LICENSE.ASSETS.md` is copied into
+`creature_asset/humans_base/` beside the data.  What was taken, 5.9 MB in total:
+
+| file | what it gives |
+|---|---|
+| `base.obj` | 19158 verts, quad body mesh, real hands with fingers, real facial topology |
+| `default.mhskel` | **163 bones**, 30 of them fingers; joints defined as vertex sets |
+| `default_weights.mhw` | CC0 skin weights, 139 bones, `[vertex, weight]` pairs |
+| `eyes/eyes.obj` + `eyes.mhclo` + `brown_eye.png` | eyeball geometry, fitting data, full-eye unwrap texture |
+| `targets/macrodetails/*.target` (8) | shape deltas for sex/age/ethnicity variation |
+
+The separate MakeHuman *system asset pack* (body skins, hair, clothes proxies) is **not on
+GitHub and not reachable**, so there are no body textures.  That is worked around, not
+solved: see the skin material below.
+
+### Builder (`3d/makehuman_src.py`)
+
+`build(variant=...)` parses the OBJ, blends target deltas, converts Y-up decimetres to
+Z-up metres with the feet on z=0 and the figure facing -Y, builds the armature by taking
+each bone's head/tail from the centroid of its joint vertices, and binds the CC0 weights.
+
+Measured on the build: **163 bones, 30 finger bones, 1.750 m tall, feet at 0.000,
+139 vertex groups, 13378 body faces** (the 5108 `joint-*` and `helper-tights` faces are
+excluded -- they are joint markers, not geometry).
+
+### Defects found and fixed during this stage
+
+1. **Eyeballs at the groin.**  `_to_blender` recentred each piece on its own minimum, so
+   the eyes slid down to the floor.  `z_offset` is now explicit and passed from the body.
+2. **Eyeballs inside the skull.**  The eye OBJ's own coordinates are *not* in the body's
+   frame.  `_parse_mhclo` now reads the proxy fitting data (`proxy vertex i sits on base
+   vertex mapping[i]`), which places the eyeballs exactly on MakeHuman's own `eye.L`/
+   `eye.R` bones -- verified numerically: fitted centre (±0.0308, -0.1310, 1.5733) vs
+   `eye.L` head (0.0308, -0.1245, 1.5733).
+3. **Eyes rendering as black slits.**  `add_eyes` never created a UV layer, so the iris
+   texture sampled a single dark pixel.  Fixed; the emissive test now shows the eyeballs
+   filling the lid openings exactly.
+4. **A pink stripe from hairline to chin.**  The lip mask used `MapRange` with
+   *From Min > From Max*.  Blender clamps the **output**, not the input, so the mask
+   evaluated to 1 over the whole face.  Found by rendering the base colour as emission.
+   `_maprange()` now raises on descending ranges and every mask is built from `_band()`
+   with ascending ranges only.
+5. **Specular blobs on the cheekbones.**  Hard highlights on a low-poly face.  Roughness
+   floor raised to 0.46; plainly visible as two faceted white patches before.
+6. **Red nose and chin.**  Subsurface at weight 0.22 with an 18 mm radius.  Reduced to
+   0.11 at 9 mm.
+
+### Where it stands, honestly
+
+**Works:** real human proportions; **real hands with fingers, knuckles and a thumb**
+(`MH_EYES_HAND.png` -- this is the defect that started the whole switch); a 163-bone rig
+with CC0 weights that deforms correctly (the bent-arm test moved the arm without tearing);
+varied body shapes from targets; eyeballs correctly fitted; hair geometry that exists and
+is bound to the head.
+
+**Does not work yet, and is visible in `MH_LOOK3.png`:**
+
+* **Hair reads as a bowl cut / helmet.**  It is a shell grown from the scalp faces with a
+  tapered offset and jittered edge, but the front boundary is still a horizontal line and
+  the solidified rim is a hard edge.  Not acceptable.
+* **Eyes read as dark almonds.**  Placement and texture are right; the lid opening is
+  narrow so mostly iris/pupil shows.  Anatomically correct, visually flat.
+* **No eyebrows or lashes** -- there is no geometry for them in the core assets.
+* **Skin is pale and flat**, and at this tone looks waxy again: object-space mottling is
+  doing little work at head-and-shoulders framing.
+* **No clothes** -- none in the core assets; the film's coat system has not been adapted
+  to this rig yet.
+* **Not integrated.**  `avatars.spawn()` still builds the old Rocketbox crowd.  Nothing in
+  the film has changed, no pose has been run on these rigs, and the bone-name mapping for
+  `upperarm01.L` / `lowerleg01.L` style names is **not yet added to `rigmap`**.
+
+That is stage 1-3 of the user's eight points.  Stages 4-8 (calibration, animation
+adaptation, crowd behaviour, replacement, comparison renders) are still to do.
