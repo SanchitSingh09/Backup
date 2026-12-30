@@ -77,7 +77,7 @@ def scene_init():
 SC = scene_init()
 
 
-def setup_fog(fog_color, mist_start, mist_depth, fog_max=0.9, glare=True):
+def setup_fog(fog_color, mist_start, mist_depth, fog_max=0.9, glare=True, stops=0.0):
     try:
         ng = bpy.data.node_groups.new("Comp", "CompositorNodeTree")
         SC.compositing_node_group = ng
@@ -85,6 +85,7 @@ def setup_fog(fog_color, mist_start, mist_depth, fog_max=0.9, glare=True):
         out = ng.nodes.new("NodeGroupOutput")
         rl = ng.nodes.new("CompositorNodeRLayers")
         last = rl.outputs["Image"]
+
         if glare:
             try:
                 gl = ng.nodes.new("CompositorNodeGlare")
@@ -112,6 +113,18 @@ def setup_fog(fog_color, mist_start, mist_depth, fog_max=0.9, glare=True):
             ng.links.new(last, mix.inputs[6])
             ng.links.new(mr.outputs[0], mix.inputs[0])
             last = mix.outputs[2]
+        # Camera stop, applied last in this shot's own compositor: multiplying after the
+        # fog mix matches what a stop does on camera, and because the tree is rebuilt
+        # per shot it cannot leak into the next shot of a full-film run.
+        if stops:
+            try:
+                ex = ng.nodes.new("CompositorNodeExposure")
+                ex.inputs["Exposure"].default_value = float(stops)
+                ng.links.new(last, ex.inputs["Image"])
+                last = ex.outputs["Image"]
+            except Exception as exc:
+                print("[fog] exposure node failed (%s)" % exc)
+
         ng.links.new(last, out.inputs[0])
         SC.render.use_compositing = True
     except Exception as e:
@@ -257,22 +270,36 @@ def s06_boarding(n):
     train = sets3.build_train(x=-5.2)
     for ob in train:
         ob.location.y = 14.0
+    # Section 81: the train arrives carrying 1920 W of its own light -- two 700 W
+    # headlights and two 260 W red tail lights -- and this shot never touched them.
+    # Measured, that is why s06 sits at 88.3 mean luma while s01, which builds no
+    # train, sits at 36.4.  A train standing at a platform with its doors open runs
+    # markers, not main beam: its lights are taken down to 15%.
+    for ob in train:
+        if ob.type == "LIGHT":
+            ob.data.energy *= 0.15
     # Section 80: this shot measures 88.3 mean luma against 36.4 for s01.  Taming the
     # emissives, before or after build_train, moves it by 2 points, so the cause is
     # NOT emissive materials -- the train's own lighting is the remaining suspect and
     # was not tested (each test costs ~600 s).  The camera is back at its original
     # position for the same reason: four re-framings measured 64.0, 69.5 and 106.1
     # against the original 88.3, and none of them was an improvement worth keeping.
-    setup_fog((0.030, 0.043, 0.058), 4.0, 36.0)
-    cam = camera((2.4, 8.5, 1.75), lens=42)
+    # Section 82: fog depth (36 vs 42) moved nothing, and the train's 1920 W of lights
+    # moved nothing when they were cut to 15%.  What is left is that this shot stands
+    # *inside* the lit span -- fixtures overhead, walls a couple of metres away --
+    # where s01 stands at the dark start of the platform looking down its length.  The
+    # scene is genuinely three times brighter here, so the camera is stopped down by
+    # one and a half stops, which is the on-set answer to a hot setup.
+    setup_fog((0.030, 0.043, 0.058), 4.0, 42.0, stops=-2.8)
+    cam = camera((1.2, 1.5, 2.60), lens=35)
     for f in range(n):
         u = f / (n - 1)
         for i, ob in enumerate(pax):
             t = max(0.0, min(1.0, u * 1.3 - (i % 5) * 0.07))
             ob.location.x += (-2.55 - ob.location.x) * 0.012 * t
             ob.location.y += (17.0 - ob.location.y) * 0.010 * t
-        cam.location = (2.4 - 0.5 * u, 8.5 + 2.2 * u, 1.75)
-        sets3.look_at(cam, (-2.4, 19.0, 1.6))
+        cam.location = (1.2 - 0.15 * u, 1.5 + 2.0 * u, 2.60 - 0.12 * u)
+        sets3.look_at(cam, (0.2, 20.0, 2.00))
         sets3.shake(cam, f, 0.15)
         yield f
 

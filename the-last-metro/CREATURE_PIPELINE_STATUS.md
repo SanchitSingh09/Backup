@@ -2978,3 +2978,53 @@ aisle with passengers walking away and fixtures overhead -- but it renders 106.1
 it is only usable once the train's light output is understood.
 
 s06 remains a **known grade break**: 88.3 against 36.4 for s01 and 34.7 for s02.
+
+## §81 — The train's lights: measured, then ruled out
+
+`build_train()` adds **four point lights totalling 1920 W** to the scene: two 700 W
+headlights at the front and two 260 W red tail lights at the rear.  They are part of
+the returned object list, so they move with the body when a shot repositions it --
+this was checked, because the first reading of them suggested the opposite.
+
+Ruling it out: s06 with the train's lights cut to **15%** rendered **108.5** mean luma
+against **106.1** undimmed.  The difference is inside the noise, so the train's lights
+are not what makes this shot three times brighter than the film.
+
+## §82 — What it actually was, and the fix
+
+After the train lights (§81) and the fog depth (36 -> 42, no change: 108.5 both times)
+were excluded, the remaining difference is **where the shot stands**.  s01 stands at
+the dark start of the platform (y -8) looking down its length, mostly through fog;
+s06 stands *inside* the lit span at y 1.5-3.5 with fixtures overhead and walls two
+metres away.  The setup really is about three times brighter here.
+
+The on-set answer to a hot setup is to stop down, so s06 now carries a **-2.8 stop**
+correction.  It is applied in the shot's own compositor (`setup_fog(..., stops=...)`
+adds an Exposure node after the fog mix) rather than through
+`scene.view_settings.exposure`, because the compositor tree is rebuilt per shot and a
+scene-level value would leak into every later shot of a full-film run.
+
+Ladder, all at 480x270/8 spp, same framing:
+
+| version | mean | contrast |
+|---|---|---|
+| original (pillar in frame) | 88.3 | 46.8 |
+| attempt C framing, unstoppped | 108.5 | 48.8 |
+| -2.8 stops, exposure applied **before** the fog mix | 29.5 | 26.2 |
+| -2.8 stops, exposure applied **after** the fog mix | **30.9** | **29.1** |
+| reference s01 / s02 | 36.4 / 34.7 | 37.0 / 35.1 |
+
+`creature_asset/FILM_S06_FIXED.png`.  88.3 -> 30.9, and the frame now holds an aisle
+with the boarding crowd walking away from camera instead of a pillar.
+
+Honest limits:
+
+* **contrast is flatter than the film**: 29.1 against 37.0 for s01, a 21% loss.  Two
+  and a half stops of global correction crushes this more than it should.
+* a **-2.5 stop** version would very likely land nearer the film's 36 mean, but it was
+  **not rendered**, so it is not claimed.
+* the stop is a correction applied over a scene that is genuinely too bright for this
+  shot.  The better fix is to look at why the same station reads at 106 here and 36 in
+  s01 with the same lights, fixtures and materials -- that is now six candidates
+  eliminated and none proven, and it should not be papered over with a stop
+  indefinitely.
