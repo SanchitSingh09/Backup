@@ -228,7 +228,7 @@ def build_station(length=70.0, detailed=True):
     lookdev.grade_world((0.005, 0.007, 0.012), 1.0, -0.25)
 
     # ------------------------------------------------------------- structure
-    box("floor", (0, cy, -0.1), (26, length, 0.2), P["concrete"])
+    box("floor", (0, cy, -0.1), (26, length, 0.2), P.get("floor", P["concrete"]))
     box("wall", (WALL_X, cy, 2.6), (0.4, length, 5.2), P["tile"])
     box("ceil", (0, cy, 5.15), (26, length, 0.3), P["concrete_dark"])
 

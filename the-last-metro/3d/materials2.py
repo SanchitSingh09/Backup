@@ -115,7 +115,7 @@ def _base(nodes):
 
 # ----------------------------------------------------------------- concrete
 def concrete(name="concrete", colour=(0.075, 0.072, 0.070), worn=0.6,
-             bump_scale=9.0, stain=0.5):
+             bump_scale=9.0, stain=0.5, traffic=0.0):
     """cast concrete: form-board seams, aggregate grain, dark seepage stains"""
     m, nodes, links = _new(name)
     b = _base(nodes)
@@ -148,6 +148,37 @@ def concrete(name="concrete", colour=(0.075, 0.072, 0.070), worn=0.6,
     h.inputs[2].default_value = 0.0
     links.new(pores.outputs["Distance"], h.inputs[0])
     _bump(nodes, links, b, h.outputs[0], strength=0.30, distance=0.012)
+
+    if traffic > 0.0:
+        # A station floor is walked on by thousands of people a day, and the concrete
+        # in the walking line is polished and streaked along the platform while the
+        # edges stay dusty.  Without this the floor was a flat slab with even mottling
+        # -- correct concrete, wrong evidence of use.
+        trail = nodes.new("ShaderNodeMapping")
+        trail.inputs["Scale"].default_value = (3.2, 0.30, 1.0)
+        links.new(vec, trail.inputs["Vector"])
+        tn = _noise(nodes, links, trail.outputs["Vector"], scale=6.0, detail=8,
+                    rough=0.62)
+        tmask = _ramp(nodes, links, tn.outputs["Fac"],
+                      [(0.50, (0, 0, 0)), (0.72, (1, 1, 1))])
+        # darker, smoother where it is worn; the mask is gated so the wear sits in
+        # streaks rather than darkening the whole slab
+        tgate = nodes.new("ShaderNodeMath")
+        tgate.operation = "MULTIPLY"
+        tgate.inputs[1].default_value = traffic * 0.30
+        links.new(tmask.outputs["Color"], tgate.inputs[0])
+        tcol = _mix(nodes, links, b.inputs["Base Color"].links[0].from_socket,
+                    (0.42, 0.41, 0.39), tgate.outputs[0], "MULTIPLY")
+        links.new(tcol, b.inputs["Base Color"])
+        rsock = nodes.new("ShaderNodeMath")
+        rsock.operation = "MULTIPLY"
+        rsock.inputs[1].default_value = -0.26 * traffic
+        links.new(tmask.outputs["Color"], rsock.inputs[0])
+        rout = nodes.new("ShaderNodeMath")
+        rout.operation = "ADD"
+        links.new(b.inputs["Roughness"].links[0].from_socket, rout.inputs[0])
+        links.new(rsock.outputs[0], rout.inputs[1])
+        links.new(rout.outputs[0], b.inputs["Roughness"])
     return m
 
 
@@ -481,6 +512,7 @@ def build_palette(worn=0.6):
     P["concrete"] = concrete("p_concrete", (0.082, 0.079, 0.076), worn=worn)
     P["concrete_dark"] = concrete("p_concrete_dark", (0.045, 0.045, 0.046),
                                   worn=worn, bump_scale=14)
+    P["floor"] = concrete("p_floor", (0.068, 0.066, 0.064), worn=worn, traffic=1.0)
     P["tile"] = tile("p_tile", (0.360, 0.376, 0.366), worn=worn)
     P["tile_warm"] = tile("p_tile_warm", (0.355, 0.320, 0.272), worn=worn)
     P["steel"] = metal("p_steel", (0.38, 0.40, 0.43), worn=worn)

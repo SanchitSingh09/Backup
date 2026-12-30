@@ -3149,3 +3149,46 @@ Point 6 state: tile now carries per-tile tone, glaze wear and vertical grime (ve
 visible at film exposure); fabric, rubber, plastic and leather now carry roughness
 variation (verified, subtle, invisible in the dark frames); **metal wear, glass
 smearing, concrete staining and any texture-level imperfection at 1:1 are untouched.**
+
+## §86 — The floor: traffic polish instead of a flat slab
+
+The platform floor is the largest lit surface in every station shot, and it was using
+the same generic concrete as the walls and ceiling: grain, blotches, pores and seepage
+stains, all of it **evenly distributed**.  Correct concrete, wrong evidence of use.
+
+Added `traffic=` to `concrete()` and a dedicated `P["floor"]` at 1.0, used by the
+station floor only:
+
+* **traffic polish** -- noise stretched (3.2, 0.30, 1.0) along the platform, gated by a
+  ramp so the wear sits in streaks instead of darkening the whole slab (darkening 0.30)
+* **polished roughness** -- the same mask pulls roughness down by 0.26, so the walked
+  line catches light and the edges stay dusty
+
+First attempt darkened the floor by 17% with no streak structure at all (the mask was
+open at 0.36 and multiplied at 0.55).  Re-gated to 0.50/0.72 and 0.30, which gives:
+
+| isolated A/B (film exposure) | mean | contrast |
+|---|---|---|
+| no traffic | 85.7 | 16.9 |
+| first attempt | 71.0 | 16.9 |
+| **gated** | 84.6 | **17.2** |
+
+The gated version reads as **fine directional streaks** in the surface with no loss of
+exposure -- `creature_asset/FILM_FLOOR_AB.png`.
+
+### In the shot
+
+s02 re-rendered (453 s, identical camera and seed to the committed frame):
+
+| | before | after |
+|---|---|---|
+| whole frame | 34.7 / 35.1 | 34.2 / 35.1 |
+| floor band (bottom third) | 31.9 / 22.6 | 31.1 / 22.0 |
+
+**4.4% of pixels changed by more than 3 levels.**  So the floor wear is real, subtle,
+and survives into the film frame without moving the grade -- contrast is unchanged at
+35.1 and the floor band drops 2%.
+
+Honest limit: at 480x270 with fog from 3 m, the streaks are close to the resolution
+limit.  They will read at 720p and in the wide shots where the floor fills more frame;
+they will not rescue a shot that is mostly dark.
