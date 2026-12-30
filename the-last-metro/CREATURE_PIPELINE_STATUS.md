@@ -3758,3 +3758,45 @@ against the actual grade, not against a neutral test light.
 
 Honest summary: this is the first state where the figure is presentably dressed rather
 than nude, and it is a long way from wardrobe.
+
+## §99 — Animation: mapping works, retargeting does not
+
+### What works
+
+MakeHuman aliases are in `rigmap`, ordered so that `spine01` beats `root` for the pelvis
+(the rig has a `root` bone at the floor, which would otherwise rotate the whole figure).
+`convention()` now detects `makehuman`.  Resolution: **20/20 bones on every model** --
+both the new MakeHuman rigs and the eight old FBX avatars, which still resolve 20/20.
+
+The new rig is measured as an **A-pose, 38 deg from vertical**; the old Bip01 rig rests in
+a **T-pose, 84.9 deg**.  The film's fixed shoulder rotation of `y=48` assumes the T-pose.
+
+### What failed, three ways
+
+Same `stand()` pose, old rig on the left, new rig on the right:
+
+1. **Euler change of basis** (`R_local = M^-1 R_world M`, plus a rest-pose correction on the
+   shoulders).  Result: **elbows bent inward, hands in front of the belly**, shoulders
+   bulging through the shirt.  Arm ended 7.1 deg from vertical against a target of about
+   48.  Numbers in one rig's local frame do not carry a pose to another rig, however the
+   axes are transformed.
+2. **Full world-matrix copy** (`pb.matrix = world`).  Result: **the figure exploded** --
+   limbs scattered across the frame.  Assigning a matrix copies its translation too, and
+   the MakeHuman bones are unconnected, so every bone slid off its parent.
+3. **Rotation-only copy**, keeping each bone's own head position and updating the view
+   layer between bones.  Result: **the figure tipped 90 degrees onto its face** with limbs
+   splayed -- the parent chain carries the source rig's orientation into the target, and
+   the two rigs' rest orientations differ by exactly that.
+
+So: the mapping layer is done and verified, and the animation is **not**.  Nothing in the
+film changed -- all three attempts are unused code paths, and the old Bip01 crowd renders
+as before (audit: 20/20 on all eight, unchanged).
+
+### What the next attempt should do instead
+
+Do it as a real retarget, not a copy: bake the Bip01 pose to a BVH/action on the source
+skeleton, then solve for the target's bone rotations with the hips as the only translated
+bone and the rest handled by per-bone calibration against a hand-posed reference.  The
+cheap alternative is to hand-author the three poses the film actually uses (stand, sit,
+idle) directly on this rig with measured joint angles, which is less general but would get
+a crowd standing and sitting correctly in a fraction of the time.
