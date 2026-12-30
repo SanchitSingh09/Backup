@@ -211,7 +211,40 @@ def _loft(foot, y_heel, y_toe, pad=0.007, pad_bottom=0.003):
         for i in range(SEGMENTS):
             k = (i + 1) % SEGMENTS
             faces.append((small[k], small[i], c) if flip else (small[i], small[k], c))
-    return verts, _fix_winding(verts, faces), outline
+    return verts, faces, outline, rings, [(pr[0], pr[1]) for pr in profiles]
+
+
+def _ridge(verts, faces, rings, centres, j0, j1, grow, ramp=0.30):
+    """Raise a band of rings outward, merging back into the surface at both ends.
+
+    Additive on purpose: the fit is verified against the foot and a raised welt, toe cap or
+    heel counter cannot break it, whereas cutting a groove into the last can.  The band
+    starts and ends on the existing ring indices, so the mesh stays closed.
+    """
+    span = max(j1 - j0, 1)
+    new_rings = {}
+    for j in range(j0 + 1, j1):
+        t = (j - j0) / float(span)
+        # plateau with steep ramps: a sine tent over 8 rings read as a soft swelling, not as
+        # a welt or a seam line
+        amount = grow * min(1.0, min(t, 1.0 - t) / max(ramp, 0.02))
+        cx, cz = centres[j]
+        idx = []
+        for vi in rings[j]:
+            x, y, z = verts[vi]
+            d = math.hypot(x - cx, z - cz)
+            if d < 1e-9:
+                idx.append(vi)
+                continue
+            verts.append((x + (x - cx) / d * amount, y, z + (z - cz) / d * amount))
+            idx.append(len(verts) - 1)
+        new_rings[j] = idx
+    order = [rings[j0]] + [new_rings[j] for j in sorted(new_rings)] + [rings[j1]]
+    for a, b in zip(order[:-1], order[1:]):
+        for i in range(len(a)):
+            k = (i + 1) % len(a)
+            faces.append((a[i], a[k], b[k], b[i]))
+    return verts, faces
 
 
 def _new_object(name, verts, faces, mat, arm, bone):
@@ -244,8 +277,18 @@ def build(obj, arm, upper_mat, sole_mat, side="L", collar=0.035, sole_thick=0.01
 
     ys = [p.y for p in foot]
     y_heel, y_toe = max(ys) + 0.004, min(ys) - 0.006
-    verts, faces, outline = _loft(foot, y_heel, y_toe, pad=pad, pad_bottom=pad_bottom)
+    verts, faces, outline, rings, centres = _loft(foot, y_heel, y_toe, pad=pad,
+                                                  pad_bottom=pad_bottom)
     z_floor = min(p.z for p in foot) - pad_bottom - 0.001
+
+    # Structure, all additive.  Ring 0 is the heel and ring SLICES-1 the toe.
+    verts, faces = _ridge(verts, faces, rings, centres, SLICES - 13, SLICES - 9, 0.0040,
+                          ramp=0.34)                                        # toe-cap seam
+    verts, faces = _ridge(verts, faces, rings, centres, 0, 7, 0.0035, ramp=0.30)  # heel counter
+    mid = SLICES // 2
+    verts, faces = _ridge(verts, faces, rings, centres, mid - 5, mid - 2, 0.0025,
+                          ramp=0.5)                                         # vamp seam
+    faces = _fix_winding(verts, faces)
     n_last = len(faces)          # the collar is appended after this and intersects the last,
                                  # which poisons a nearest-surface enclosure test
     last_verts = list(verts)
@@ -262,17 +305,24 @@ def build(obj, arm, upper_mat, sole_mat, side="L", collar=0.035, sole_thick=0.01
     else:
         ax, ay, r_ank = sum(p.x for p in foot) / len(foot), 0.0, 0.048
     z0, z1 = az - 0.050, az + collar
-    base, top = [], []
+    base, top, lip = [], [], []
     for i in range(SEGMENTS):
         t = 2 * math.pi * i / SEGMENTS
         c, sn = math.cos(t), math.sin(t)
         verts.append((ax + c * r_ank * 1.45, ay + sn * r_ank * 1.45, z0))   # flares into the last
         base.append(len(verts) - 1)
-        verts.append((ax + c * r_ank, ay + sn * r_ank, z1))
+        # elliptical cuff, dipping at the front the way a shoe opening does, with an inward
+        # folded lip so the top edge has thickness instead of being a paper rim
+        rx, ry = r_ank * 1.06, r_ank * 0.94
+        z_top = z1 - 0.012 * max(0.0, -sn)
+        verts.append((ax + c * rx, ay + sn * ry, z_top))
         top.append(len(verts) - 1)
+        verts.append((ax + c * rx * 0.86, ay + sn * ry * 0.86, z_top - 0.006))
+        lip.append(len(verts) - 1)
     for i in range(SEGMENTS):
         k = (i + 1) % SEGMENTS
         faces.append((base[i], base[k], top[k], top[i]))
+        faces.append((top[i], top[k], lip[k], lip[i]))
 
     upper = _new_object(name, verts, faces, upper_mat, arm, bone)
     upper["last_faces"] = n_last

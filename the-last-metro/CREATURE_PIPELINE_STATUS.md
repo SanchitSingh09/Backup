@@ -4008,3 +4008,31 @@ fit is measured and closed.
 The ankle height for the seated solve moved with the sole: the sole hangs 0.088 m below the
 ankle bone, so `mh_pose.sit(ankle_h=0.088)` puts the seated feet on the floor (lowest vertex
 −0.0005 m).
+
+## §103 — Shoe structure: a welt, a counter, a seam and a cuff
+
+The verified last from §102 was a featureless blob. Structure is now added to it, and every
+piece of it is **additive**: raised bands that merge back into the surface at both ends. The
+fit is verified against the foot, and additive geometry cannot break it — cutting grooves
+into the last could. Containment is unchanged at **0 of 4184** foot vertices outside.
+
+| feature | rings | height | profile |
+|---|---|---|---|
+| toe-cap seam | SLICES−13 … SLICES−9 | 4.0 mm | plateau, ramps over 34% |
+| heel counter | 0 … 7 | 3.5 mm | plateau, ramps over 30% |
+| vamp seam | mid−5 … mid−2 | 2.5 mm | plateau, ramps over 50% |
+| cuff | — | — | elliptical 1.06/0.94, front dip −12 mm, lip 14% inward and 6 mm down |
+
+**The one thing that had to change:** the first ridges used a sine tent over eight rings,
+and they rendered as *soft swellings* — you could see a bulge but not a seam. A plateau with
+steep ramps gives a line. A toe cap is a step across the shoe, not a mound on it.
+
+A side effect worth recording: excluding the feet from the trousers region (§102) also
+cleaned up the trousers' own fit — measured penetration fell from **389 of 7358** vertices
+(deepest 10.7 mm) to **15 of 3256** (deepest 0.9 mm), because the region no longer wraps the
+awkward toe geometry.
+
+Still missing, honestly: no laces, no tongue, no eyelets, no outsole pattern, and the vamp
+seam is barely visible at 0.6 m. The last remains chunky over the instep, there is no second
+material on the toe cap or heel counter, and nothing here is a real shoe shape — it is a
+smooth boot with three lines on it.
