@@ -110,14 +110,14 @@ def _pad_smooth(profiles, pad=0.007, pad_bottom=0.003):
     # Smooth in direction, not stepped.  Three discrete pad values with hard thresholds at
     # dz = +-0.35 put a discontinuity in the ring at four angles, and that rendered as four
     # longitudinal ridges running the whole length of the shoe.
-    per_dir = [pad * (0.35 + 0.95 * (0.5 + 0.5 * dz)) for _dx, dz in dirs]
+    per_dir = [pad * (0.55 + 0.55 * (0.5 + 0.5 * dz)) for _dx, dz in dirs]
     raw = [[max(0.0, r) for r in pr[2]] for pr in profiles]
     dil = []
     for j in range(n):
-        lo, hi = max(0, j - 4), min(n - 1, j + 4)
+        lo, hi = max(0, j - 2), min(n - 1, j + 2)
         dil.append([max(raw[k][i] for k in range(lo, hi + 1)) for i in range(SEGMENTS)])
     cur = [list(row) for row in dil]
-    for _ in range(8):
+    for _ in range(6):
         cur = [[(cur[max(0, j - 1)][i] + 2.0 * cur[j][i] + cur[min(n - 1, j + 1)][i]) / 4.0
                 for i in range(SEGMENTS)] for j in range(n)]
     for _ in range(3):
@@ -128,6 +128,14 @@ def _pad_smooth(profiles, pad=0.007, pad_bottom=0.003):
     # per-band peaks -- which *are* the toes -- so the shoe kept five lumpy ridges down its
     # length however much it was smoothed.  A constant offset preserves the smoothing exactly
     # while still guaranteeing the foot is enclosed.
+    # Shape is set by the envelope's own parameters, not by clamping radii afterwards: a
+    # per-vertex clamp onto raw supports is jagged wherever it binds, and multiplying the
+    # padded profile by a shape factor and clamping it rendered as corrugation (the clamp
+    # binds at every direction of the slices where the factor bites, so the ring collapses
+    # onto the raw support and every slice gets a different radius).
+    #   narrow dilation -> the tall ankle profile no longer leaks into the vamp (lower vamp)
+    #                  -> the narrow arch is no longer widened by its wide neighbours (waist)
+    #   up-weighted pad  -> less padding over the instep than at the sides
     lift = [max(raw[j][i] + per_dir[i] - cur[j][i] for j in range(n)) for i in range(SEGMENTS)]
     return [[cur[j][i] + max(lift[i], 0.0) for i in range(SEGMENTS)] for j in range(n)]
 
@@ -157,7 +165,7 @@ def _fix_winding(verts, faces):
     return out
 
 
-def _loft(foot, y_heel, y_toe, pad=0.007, pad_bottom=0.003):
+def _loft(foot, y_heel, y_toe, pad=0.007, pad_bottom=0.003, toe_ext=0.010):
     """The last: rings swept heel to toe, flat underside, capped at both ends."""
     profiles = _supports(foot, y_heel, y_toe)
     rads = _pad_smooth(profiles, pad=pad, pad_bottom=pad_bottom)
@@ -169,6 +177,8 @@ def _loft(foot, y_heel, y_toe, pad=0.007, pad_bottom=0.003):
     for j in range(SLICES):
         cx, cz, _r, dirs = profiles[j]
         y = y_heel + (y_toe - y_heel) * ((j + 0.5) / SLICES)
+        if j == SLICES - 1:
+            y -= toe_ext        # straight extension of the last slice: a longer toe box
         idx = []
         flat = []
         for i, (dx, dz) in enumerate(dirs):

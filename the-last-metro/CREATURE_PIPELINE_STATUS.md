@@ -4036,3 +4036,27 @@ Still missing, honestly: no laces, no tongue, no eyelets, no outsole pattern, an
 seam is barely visible at 0.6 m. The last remains chunky over the instep, there is no second
 material on the toe cap or heel counter, and nothing here is a real shoe shape — it is a
 smooth boot with three lines on it.
+
+## §104 — Pushing the last's shape, and the corrugation that taught me where shape lives
+
+Three asks: lower the vamp, narrow the waist, lengthen the toe box. The obvious way to do
+that — multiply the padded profile by a shape factor and clamp back to the raw supports —
+**rendered as corrugation**, a shoe made of ribs from heel to toe. The reason is worth
+keeping: the clamp binds across a whole ring wherever the factor bites, and every slice binds
+differently, so the ring collapses onto the jagged raw support and the smooth surface is gone.
+A shape pass on a radius profile is not local, because the profile is already the *result* of
+an envelope.
+
+Shape lives in the envelope's parameters instead:
+
+| change | before | after | effect |
+|---|---|---|---|
+| lengthwise dilation | ±4 slices (±27 mm) | ±2 slices | stops the tall ankle profile leaking forward into the vamp, and stops the wide ball widening the narrow arch |
+| up-direction pad | 1.30 × pad | 1.10 × pad | less padding over the instep than at the sides |
+| toe | capped at the last slice | last slice extended 10 mm | longer toe box |
+
+Containment stays **0 of 4184** because the per-direction lift guarantees it structurally:
+whatever the envelope does, every radius ends at least `raw + per_dir` for its direction. The
+sole's footprint grew with the toe box (y −0.204 vs −0.194).
+
+Seated pose unchanged in every measured number (hip 0.4850, lowest vertex −0.0005).
