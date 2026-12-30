@@ -25,6 +25,13 @@ usage:
 import bpy, os, math, random
 from mathutils import Euler, Vector
 
+try:
+    import rigmap
+except Exception:                      # blender running from another cwd
+    import sys as _sys
+    _sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import rigmap
+
 ROOT = "/home/user/Backup/the-last-metro/creature_asset/avatars"
 ALL = ["Male_Adult_04", "Male_Adult_09", "Business_Male_01", "Female_Adult_01",
        "Female_Adult_07", "Business_Female_02", "Male_Adult_01",
@@ -679,8 +686,8 @@ def tailored_coat(ch, rnd=None, style=0, bind=True):
     # sleeves from the posed bones, so a figure with a hand in a pocket or a
     # phone raised still gets a sleeve that goes where the arm went
     for side in ("L", "R"):
-        ua = arm.pose.bones.get("Bip01 %s UpperArm" % side)
-        fa = arm.pose.bones.get("Bip01 %s Forearm" % side)
+        ua = rigmap.bone(arm, "%s UpperArm" % side)
+        fa = rigmap.bone(arm, "%s Forearm" % side)
         if ua is None or fa is None:
             continue
         sh = arm.matrix_world @ ua.head
@@ -748,12 +755,23 @@ def tailored_coat(ch, rnd=None, style=0, bind=True):
 
 # --------------------------------------------------------------------- pose
 def _rot(arm, bone, x=0.0, y=0.0, z=0.0):
-    pb = arm.pose.bones.get(bone)
+    """Rotate a bone in the film's canonical limb frame: x swings, y spreads, z twists.
+
+    Names go through `rigmap`, so "Bip01 L UpperArm" means the same bone here and the
+    same limb on a Mixamo, Rigify or UE rig.  On a Bip01 rig the numbers pass through
+    unchanged, which is what keeps the current film identical (section 94).
+    """
+    pb = rigmap.bone(arm, bone)
     if pb is None:
         return None
     pb.rotation_mode = "XYZ"
-    pb.rotation_euler = Euler((math.radians(x), math.radians(y), math.radians(z)), "XYZ")
+    pb.rotation_euler = Euler(rigmap.local_euler(arm, _canon(bone), x, y, z), "XYZ")
     return pb
+
+
+def _canon(bone):
+    """'Bip01 L UpperArm' -> 'L UpperArm'"""
+    return bone[6:].strip() if bone.lower().startswith("bip01") else bone
 
 
 def _stance(arm, rnd):
@@ -997,7 +1015,7 @@ def add_hair(ch, rnd=None, colour=None):
     from the model's own texture, bound to the head bone so it follows the pose.
     """
     arm = ch["arm"]
-    pb = arm.pose.bones.get("Bip01 Head")
+    pb = rigmap.bone(arm, "Head")
     if pb is None:
         return None
     import bmesh

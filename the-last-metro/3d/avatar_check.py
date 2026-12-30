@@ -77,6 +77,18 @@ def check(folder):
     for a in arms:
         bones |= {b.name for b in a.data.bones}
     row["missing_bones"] = [b for b in REQUIRED_BONES if b not in bones]
+    # rigmap resolution: the film's pose library goes through this, so an unmapped bone
+    # is a limb that will silently never move (section 94)
+    try:
+        import rigmap
+        if arms:
+            mapping, unmapped = rigmap.resolve(arms[0])
+            row["convention"] = rigmap.convention(arms[0])
+            row["rest"] = rigmap.rest_status(arms[0])
+            row["unmapped"] = unmapped
+            row["mapped"] = len(mapping)
+    except Exception as exc:
+        row["convention"] = "rigmap error: %s" % exc
     row["bone_count"] = len(bones)
     row["finger_bones"] = sum(1 for b in bones if "Finger" in b)
 
@@ -133,8 +145,8 @@ def main():
     subs = sorted(d for d in glob.glob(os.path.join(folder, "*")) if os.path.isdir(d))
     rows = [check(d) for d in subs]
 
-    hdr = ("%-18s %-6s %-6s %-5s %-5s %-6s %-6s %-6s %-6s %s"
-           % ("avatar", "tris", "bones", "fing", "body", "head", "opac",
+    hdr = ("%-18s %-6s %-6s %-6s %-8s %-6s %-6s %-6s %-6s %s"
+           % ("avatar", "tris", "bones", "map", "rig", "body", "opac",
               "abody", "darkm", "issues"))
     print(hdr)
     print("-" * len(hdr))
@@ -151,10 +163,13 @@ def main():
             issues.append("little painted hair (bald risk)")
         if r.get("missing_image_nodes"):
             issues.append("%d maps missing" % r["missing_image_nodes"])
-        print("%-18s %-6s %-6s %-5s %-5s %-6s %-6s %-6s %-6s %s" % (
+        if r.get("unmapped"):
+            issues.append("%d bones unmapped" % len(r["unmapped"]))
+        print("%-18s %-6s %-6s %-6s %-8s %-6s %-6s %-6s %-6s %s" % (
             r["name"][:18], r.get("tris", "-"), r.get("bone_count", "-"),
-            r.get("finger_bones", "-"), "yes" if r.get("body") else "-",
-            "yes" if r.get("head") else "-", "yes" if r.get("opacity") else "-",
+            "%s/20" % r.get("mapped", "-"), r.get("convention", "-"),
+            "yes" if r.get("body") else "-",
+            "yes" if r.get("opacity") else "-",
             "yes" if r.get("alpha_on_body") else "-",
             r.get("head_dark_mass", "-"), "; ".join(issues) or "ok"))
 

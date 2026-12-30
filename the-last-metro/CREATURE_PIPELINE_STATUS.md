@@ -3480,3 +3480,53 @@ because hair generation is off (section 90), but it is a live bug for whoever re
 `creature_asset/ASSET_AUDIT.md` carries the table and the four options for sourcing
 avatars, with a recommendation: more avatars in the same format (cheap, no code), and
 frame around heads and hands until then.
+
+## §94 — Retarget layer: the pose library is no longer welded to Bip01
+
+The user chose to switch avatar libraries (section 93).  The asset itself has to be
+supplied -- I cannot fetch assets from here -- so the work done is the layer that decides
+whether a new library drops in or fights back.
+
+`3d/rigmap.py` maps the 20 canonical bones the film drives onto whatever a rig actually
+calls them, across Bip01, Mixamo, Rigify, UE and plain descriptive names, and reports:
+
+* `convention()` -- which family, from the bone names
+* `resolve()` -- canonical -> real name, plus what it could not find
+* `rest_status()` -- T-pose, A-pose or arms-down, measured from the upper-arm vector
+
+`avatars._rot()` and the sleeve/head/hair lookups now go through it.  `_rot` is the single
+choke point for the whole pose library, which is why this was a small change.
+
+### Verification
+
+1. **Bip01 regression**: the real rig, posed and rendered before and after the change --
+   **max channel difference 0**, so the current film is untouched.
+2. **Cross-convention test**: the same rig with *every* bone renamed to
+   `mixamorig:...` names, which keeps the geometry identical and simulates a Mixamo
+   library.  `convention()` returns `mixamo`, `resolve()` maps **20/20**, and the render
+   matches the Bip01 reference to a mean channel difference of **0.01 with 0.0% of pixels
+   differing**.
+
+### The bug that test caught in my own code
+
+`_norm()` strips the `bip01` prefix, so the first alias in every list (`bip01lclavicle`)
+could never match a normalised name.  The clavicles silently resolved to nothing **on the
+very rig the film uses**.  Aliases are now registered in both forms and the audit shows
+20/20 on all eight models.
+
+### The transform I removed
+
+I had also written `local_euler()` to re-express the film's rotation numbers in another
+rig's bone axes (a similarity transform).  On the renaming test -- same geometry, so the
+correct answer is known -- the pass-through gave **0.01 mean difference, 0.0% pixels**,
+while the transform shifted **32.3% of pixels at 14.87 mean**.  It was wrong and is gone;
+`local_euler()` is now a documented pass-through.
+
+**What is still genuinely unknown:** rest pose.  This library rests in a **T-pose, 85 deg
+from vertical** -- not the A-pose the code comments claimed -- and the pose library
+compensates with a fixed shoulder rotation (`y=48`).  A library resting in an A-pose needs
+a different base rotation, and only the real rig can calibrate it.  `rest_status()` makes
+that mismatch visible instead of silent, but it is not a fix.
+
+`avatar_check.py` now prints the rig convention and the mapping fraction per model, so a
+dropped-in folder is validated before it is ever posed.
