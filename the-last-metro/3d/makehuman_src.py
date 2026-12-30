@@ -384,6 +384,98 @@ def add_eyes(body_verts_raw, z_offset=None, name="mh_eyes"):
     return obj
 
 
+def add_lids(eye_centre, sign, skin_mat, lash_mat, r=0.0130, name="mh_lid",
+             psi_n=48, band_n=4):
+    """Upper and lower lids, built *on the eyeball's own surface* as an almond rim.
+
+    Measured, not assumed: the ball's front is at y -0.1375 while the face's own skin near
+    the eye reaches y -0.1655, so the ball sits behind the face plane inside its socket.  A
+    lid shell floating in front of the ball would be swallowed by the face.  What can be
+    seen is whatever lies on the ball's surface inside the socket opening -- so the lid is
+    an almond-shaped boundary drawn on that surface: skin covers everything outside the
+    almond, and a dark lash tube runs along the almond's edge.
+
+    The almond is not symmetric: 0.50 r up, 0.40 r down, 0.93 r to the corners, with
+    exponents that sharpen the corners the way a lid does.
+    """
+    import math as _m
+    cx, cy, cz = eye_centre
+
+    def rim_rho(psi):
+        s = _m.sin(psi)
+        return 0.93 - 0.43 * max(0.0, s) ** 1.4 - 0.53 * max(0.0, -s) ** 1.6
+
+    def pt(psi, rho):
+        depth = _m.sqrt(max(0.02, 1.0 - rho * rho))
+        return (cx + _m.cos(psi) * rho * r,
+                cy - depth * r,
+                cz + _m.sin(psi) * rho * r)
+
+    made = []
+
+    # skin: everything on the ball outside the almond
+    verts, faces = [], []
+    for k in range(psi_n):
+        psi = 2.0 * _m.pi * k / psi_n
+        rho0 = rim_rho(psi)
+        for j in range(band_n + 1):
+            rho = rho0 + (0.992 - rho0) * (j / float(band_n))
+            verts.append(pt(psi, rho))
+    for k in range(psi_n):
+        k2 = (k + 1) % psi_n
+        for j in range(band_n):
+            a = k * (band_n + 1) + j
+            c = k2 * (band_n + 1) + j
+            faces.append((a, a + 1, c + 1, c))
+    meshes = [(name + "_skin", verts, faces, skin_mat)]
+
+    # lash: a tube run along the almond's edge, thicker above than below
+    lv, lf = [], []
+    seg = 8
+    rings = []
+    for k in range(psi_n):
+        psi = 2.0 * _m.pi * k / psi_n
+        rho = rim_rho(psi)
+        p = pt(psi, rho * 1.005)
+        # local frame: outward from the centre, and along the rim
+        out = (p[0] - cx, p[2] - cz)
+        d = _m.hypot(out[0], out[1]) or 1.0
+        out = (out[0] / d, 0.0, out[1] / d)
+        tang = (-out[2], 0.0, out[0])
+        nrm = (-(p[0] - cx), 0.0, -(p[2] - cz))
+        nr = _m.hypot(nrm[0], nrm[2]) or 1.0
+        nrm = (nrm[0] / nr, 0.0, nrm[2] / nr)
+        rad = 0.00105 * (1.45 if _m.sin(psi) > 0 else 1.0)
+        ring = []
+        for q in range(seg):
+            t = 2.0 * _m.pi * q / seg
+            ox = _m.cos(t) * out[0] + _m.sin(t) * nrm[0]
+            oz = _m.cos(t) * out[2] + _m.sin(t) * nrm[2]
+            lv.append((p[0] + ox * rad, p[1], p[2] + oz * rad))
+            ring.append(len(lv) - 1)
+        rings.append(ring)
+    for k in range(psi_n):
+        a, b = rings[k], rings[(k + 1) % psi_n]
+        for q in range(seg):
+            q2 = (q + 1) % seg
+            lf.append((a[q], a[q2], b[q2], b[q]))
+    meshes.append((name + "_lash", lv, lf, lash_mat))
+
+    for mname, mv, mf, mat in meshes:
+        me = bpy.data.meshes.new("%s_%s" % (mname, "L" if sign > 0 else "R"))
+        me.from_pydata(mv, [], mf)
+        me.validate()
+        for poly in me.polygons:
+            poly.use_smooth = True
+        me.update()
+        if mat is not None:
+            me.materials.append(mat)
+        ob = bpy.data.objects.new(me.name, me)
+        bpy.context.scene.collection.objects.link(ob)
+        made.append(ob)
+    return made
+
+
 # ------------------------------------------------------------------ hair
 def skull_metrics(obj, brow_z):
     """Centre and radii of the cranium, measured from the mesh above the brow line."""
@@ -516,74 +608,87 @@ def add_hair(obj, arm, style="short", colour=(0.045, 0.032, 0.026),
     return hob
 
 
-def add_brows(obj, arm, eye_x, eye_z, colour_mat=None, name="mh_brows"):
-    """Eyebrows.  The core CC0 assets have no brow or lash geometry, and without them a
-    face reads as a mannequin however good the skin is.
+def add_brows(obj, arm, eye_x, eye_z, colour_mat=None, name="mh_brows", n=15):
+    """Eyebrows as a tapered tube raked onto the forehead by raycast.
 
-    Built as a short strip sampled *on* the face surface -- the first version used flattened
-    spheres offset 4 mm in front of the brow ridge and rendered as grey ovals hovering in
-    the air.
+    Earlier versions sampled the nearest mesh vertex to a target (x, z) and built a two-row
+    strip.  That broke as soon as the brow was moved down to its correct height: the nearest
+    vertex to a point just above the lid is sometimes on the socket rim and sometimes on the
+    brow ridge, and its y jumps by centimetres -- the strip rendered as dark shards floating
+    off the face (MH_FACE_LIDS.png, first attempt).  A raycast from in front of the face
+    always hits the same surface, and hands back the normal to sit on.
     """
-    me = obj.data
+    import math as _m
     made = []
     for sign in (-1, 1):
-        pts = []
-        N = 13
-        for k in range(N):
-            t = (k / (N - 1.0)) * 2.0 - 1.0               # -1 inner .. +1 outer
-            x = sign * (eye_x + t * 0.017)                # a little wider than the eye
-            z = eye_z + 0.020 - 0.004 * (t * t)           # arch
-            best = None
-            for v in me.vertices:
-                if abs(v.co.x - x) > 0.010:
-                    continue
-                if abs(v.co.z - z) > 0.012:
-                    continue
-                if v.co.y > -0.06:
-                    continue
-                d = abs(v.co.x - x) + abs(v.co.z - z)
-                if best is None or d < best[0]:
-                    best = (d, v.co.copy())
-            if best is None:
-                # widen the search rather than drop the point: a dropped point left a gap
-                # in the middle of the brow that rendered as two broken segments
-                for v in me.vertices:
-                    if abs(v.co.x - x) > 0.018 or abs(v.co.z - z) > 0.020:
-                        continue
-                    if v.co.y > -0.06:
-                        continue
-                    d = abs(v.co.x - x) + abs(v.co.z - z)
-                    if best is None or d < best[0]:
-                        best = (d, v.co.copy())
-            if best is not None:
-                c = best[1]
-                pts.append((c.x, c.y - 0.0012, c.z))
-        if len(pts) < 2:
+        pts, nrms = [], []
+        for k in range(n):
+            t = k / (n - 1.0)                        # 0 inner .. 1 outer
+            x = sign * (eye_x - 0.020 + t * 0.044)
+            z = eye_z + 0.0135 + 0.0042 * _m.sin(_m.pi * min(1.0, t * 1.05))
+            z -= 0.0045 * max(0.0, t - 0.62) / 0.38  # the tail drops at the outer end
+            hit, loc, nor, _idx = obj.ray_cast((x, -0.40, z), (0.0, 1.0, 0.0), distance=0.45)
+            if not hit or abs(loc.x) < 0.004:
+                continue                             # never across the midline
+            pts.append((loc.x, loc.y - 0.0004, loc.z))
+            nrms.append((nor.x, nor.y, nor.z))
+        if len(pts) < 3:
             continue
-        verts, faces = [], []
-        n_pts = len(pts)
-        for i, (x, y, z) in enumerate(pts):
-            # taper the ends: a strip of constant height reads as a staple
-            t = i / max(1, n_pts - 1)
-            h = 0.0013 + 0.0009 * math.sin(math.pi * t)
-            verts.append((x, y, z + h))
-            verts.append((x, y, z - h))
-        for i in range(n_pts - 1):
-            a = i * 2
-            faces.append((a, a + 1, a + 3, a + 2))
+        verts, faces, rings, seg = [], [], [], 6
+        for k, p in enumerate(pts):
+            t = k / (len(pts) - 1.0)
+            rad = 0.00040 + 0.00095 * _m.exp(-((t - 0.35) / 0.55) ** 2)
+            if k == 0 or k == len(pts) - 1:
+                rad *= 0.35
+            d = (0.0, 0.0, 1.0)
+            if 0 < k < len(pts) - 1:
+                a, b = pts[k - 1], pts[k + 1]
+                d = (b[0] - a[0], b[1] - a[1], b[2] - a[2])
+            L = _m.sqrt(d[0] ** 2 + d[1] ** 2 + d[2] ** 2) or 1.0
+            d = (d[0] / L, d[1] / L, d[2] / L)
+            nz = nrms[k]
+            u = (d[1] * nz[2] - d[2] * nz[1], d[2] * nz[0] - d[0] * nz[2],
+                 d[0] * nz[1] - d[1] * nz[0])
+            Lu = _m.sqrt(u[0] ** 2 + u[1] ** 2 + u[2] ** 2) or 1.0
+            u = (u[0] / Lu, u[1] / Lu, u[2] / Lu)
+            w = (d[1] * u[2] - d[2] * u[1], d[2] * u[0] - d[0] * u[2],
+                 d[0] * u[1] - d[1] * u[0])
+            ring = []
+            for q in range(seg):
+                a = 2.0 * _m.pi * q / seg
+                ca, sa = _m.cos(a), _m.sin(a)
+                verts.append((p[0] + (u[0] * ca + w[0] * sa) * rad,
+                              p[1] + (u[1] * ca + w[1] * sa) * rad,
+                              p[2] + (u[2] * ca + w[2] * sa) * rad))
+                ring.append(len(verts) - 1)
+            rings.append(ring)
+        for k in range(len(rings) - 1):
+            a, b = rings[k], rings[k + 1]
+            for q in range(seg):
+                q2 = (q + 1) % seg
+                faces.append((a[q], a[q2], b[q2], b[q]))
+        for ring, flip in ((rings[0], True), (rings[-1], False)):
+            c = (sum(verts[i][0] for i in ring) / seg,
+                 sum(verts[i][1] for i in ring) / seg,
+                 sum(verts[i][2] for i in ring) / seg)
+            verts.append(c)
+            ci = len(verts) - 1
+            for q in range(seg):
+                q2 = (q + 1) % seg
+                faces.append((ring[q2], ring[q], ci) if flip else (ring[q], ring[q2], ci))
         bme = bpy.data.meshes.new("%s_%s" % (name, "L" if sign > 0 else "R"))
         bme.from_pydata(verts, [], faces)
         bme.validate()
         for poly in bme.polygons:
             poly.use_smooth = True
         bme.update()
+        if colour_mat is not None:
+            bme.materials.append(colour_mat)
         bob = bpy.data.objects.new(bme.name, bme)
         bpy.context.scene.collection.objects.link(bob)
-        if colour_mat is not None:
-            bob.data.materials.append(colour_mat)
-        bob.parent = arm
         vg = bob.vertex_groups.new(name="head")
         vg.add(list(range(len(bme.vertices))), 1.0, "REPLACE")
+        bob.parent = arm
         bob.modifiers.new("Armature", "ARMATURE").object = arm
         made.append(bob)
     return made

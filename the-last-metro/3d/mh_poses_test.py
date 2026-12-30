@@ -68,8 +68,21 @@ vg.add(list(range(len(eyes.data.vertices))), 1.0, "REPLACE")
 eyes.parent = arm
 eyes.modifiers.new("Armature", "ARMATURE").object = arm
 
+# Lids and lashes: built on the eyeball's own surface as an almond rim (the ball sits
+# behind the face plane, so a floating shell would be swallowed by the face).
+lash = mm.lash_mat("mh_lash")
+lids = []
+for eye_lm, sgn in ((lm["eye"], 1), ((-lm["eye"].x, lm["eye"].y, lm["eye"].z), -1)):
+    lids.extend(mhs.add_lids(eye_lm, sgn, skin, lash, name="mh_lid%d" % sgn))
+for o in lids:
+    vg = o.vertex_groups.new(name="head")
+    vg.add(list(range(len(o.data.vertices))), 1.0, "REPLACE")
+    o.parent = arm
+    o.modifiers.new("Armature", "ARMATURE").object = arm
+
 mhs.add_hair(obj, arm, style="short", colour=(0.045, 0.032, 0.026), brow_z=lm["brow"].z)
-mhs.add_brows(obj, arm, lm["eye"].x, lm["brow"].z,
+# brows are placed from the EYE bone: the oculi02 bone put them 26.8 mm above the eye centre
+mhs.add_brows(obj, arm, lm["eye"].x, lm["eye"].z,
               colour_mat=mm.hair_mat("mh_brow_mat", colour=(0.038, 0.028, 0.022)))
 
 shirt = mc.build_garment(obj, arm, "shirt", offset=0.022, thickness=0.006,

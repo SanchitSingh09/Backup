@@ -249,3 +249,17 @@ def lip_mat(name, tone=(0.46, 0.31, 0.24)):
         bsdf.inputs["Subsurface Radius"].default_value = (0.010, 0.003, 0.002)
         bsdf.inputs["Subsurface Scale"].default_value = 0.006
     return mat
+
+
+def lash_mat(name="mh_lash", colour=(0.010, 0.008, 0.008), rough=0.42):
+    """Lash rim: near-black, slightly sheened.  This is the line that makes an eye read as
+    lidded rather than staring."""
+    import bpy
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    node = m.node_tree.nodes.get("Principled BSDF")
+    if node is not None:
+        node.inputs["Base Color"].default_value = (colour[0], colour[1], colour[2], 1.0)
+        node.inputs["Roughness"].default_value = rough
+    m.diffuse_color = (colour[0], colour[1], colour[2], 1.0)
+    return m

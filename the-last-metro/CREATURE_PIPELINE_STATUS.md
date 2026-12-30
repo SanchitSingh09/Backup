@@ -4144,3 +4144,51 @@ useful number is about 7 W from a grazing angle.
 
 Every measured number is unchanged: **0 of 4184** foot vertices outside the last, seated hip
 0.4850, low vertex −0.0004, standing ground shift −0.0098, sole z 0.0112..0.0251.
+
+## §108 — Lids, lashes and brows that sit where they belong
+
+### The eye: a lid has to be drawn on the ball, not around it
+
+Measured before building: the eyeball's front surface is at **y −0.1375** (centre `eye.L` =
+(0.0308, −0.1245, 1.5733), r 0.0130) while the face's own skin within 24 mm of the eye reaches
+**y −0.1655**. The ball therefore sits *behind* the face plane inside its socket, and a lid
+shell floating in front of it would be swallowed by the face.
+
+What can be seen is whatever lies on the ball's surface inside the socket opening. So the lid
+is an **almond boundary drawn on that surface**: skin covers everything on the ball outside the
+almond, and a dark lash tube (0.00105 m, 1.45× thicker above than below) runs along its edge.
+
+The almond is asymmetric, which is what makes it read as a lid rather than a keyhole:
+
+| direction | radius | exponent |
+|---|---|---|
+| to the corners | 0.93 r | — |
+| up | 0.50 r | 1.4 |
+| down | 0.40 r | 1.6 |
+
+The exponents sharpen the corners. Result: the staring ball became a lidded almond with a lash
+line, and the effect holds from the front and 3/4 (`MH_FACE_LIDS.png`).
+
+### The brows: the bone was wrong and the strip was fragile
+
+`oculi02` sits 6.8 mm above `eye.L`, and brows were placed 20 mm above *that* — **26.8 mm above
+the eye centre**, which read as painted on the forehead. A brow belongs just above the lid
+margin: now 12.5–16.7 mm above the eye centre, arched, with the tail dropping at the outer end.
+
+Moving them down is what exposed the second bug. The old brows sampled the nearest mesh vertex
+to each target (x, z) and built a two-row strip; just above the lid, the nearest vertex is
+sometimes on the socket rim and sometimes on the brow ridge, its y jumping by centimetres — the
+strip rendered as **dark shards floating off the face** (first `MH_FACE_LIDS.png`). They are now
+a **raycast-fitted tapered tube**: cast from y −0.40 straight back, take the hit point and
+normal, sweep a 6-sided tube radius 0.40 → 1.35 mm peaking at the inner third and pointed at
+both ends.
+
+`MH_FACE_LIDS.png` is the new face sheet: front, 3/4 and a 100 mm eye close-up.
+
+Honest state of the face: the lips are still a **material mask** on the base mesh — a thin upper
+lip and a hard lower edge, no philtrum, no lip volume. There are no nostril openings and no
+creases anywhere. The skin is flat and pale at 0.3 m, the ear is a flat paddle inherited from
+`base.obj`, and the brows read pale despite a dark colour because a 1.3 mm tube catches a lot
+of specular from a high rough-coat.
+
+Unchanged: shoe containment **0 of 4184**, seated hip 0.4850, low vertex −0.0004.
