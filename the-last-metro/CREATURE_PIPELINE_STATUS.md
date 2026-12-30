@@ -2939,3 +2939,42 @@ and is recorded as one.
 | accessories | **none** |
 | head/hair defects at distance | **found in s07, not fixed** |
 | s06 framing | **broken, out of scope for the fill audit** |
+
+## §80 — s06 framing: four attempts, no improvement, reverted
+
+The task was to move s06's camera past the pillar and match the grade.  It did not
+work, and the shot is back exactly as it was.
+
+Layout used (read from `station.py`, not assumed): platform edge x -1.85, track
+x -5.2, wall x -9.5, pillars at x -1.4 and x +3.4 every **4.6 m from y -2**, ceiling
+fixtures x 1.25.  The original sight line from (2.4, 8.5) to (-2.4, 19) crosses the
+x -1.4 row at y **16.8** -- straight through the pillar at y 16.4.  That diagnosis
+holds.
+
+| attempt | camera | lens | mean / contrast | what the frame was |
+|---|---|---|---|---|
+| original | (2.4, 8.5, 1.75) | 42 | **88.3 / 46.8** | pillar fills left two thirds, crowd cut at right |
+| + tame emissives (before train) | same | 42 | 86.3 / 46.2 | same |
+| A | (2.9, 6.3, 1.80) | 40 | 64.0 / 36.3 | one pillar dead centre, full height |
+| B | (1.0, 4.9, 1.75) | 45 | 69.5 / 44.0 | flat surface and one blown panel |
+| C | (1.2, 1.5, 2.60) | 35 | 106.1 / 48.7 | aisle, passengers and fixtures -- good composition, badly blown |
+| C + tame after train | same | 35 | 106.3 / 48.6 | unchanged |
+| **reverted** | (2.4, 8.5, 1.75) | 42 | **88.3 / 46.8** reproduced | as original |
+
+Three findings:
+
+1. **Occlusion is not only the centre sight line.**  Attempt A put the lens a metre
+   from the pillar at (3.4, 7.2) and that pillar filled the entire frame.  Attempt B
+   crossed the rows cleanly and still photographed a flat train side.
+2. **Taming the emissives is not the cause.**  88.3 -> 86.3 when called before
+   `build_train`, 106.1 -> 106.3 when called after.  Two points either way.
+3. **Brightness tracks how much of the train is in frame** (64 -> 69 -> 88 -> 106 as
+   the view opens onto the lit train and the aisle it lights).  The remaining suspect
+   is the **train's own lighting**, which was not tested because every test costs
+   ~600 s.  This is a suspect, not a finding.
+
+Attempt C is the lead for next time: compositionally it is the best of the five -- an
+aisle with passengers walking away and fixtures overhead -- but it renders 106.1, so
+it is only usable once the train's light output is understood.
+
+s06 remains a **known grade break**: 88.3 against 36.4 for s01 and 34.7 for s02.

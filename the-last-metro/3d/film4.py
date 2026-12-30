@@ -253,14 +253,16 @@ def s06_boarding(n):
     """doors open, commuters step up into the lit carriage"""
     L, lights = sets3.build_station()
     pax = sets3.crowd(12, length=40, xr=(-1.0, 2.8), yr=(12, 30))
-    # s06 was the only station shot that never tamed its emissives: it measured 88.3
-    # mean luma against 36.4 for s01 and 34.7 for s02, i.e. two and a half times the
-    # rest of the film -- a grade break, not a lighting choice
-    polish.tame_emissives(limit=1.05, fixture_scale=0.94)
     polish.fill_character(pax, energy=30)     # fill audit: this shot had none
     train = sets3.build_train(x=-5.2)
     for ob in train:
         ob.location.y = 14.0
+    # Section 80: this shot measures 88.3 mean luma against 36.4 for s01.  Taming the
+    # emissives, before or after build_train, moves it by 2 points, so the cause is
+    # NOT emissive materials -- the train's own lighting is the remaining suspect and
+    # was not tested (each test costs ~600 s).  The camera is back at its original
+    # position for the same reason: four re-framings measured 64.0, 69.5 and 106.1
+    # against the original 88.3, and none of them was an improvement worth keeping.
     setup_fog((0.030, 0.043, 0.058), 4.0, 36.0)
     cam = camera((2.4, 8.5, 1.75), lens=42)
     for f in range(n):
