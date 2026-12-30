@@ -4512,3 +4512,31 @@ Body is now **48,515 faces**, 9,333 of them lip. What is **not** fixed: the crea
 still stepped within ~1 mm of the midline, because the fold there is a real 1.2 mm deep V in
 the topology and a painted band cannot smooth a shadow. Making that edge clean means retopology
 of the lips, not another field.
+
+## §119 — The hairline: an angle, and a fade
+
+§117 called the hair a helmet. Two things made it one, and the first was not the boundary curve
+at all — it was that the boundary curve had **no x term**: `_hairline_z(y, ...)` ramps from the
+brow to the nape in `y` alone, so every x at a given depth got the same height. A straight
+horizontal line across the forehead, square corners at the temples, shelf under the ear. No
+amount of taper or normals work fixes a boundary that is mathematically a line.
+
+It is now a function of **angle around the head** — 0 at the front centre, 180 at the back — with
+ten knots: a peak at the centre, a widow's-peak rise just off it, receding temples at 60–74°,
+a sideburn dropping in front of the ear at 86°, and the nape at 180°, smoothstepped between.
+
+Then the second problem, which the first exposed: the shell's edge follows the **skull's face
+grid**. Projecting grid vertices onto a curve moves vertices, not edges, so the staircase became
+a torn sawtooth — visibly worse than the straight line it replaced. **A hairline cannot be cut
+out of this topology; it has to fade.** A per-vertex float ramps to zero across the hairline
+(with ±1.4 mm of noise so the fringe has tufts) and drives the material's alpha, so the hair
+dissolves into the skin. The shell now overlaps the curve by 10 mm to give the fade material to
+eat.
+
+Third, small: the shell's minimum offset was **0.6 mm**, and its wobble (±30 %) took it negative
+in places, dipping inside the skull and letting the pale scalp through as grey mottling — that
+is most of why the cap read as felt. Minimum is **1.6 mm** and the wobble is ±8 %. The strand
+mix was also lightening the hair by 1.9×; at 1.35× it reads as dark hair rather than grey.
+
+Visible in the front panel of `MH_FACE_MOUTH.png`: a soft, slightly uneven fringe over the brow,
+hair coming down at the temples, no rim, no straight edge anywhere.
