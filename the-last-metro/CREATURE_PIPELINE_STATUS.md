@@ -3800,3 +3800,42 @@ bone and the rest handled by per-bone calibration against a hand-posed reference
 cheap alternative is to hand-author the three poses the film actually uses (stand, sit,
 idle) directly on this rig with measured joint angles, which is less general but would get
 a crowd standing and sitting correctly in a fraction of the time.
+
+## §100 — Poses authored in world space, and what still looks wrong
+
+Section 99 left three failed retargets.  The chosen way forward was to hand-author the
+poses for this rig, and the key decision is *how*: not in Euler angles, but by **aiming each
+bone along a world-space direction** and solving the local rotation from the bone's own rest
+direction with a swing quaternion.  Bone rolls stop mattering, and the result can be checked
+by reading the bone's world direction back.
+
+`3d/mh_pose.py`: `stand()`, `sit()`, `idle(phase)`, plus `aim()`, `lift_pelvis()` and
+`report()`.
+
+### Verified by read-back, not by eye
+
+| pose | bone | requested | measured |
+|---|---|---|---|
+| stand | L UpperArm | (-0.16, -0.05, -1) | **(-0.158, -0.049, -0.986)** |
+| stand | L Thigh | (-0.045, -0.02, -1) | **(-0.045, -0.02, -0.999)** |
+| sit | L Thigh | (-0.10, -0.98, -0.10) | **(-0.101, -0.99, -0.101)** |
+| sit | L Calf | (-0.02, 0.06, -1) | **(-0.02, 0.06, -0.998)** |
+
+The one bug found this way: the first version applied the swing to identity instead of to
+the bone's rest orientation, so the arms pointed along **+Y** -- backwards -- while the
+render merely looked odd.  `report()` caught it in one pass.
+
+### What the renders show, honestly
+
+* **standing and idle read correctly** -- arms hang at the sides, weight on one leg, head
+  turned, feet flat.
+* **the shirt still bulges** at the chest and deltoids; at 0.015 m offset the offset-shell
+  approach cannot avoid that, because the offset is uniform over a body that is not.
+* **the soles are wrong**: added as bevelled boxes under each foot, they render as flat
+  black slabs sticking out past the toes, and look worse than no sole at all.
+* **the seated pose is not convincing**: thighs are horizontal (measured), but the figure
+  floats with no seat, and the hands still end up near the belly rather than resting on the
+  thighs.
+
+So: three poses exist, stand/idle are usable, seated is not, and the feet are worse than
+before the sole was added.

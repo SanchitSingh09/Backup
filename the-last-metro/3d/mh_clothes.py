@@ -211,3 +211,49 @@ def build_garment(obj, arm, region, offset=0.010, thickness=0.006, name=None,
     gob.parent = arm
     gob.modifiers.new("Armature", "ARMATURE").object = arm
     return gob
+
+
+def add_sole(obj, arm, mat, thickness=0.022, inset=0.004, name="mh_sole"):
+    """A slab under each foot, so footwear reads as a shoe and not a leather sock.
+
+    The offset-shell shoe follows the foot exactly, which at any distance looks like a
+    latex foot: the silhouette is a bare foot.  A sole gives the one thing a shoe has that
+    a foot does not -- a flat, thick bottom edge.
+    """
+    me = obj.data
+    arm.data.bones  # noqa: keep the armature referenced
+    near = nearest_bone_map(obj, arm)
+    groups = {"L": [], "R": []}
+    for fi, (bname, _d) in near.items():
+        if bname.startswith(("foot", "toe")):
+            side = "L" if bname.endswith(".L") else "R"
+            groups[side].append(fi)
+    made = []
+    for side, faces in groups.items():
+        if not faces:
+            continue
+        pts = []
+        for fi in faces:
+            for vi in me.polygons[fi].vertices:
+                pts.append(me.vertices[vi].co.copy())
+        if not pts:
+            continue
+        xs = [p.x for p in pts]; ys = [p.y for p in pts]
+        x0, x1 = min(xs) - inset, max(xs) + inset
+        y0, y1 = min(ys) - inset, max(ys) + inset
+        bpy.ops.mesh.primitive_cube_add(size=1.0, location=((x0 + x1) / 2, (y0 + y1) / 2,
+                                                           thickness / 2))
+        sole = bpy.context.active_object
+        sole.name = "%s_%s" % (name, side)
+        sole.scale = ((x1 - x0), (y1 - y0), thickness)
+        bev = sole.modifiers.new("Bevel", "BEVEL")
+        bev.width = 0.008
+        bev.segments = 3
+        if mat is not None:
+            sole.data.materials.append(mat)
+        sole.parent = arm
+        vg = sole.vertex_groups.new(name=("foot.%s" % side))
+        vg.add(list(range(len(sole.data.vertices))), 1.0, "REPLACE")
+        sole.modifiers.new("Armature", "ARMATURE").object = arm
+        made.append(sole)
+    return made
