@@ -4540,3 +4540,12 @@ mix was also lightening the hair by 1.9×; at 1.35× it reads as dark hair rathe
 
 Visible in the front panel of `MH_FACE_MOUTH.png`: a soft, slightly uneven fringe over the brow,
 hair coming down at the temples, no rim, no straight edge anywhere.
+
+### §119b — Confirmed in the shot that found it
+
+Re-rendering `s25` (720p, 6 spp, 287 s and 176 s per frame) with the new hair: the head at
+350 px now has a **soft, uneven fringe** over the brow, hair covering the temples and coming
+down behind the ear, and no straight edge or rim anywhere. `MH_CLOSEUP.png` is the updated
+sheet. What remains cap-like is the crown's **silhouette**, not its edge: a single shell with
+±8 % wobble is still a smooth dome, and giving it a broken outline means actual hair strands or
+several shells, neither of which is a boundary-curve problem.
