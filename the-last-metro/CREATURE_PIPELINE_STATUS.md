@@ -2798,3 +2798,31 @@ What the picture actually shows, without flattery:
 
 So the crowd is now **correctly dressed and no longer identical**, and still reads as
 dark silhouettes.  That is the honest state of point 4 at this exposure.
+
+## §77 — s02 never had a passenger fill light
+
+Checking the shot rather than guessing: `s02` built the crowd and lit the room, but
+`polish.fill_character()` was **never called** in it, while s01 uses 60 W and s03
+26 W.  That is why the passengers were silhouettes -- not exposure, not grading, just
+a missing light.
+
+Added `polish.fill_character(pax, energy=45)` to s02, tunable through `LMM_PAX_FILL`.
+
+Measured on the same frame index before and after (`FILM_PAX_S02.png` vs
+`FILM_PAX_S02_LIT.png`, identical framing and identical crowd seed):
+
+| region | before | after | change |
+|---|---|---|---|
+| whole frame mean / contrast | 32.5 / 36.0 | 34.7 / 35.4 | +7% / -1.7% |
+| passenger band mean / contrast | 26.9 / 31.4 | 29.7 / 31.2 | **+10%** / **-0.6%** |
+
+The faces now carry a catchlight and the jacket edges separate from the background;
+the contrast cost is under one percent, so the grade is intact.  Render 463 s.
+
+Honest limits:
+
+* the lift is modest in numbers (+2.8 on the band).  The visual change is larger than
+  the metric because what changed is the highlight on the faces, not the average.
+* 45 W was a judgement call, not a search; 60 W would lift more and start to flatten.
+* only s02 was changed.  s05-s07 and the carriage shots have their own fills at
+  14-22 W and were not re-examined this round.

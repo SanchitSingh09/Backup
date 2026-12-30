@@ -170,7 +170,10 @@ def s01_platform_wide(n):
 def s02_platform_detail(n):
     """low angle along the bench and the dead lamp"""
     L, lights = sets3.build_station()
-    sets3.crowd(6, length=26, xr=(0.4, 2.6), yr=(10, 22))
+    pax = sets3.crowd(6, length=26, xr=(0.4, 2.6), yr=(10, 22))
+    # the passengers were near-silhouettes here: no fill light was ever added to this
+    # shot, unlike s01 (60 W) and s03 (26 W)
+    polish.fill_character(pax, energy=float(os.environ.get("LMM_PAX_FILL", "45")))
     setup_fog((0.030, 0.043, 0.058), 3.0, 30.0)
     cam = camera(lens=55)
     for f in range(n):
