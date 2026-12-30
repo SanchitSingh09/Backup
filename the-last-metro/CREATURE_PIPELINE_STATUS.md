@@ -4381,3 +4381,37 @@ outline, a mitten.
 
 Unchanged: shoe containment **0 of 4184**, body 45,121 faces, seated hip 0.4850, low vertex
 −0.0004.
+
+## §115 — The character is in the film
+
+`avatars.spawn_makehuman()` builds the whole pipeline inside the film and returns the same char
+dict `spawn()` does: base mesh, skin with mottling and reddening/gloss attributes, lips and mouth
+line, lids with lash lines, eyes, brows, hair, nails, knuckle ridges, shirt, trousers and the
+lace-up shoes, posed by `mh_pose` and grounded. `LMM_PAX_MH=1` appends one figure to
+`avatars.crowd()`, and `update_crowd()` **skips it** — the Rocketbox idle writes bones this rig
+does not have.
+
+It is appended **after** `_dress_all`, so it keeps its own clothes and gets no coat: the coat
+builder measures Rocketbox joints. That is a wardrobe decision to make deliberately, not a bug.
+
+Measured on the first frame (`MH_IN_FILM.png`, s02 frame 1, 720p, 4 spp):
+
+* the figure is **in the shot, grounded, posed and dressed** — 11 parts, 4 shoe objects;
+* **its height is 1.678 m** against the Rocketbox templates' 1.869 m. It stands closer to camera
+  in this frame so it reads tall, but it is ~10 % shorter than the crowd it stands in;
+* at this light level **the face loses its features**: eyes, lids and lips are there and cannot
+  be seen. The worst offender at 720p is the **hair**, which reads as a cap with a hard hairline
+  straight across the forehead;
+* the **hands read bright**: pale skin plus the nail material makes them lighter than every
+  Rocketbox passenger's hands in the frame.
+
+Cost: the figure adds about 50 s to the film's build. Rendering s02 at 1280×720, 4 spp, two
+frames took **279 s and 162 s**.
+
+Also recorded because it cost a run: `LMM_FRAMES_PER_SHOT=1` crashes s02 with
+`ZeroDivisionError` at `u = f / (n - 1)`. Pre-existing, unrelated to this work, but the shot
+needs at least two frames.
+
+So: the integration is real and the figure holds up in fog and grade. What it does **not** yet
+do is survive the light — the face detail from §108–§113 is invisible at this exposure, and the
+hairline is the thing that would give it away first.

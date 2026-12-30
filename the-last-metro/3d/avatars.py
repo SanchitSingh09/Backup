@@ -1114,6 +1114,111 @@ def _tint_body(ch, colour, rnd=None):
     return n
 
 
+
+
+def _flat(name, colour, rough=0.85):
+    """Plain Principled material for the MakeHuman wardrobe."""
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    bsdf = m.node_tree.nodes.get("Principled BSDF")
+    if bsdf is not None:
+        bsdf.inputs["Base Color"].default_value = (colour[0], colour[1], colour[2], 1.0)
+        bsdf.inputs["Roughness"].default_value = rough
+    m.diffuse_color = (colour[0], colour[1], colour[2], 1.0)
+    return m
+
+def spawn_makehuman(location=(0, 0, 0), yaw=0.0, seated=False, name="mh_pax",
+                    dress=True):
+    """The MakeHuman figure as a crowd member, built by the 3d/mh_* pipeline.
+
+    Everything from §40 onwards: the base mesh, skin with mottling and reddening zones, lips
+    and mouth line, lids with lash lines, eyes, brows, hair, nails and knuckle ridges, shirt,
+    trousers and the lace-up shoes from §102-107 -- posed by mh_pose and standing on the floor.
+
+    It returns the same char dict `spawn()` does, with `mh` set so `update_crowd` leaves it
+    alone, and it deliberately does NOT go through `_dress_all` in `crowd()`: it already wears
+    its own clothes, and the coat builder measures Rocketbox joints that this rig does not have.
+    """
+    import makehuman_src as mhs
+    import mh_materials as mm
+    import mh_clothes as mc
+    import mh_shoes as ms
+    import mh_pose as mp
+
+    bpy.ops.object.empty_add(type="PLAIN_AXES", location=location, rotation=(0, 0, yaw))
+    anchor = bpy.context.object
+    anchor.name = name + "_anchor"
+
+    raw = mhs._parse_obj(os.path.join(mhs.DATA, "base.obj"))[0]
+    obj, arm = mhs.build(None, name)
+    arm.parent = anchor
+    arm.matrix_parent_inverse.identity()
+    lm = mhs.landmarks(arm)
+
+    skin = mm.skin_mat(name + "_skin", eye_z=lm["eye"].z, mouth_z=lm["mouth"].z,
+                       brow_z=lm["brow"].z)
+    obj.data.materials.append(skin)
+    mhs.add_red_zones(obj, arm, name=name + "_red", gloss_name=name + "_gloss")
+    dark = mm.lash_mat(name + "_dark", colour=(0.006, 0.004, 0.004), rough=0.90)
+    mhs.add_lips(obj, None, mm.lip_mat(name + "_lips", tone=(0.33, 0.20, 0.18)),
+                 dark_mat=dark, name=name + "_lips")
+    eyes = mhs.add_eyes(raw, name=name + "_eyes")
+    eyes.data.materials.append(mm.eye_mat(name + "_eye",
+                                          os.path.join(mhs.DATA, "eyes", "brown_eye.png")))
+    vg = eyes.vertex_groups.new(name="head")
+    vg.add(list(range(len(eyes.data.vertices))), 1.0, "REPLACE")
+    eyes.parent = arm
+    eyes.modifiers.new("Armature", "ARMATURE").object = arm
+
+    parts = [eyes]
+    for eye_lm, sgn in ((lm["eye"], 1), ((-lm["eye"].x, lm["eye"].y, lm["eye"].z), -1)):
+        parts.extend(mhs.add_lids(eye_lm, sgn, skin, mm.lash_mat(name + "_lash%d" % sgn),
+                                  name=name + "_lid%d" % sgn))
+    for o in parts[1:]:
+        vg = o.vertex_groups.new(name="head")
+        vg.add(list(range(len(o.data.vertices))), 1.0, "REPLACE")
+        o.parent = arm
+        o.modifiers.new("Armature", "ARMATURE").object = arm
+
+    mhs.add_hair(obj, arm, style="short", colour=(0.045, 0.032, 0.026), brow_z=lm["brow"].z)
+    mhs.add_brows(obj, arm, lm["eye"].x, lm["eye"].z,
+                  colour_mat=mm.hair_mat(name + "_brow", colour=(0.038, 0.028, 0.022)))
+    mhs.add_hand_details(obj, arm, mm.nail_mat(name + "_nail"), skin, name=name + "_hand")
+
+    if dress:
+        shirt = mc.build_garment(obj, arm, "shirt", offset=0.022, thickness=0.006,
+                                 name=name + "_shirt",
+                                 mat=_flat(name + "_shirt_mat", (0.075, 0.082, 0.092)),
+                                 trim_bones=(), z_bounds=(0.97, 1.60), smooth=(0.5, 6, 5),
+                                 min_dist=0.013)
+        trous = mc.build_garment(obj, arm, "trousers", offset=0.016, thickness=0.008,
+                                 name=name + "_trousers",
+                                 mat=_flat(name + "_trs_mat", (0.040, 0.042, 0.048)),
+                                 z_bounds=(0.0, 1.05), smooth=(0.5, 0, 1), min_dist=0.0)
+        parts.extend([o for o in (shirt, trous) if o])
+        shoes = ""
+        try:
+            sh = ms.build_all(obj, arm,
+                              _flat(name + "_shoe", (0.022, 0.022, 0.025), 0.45),
+                              _flat(name + "_sole", (0.016, 0.015, 0.015), 0.80),
+                              name=name + "_shoe")
+            parts.extend([o for v in sh.values() for o in v if o])
+            shoes = "%d" % sum(len([o for o in v if o]) for v in sh.values())
+        except Exception as exc:
+            print("[mh] shoes failed (%s)" % exc)
+
+    if seated:
+        mp.sit(arm, lean=4.0, head_turn=0.0, hand_lift=0.0, hand_forward=0.0)
+    else:
+        mp.stand(arm, lean=2.0, weight=1.0)
+    mp.ground(arm, target=0.0)
+    bpy.context.view_layer.update()
+    print("[mh] spawned %s at %s, %d parts, shoes %s, height %.3f"
+          % (name, tuple(round(float(v), 2) for v in location), len(parts), shoes or "-",
+             obj.dimensions.z if hasattr(obj, "dimensions") else 0.0))
+    return dict(name=name, arm=arm, mesh=obj, root=anchor, anchor=anchor,
+                phase=0.0, style="makehuman", seated=seated, mh=True, parts=parts)
+
 def crowd(n=10, seed=3, length=40.0, xr=(-1.0, 2.6), yr=(5.0, None),
           names=None, poses=("stand", "wait", "look", "stand", "look", "phone"),
           scale_r=(0.94, 1.06), **kw):
@@ -1137,7 +1242,16 @@ def crowd(n=10, seed=3, length=40.0, xr=(-1.0, 2.6), yr=(5.0, None),
         pose(ch, cycle[i % len(cycle)], rnd)
         ch["fidget"] = rnd.uniform(0.7, 1.5)
         out.append(ch)
-    return _dress_all(out, rnd)
+    out = _dress_all(out, rnd)
+    if os.environ.get("LMM_PAX_MH") == "1":
+        # One MakeHuman figure among the Rocketbox crowd, dressed by its own pipeline rather
+        # than by _dress_all (which measures Rocketbox joints).
+        try:
+            y = min(y1, yr[0] + 1.5)
+            out.append(spawn_makehuman(location=(xr[0] + 0.45, y, 0.0), yaw=FACING))
+        except Exception as exc:
+            print("[pax] makehuman spawn failed (%s)" % exc)
+    return out
 
 
 def crowd_seated(n=8, seed=5, length=18.0, origin=(0, 0, 0), names=None, **kw):
@@ -1165,6 +1279,10 @@ def crowd_seated(n=8, seed=5, length=18.0, origin=(0, 0, 0), names=None, **kw):
 def update_crowd(chars, t):
     chars = resolve(chars)
     for c in chars:
+        # the MakeHuman figure is posed by mh_pose, not by the Rocketbox bone set: driving it
+        # with the Rocketbox idle would write to bones it does not have
+        if c.get("mh"):
+            continue
         idle(c, t)
 
 
