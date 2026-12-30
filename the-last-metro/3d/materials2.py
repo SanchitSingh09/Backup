@@ -392,8 +392,8 @@ def build_palette(worn=0.6):
     P["concrete"] = concrete("p_concrete", (0.082, 0.079, 0.076), worn=worn)
     P["concrete_dark"] = concrete("p_concrete_dark", (0.045, 0.045, 0.046),
                                   worn=worn, bump_scale=14)
-    P["tile"] = tile("p_tile", (0.255, 0.272, 0.268), worn=worn)
-    P["tile_warm"] = tile("p_tile_warm", (0.30, 0.255, 0.205), worn=worn)
+    P["tile"] = tile("p_tile", (0.360, 0.376, 0.366), worn=worn)
+    P["tile_warm"] = tile("p_tile_warm", (0.355, 0.320, 0.272), worn=worn)
     P["steel"] = metal("p_steel", (0.38, 0.40, 0.43), worn=worn)
     P["steel_dark"] = metal("p_steel_dark", (0.10, 0.105, 0.115), worn=worn,
                             rough=0.5)

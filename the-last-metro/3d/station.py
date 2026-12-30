@@ -354,6 +354,20 @@ def build_station(length=70.0, detailed=True):
         M2.sign("fire_m", (0.55, 0.10, 0.08), 0.15, 0.4))
     box("clock", (1.25, 9.0, 4.35), (0.5, 0.06, 0.5), P["plastic_cream"],
         rot=(0, math.pi / 2, 0))
+    # the platform read as an empty corridor.  A station in use has clutter: a
+    # vending bank, a ticket machine, timetable cases on the wall.
+    box("vend", (3.55, 24.5, 0.95), (0.95, 1.95, 1.90), P["steel_dark"], bevel=0.02)
+    box("vend_face", (3.06, 24.5, 1.10), (0.08, 1.70, 1.30),
+        M2.sign("vend_m", (0.66, 0.74, 0.88), 1.0, 0.35))
+    box("vend_base", (3.55, 24.5, 0.05), (1.00, 2.00, 0.10), P["steel_dark"])
+    box("tvm", (3.50, 30.0, 0.80), (0.62, 1.05, 1.60), P["steel_dark"], bevel=0.02)
+    box("tvm_face", (3.18, 30.0, 1.05), (0.06, 0.72, 0.62),
+        M2.sign("tvm_m", (0.30, 0.42, 0.58), 1.4, 0.3))
+    for i in range(3):
+        y = 15.0 + i * 9.5
+        box("tt_%d" % i, (WALL_X + 0.28, y, 3.05), (0.10, 1.5, 0.90), P["steel_dark"])
+        box("tt_face_%d" % i, (WALL_X + 0.34, y, 3.05), (0.02, 1.36, 0.78),
+            M2.sign("tt_m_%d" % i, (0.72, 0.78, 0.86), 0.5, 0.4))
     # the next-train display used to be a bare emissive card floating at 4.2 m --
     # in s01 it read as a slab pasted into the sky.  It gets a housing, a bezel and
     # two hangers to the ceiling, like every other fitting in the station.

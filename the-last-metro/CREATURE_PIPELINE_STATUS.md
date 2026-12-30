@@ -2519,3 +2519,32 @@ Honest limits of this increment:
   station build dominates.  That is the practical constraint on this stage.
 * the figures are still mannequins (stage 4), and in this framing they, not the set,
   are what the eye lands on.
+
+## §69 — Station batch: measured, and it did NOT work
+
+Two changes, made together and then measured:
+
+1. **tile albedo** raised from (0.255, 0.272, 0.268) to (0.360, 0.376, 0.366),
+   dado (0.30, 0.255, 0.205) -> (0.355, 0.320, 0.272), on the theory that the walls
+   read brown-red instead of pale glazed metro tile
+2. **station clutter** added: a vending bank, a ticket machine and three wall
+   timetable cases, on the theory that the platform read as an empty corridor
+
+Measured result: **mean luma 48.9 -> 47.6**.  Slightly *darker*, not brighter, and
+the frame at 480x270 shows no visible improvement.  The batch did not work.
+
+Why, from the shot's own numbers:
+
+* s01's camera runs from y = -8 to y = -1 looking at y = 24, with `setup_fog(4.0,
+  42.0)`.  The vending bank sits at y = 24.5 and the ticket machine at y = 30,
+  i.e. **25 to 32 m away and inside the haze**.  They are in frame and invisible.
+* the tile brightening is swamped by the fog: the wall is read through 10-40 m of
+  volumetric haze, which is what sets its value, not its albedo.
+
+So the honest state of point 5 is unchanged from section 68: one fault fixed (the
+floating display), and the station still reads as a hazy corridor.  The next
+attempt should put furniture **where this camera can see it** (y 0..12) instead of
+deeper down the platform.
+
+Also hit the **eighth sandbox reset** mid-task; the two edits had to be re-applied
+after `git reset --hard` + `setup_bpy.py`.
