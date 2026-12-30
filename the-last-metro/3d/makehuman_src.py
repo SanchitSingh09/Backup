@@ -232,9 +232,54 @@ def measure_face(obj, eye_z):
     return {"lip_z": lip_z, "brow_z": brow_z, "lip_y": float(lips[:, 1].min())}
 
 
+def _main_island_faces(verts, faces):
+    """Indices of the faces belonging to the largest connected component.
+
+    `base.obj` ships a leftover 5.4 cm cube sitting at the origin, eight vertices weighted
+    100% to `root`.  Six faces is nothing at rest -- it hid inside the figure -- but it is
+    *rigid to the root*, so the moment the figure is translated onto a seat it hangs 0.41 m
+    below the floor (section 101: the lowest body vertex of the seated figure).  The
+    vertices are kept so the CC0 weight and UV arrays stay index-aligned with the file;
+    only the faces are dropped, and a vertex no face references cannot render.
+    """
+    n = len(verts)
+    parent = list(range(n))
+
+    def find(a):
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+
+    for f in faces:
+        if len(f) < 2:
+            continue
+        r0 = find(f[0])
+        for vi in f[1:]:
+            r = find(vi)
+            if r != r0:
+                parent[r] = r0
+
+    counts = {}
+    for f in faces:
+        r = find(f[0])
+        counts[r] = counts.get(r, 0) + 1
+    if len(counts) < 2:
+        return list(range(len(faces)))
+    best = max(counts, key=counts.get)
+    keep = [i for i, f in enumerate(faces) if find(f[0]) == best]
+    print("[mh] stray islands: %d face(s) dropped, %d kept"
+          % (len(faces) - len(keep), len(keep)))
+    return keep
+
+
 def build(variant=None, name="mh_human"):
     """Returns (mesh_obj, arm_obj).  variant: list of (target, weight) for body shape."""
     verts_raw, uvs, faces, face_uv = _parse_obj(os.path.join(DATA, "base.obj"))
+    keep = _main_island_faces(verts_raw, faces)
+    if len(keep) != len(faces):
+        faces = [faces[i] for i in keep]
+        face_uv = [face_uv[i] for i in keep]
     skel = load_skel()
 
     # shape first, in source units, then place both mesh and joints in the same frame
@@ -445,6 +490,12 @@ def add_hair(obj, arm, style="short", colour=(0.045, 0.032, 0.026),
         v[2] += n[2] * off
 
     hme = bpy.data.meshes.new(name)
+    # `colour` was accepted but never used, and no material was assigned at all: the hair
+    # rendered as a white cap on every sheet from section 96 to 100.  The hair material is
+    # built here so a caller cannot forget it.
+    if colour is not None:
+        import mh_materials as _mm
+        hme.materials.append(_mm.hair_mat(name + "_mat", colour=colour))
     hme.from_pydata([tuple(v) for v in verts], [], faces)
     hme.validate()
     import bmesh as _bm

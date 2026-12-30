@@ -3839,3 +3839,111 @@ render merely looked odd.  `report()` caught it in one pass.
 
 So: three poses exist, stand/idle are usable, seated is not, and the feet are worse than
 before the sole was added.
+
+## §101 — Soles, a seat, and a hidden cube: five bugs found by measuring
+
+The user asked to fix the soles and the seated pose. Both are now right, and getting there
+exposed five separate defects, four of which had been present in every sheet so far.
+
+### The soles (v2)
+
+v1 put the slab at a fixed `z = 0` and grew it 4 mm past the foot outline, which rendered as
+flat black plates sticking out past the toes. v2 takes the foot region's own bounding box,
+pulls the outline 2 mm *inside* it, hangs the slab from the foot's lowest point (top at
+`min_z + 0.004`) and drops the bevel. Measured on the 1.750 m figure:
+
+| | x | y | thickness | top | bottom |
+|---|---|---|---|---|---|
+| foot footprint | — | −0.191 … 0.052 | — | — | 0.0281 |
+| sole (each foot) | 0.092 | 0.239 | 0.014 | 0.0321 | 0.0181 |
+
+The sole cannot exceed the footprint, and `ground()` then lowers the figure by 0.0103 m so
+the slab's bottom sits exactly on the floor. Rendered: `MH_POSES4.png`, last two panels.
+
+### The seated pose: three measurement bugs, no maths bugs
+
+1. `lift_pelvis` wrote `pb.location.z`. A pose bone's `location` is in its own rest frame,
+   where Y runs along the bone, so for this vertical pelvis `.z` points roughly
+   horizontally: asked for a 0.455 m drop, the hip moved 0.05 m.
+2. The pelvis bone is `spine01`, and **the legs are not its children** — they hang off
+   `root` at the floor. Translating `spine01` dropped the torso 0.40 m onto stationary legs
+   and collapsed the spine to 7 cm (shoulder z 0.966 against hip z 0.893). The shift is now
+   applied to `root` in world space, which carries the whole figure.
+3. The shin solve used the *bone* length of `lowerleg01` — 0.191 m — as the shin's length.
+   MakeHuman splits each limb into a chain and the map picks the proximal bone; the real
+   knee-to-ankle distance is **0.375 m**, so the solve clamped and aimed the shins almost
+   straight down, putting the feet 5.4 cm through the platform. The solve now measures
+   knee-to-ankle, and runs *after* the seat lift (it was running before it, against a knee
+   that then dropped 0.41 m).
+
+Final seated numbers: hip joint **0.485 m** on a 0.450 m seat (buttock thickness 0.035),
+shin 30° forward, ankle 0.082 m, lowest vertex **−0.002 m**, fingertip-to-thigh-point
+**0.024 m** on both sides. The hands are aimed at points measured on the *posed* thighs
+(`thigh_surface`), which is why they land: aiming the forearm "forward and down" from the
+shoulder put them together over the belly (§100).
+
+### Tip-toe feet
+
+`aim` expresses its target relative to the bone's own rest matrix in its parent's frame, so
+a shin rotated a few degrees drags the foot with it. No direction passed to `aim` can hold a
+sole flat. `level()` writes the foot's world orientation directly instead. Before: an 8°
+foot tilt and `min z = −0.070`; now `min z = 0.000`.
+
+### A stray cube, and 5778 loose vertices
+
+`base.obj` ships a **5.4 cm cube at the origin**, six faces, eight vertices weighted 100% to
+`root`. Six faces hid at rest. Being rigid to `root`, it followed the figure and hung
+**0.41 m below the floor** once the figure was lowered onto a seat — that was the "lowest
+body vertex" that made no sense. `_main_island_faces()` now keeps only the largest connected
+component; vertices are left in place so the CC0 weight and UV arrays stay index-aligned
+(a vertex no face references cannot render). The file also carries **5778** loose vertices,
+which no face references and whose positions are meaningless, so `min_z()`/`ground()` skip
+them: measuring them made `ground()` read the floor as 0.028 m.
+
+### Hair was never shaded
+
+`add_hair` accepted a `colour` argument and built no material at all. Every hair sheet from
+§96 to §100 rendered a white cap. The material is now created inside `add_hair`, and the
+hair shader's roughness range went 0.34–0.58 → 0.56–0.86 (it rendered as a wet helmet) with
+specular 0.35 → 0.20 and sheen 0.25 → 0.12. Nothing else in the film imports that material,
+so the existing crowd is unaffected.
+
+### Garments: relax, then push back out
+
+Measured penetration of the relaxed shell through the body (signed distance, rest pose):
+
+| shirt | 0 iters | 12 iters | 20 iters | 26 iters |
+|---|---|---|---|---|
+| offset 0.012 | 17 | 192 | 678 | 1229 |
+| offset 0.016 | 2 | 18 | 163 | 354 |
+| offset 0.022 | 0 | 0 | 8 | 38 |
+
+A Smooth modifier was the wrong tool twice over: it sweeps the shell through the skin, and
+once it has run there is no way to repair the result. Relaxation is now done in Python, and
+it alternates with `_push_out` (every vertex held at a minimum distance from the body along
+the body normal), with the boundary loop locked so the hem stays straight. The shirt uses
+0.022 m offset, 5 cycles × 6 iterations, 0.013 m clearance; its bust now reads as a soft
+swell instead of two moulded cups.
+
+The same treatment **failed on the shoes and the trousers** and both were reverted to plain
+offset shells: 8 relaxation iterations per cycle against a 13 mm push-out turned the feet
+into lumpy black blobs, and the trousers opened a slit at the crotch. The foot is small and
+high-curvature and needs a different approach, not more iterations.
+
+Note on the penetration numbers: the signed-distance test over-reports in creases, where the
+nearest patch faces away — a plainly offset shoe flags 458 of 4256 vertices. It is a
+comparison tool between parameter sets, not an absolute count.
+
+### What this does not fix
+
+- The shoe still reads as a **sock**: the shell follows the foot, so the toes are visible.
+  Only the sole makes it read as footwear.
+- The **hair is a helmet**: a straight fringe, a hard hairline and bare temples.
+- The **face is close to mannequin**: eyes with no lids or lashes, thick straight brows, a
+  pink lip patch, no philtrum, and skin that shows no mottling at one metre.
+- The **shirt is still not cloth**: no drape, folds, collar, cuffs or hem thickness. The hem
+  is slightly scalloped and the seated pose opens a gap at the crotch.
+- The figure is only ever built in one body shape; there is no variation yet, so a crowd of
+  these would still read as copies.
+
+`3d/mh_poses_test.py` reproduces all four panels and prints every number quoted above.

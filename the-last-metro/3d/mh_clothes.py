@@ -20,6 +20,7 @@ import math
 
 import bpy
 import numpy as np
+from mathutils import Vector
 
 
 def _seg_dist(p, a, b):
@@ -107,9 +108,94 @@ def regions_for(arm):
 REGIONS = {}
 
 
+def _body_bvh(obj):
+    """BVH of the body mesh, in its own space, for distance queries."""
+    from mathutils.bvhtree import BVHTree
+    me = obj.data
+    verts = [v.co.copy() for v in me.vertices]
+    polys = [tuple(p.vertices) for p in me.polygons]
+    return BVHTree.FromPolygons(verts, polys, all_triangles=False)
+
+
+def _relax(verts, faces, factor=0.5, iterations=0, lock=()):
+    """Laplacian smoothing of the shell, done here rather than with a modifier.
+
+    A Smooth modifier does the same thing, but once it has run there is no way to correct
+    the result before Solidify -- and it shrinks the shell through the skin: measured at
+    26 iterations, 1229 shirt vertices were *inside* the body.  Doing it in Python keeps
+    the array editable, so `_push_out` can repair it afterwards.
+    """
+    n = len(verts)
+    nbr = [[] for _ in range(n)]
+    for f in faces:
+        k = len(f)
+        for i in range(k):
+            a, b = f[i], f[(i + 1) % k]
+            nbr[a].append(b)
+            nbr[b].append(a)
+    cur = [[float(c) for c in v] for v in verts]
+    for _ in range(int(iterations)):
+        nxt = []
+        for i in range(n):
+            v = cur[i]
+            m = nbr[i]
+            if i in lock or not m:
+                nxt.append(v)
+                continue
+            ax = ay = az = 0.0
+            for j in m:
+                w = cur[j]
+                ax += w[0]; ay += w[1]; az += w[2]
+            k = float(len(m))
+            nxt.append([v[0] + factor * (ax / k - v[0]),
+                        v[1] + factor * (ay / k - v[1]),
+                        v[2] + factor * (az / k - v[2])])
+        cur = nxt
+    return cur
+
+
+def _push_out(verts, bvh, min_dist):
+    """Move any vertex closer than `min_dist` to the body out along the body normal.
+
+    Measured fact that forced this (section 101): the *shoe* shell had 240-526 vertices
+    inside the foot even with no smoothing at all, deepest 10 mm, so the toes rendered
+    straight through the shoe.  Offsetting along vertex normals is not enough on feet and
+    shoulders, where the normals fan.  The tangential position is kept and only the
+    distance is forced, so the shape survives.
+    """
+    out = []
+    moved = 0
+    for v in verts:
+        p = Vector(v)
+        loc, nor, idx, d = bvh.find_nearest(p)
+        if loc is None:
+            out.append(list(v))
+            continue
+        if (p - loc).dot(nor) < min_dist:
+            q = loc + nor * min_dist
+            out.append([q.x, q.y, q.z])
+            moved += 1
+        else:
+            out.append(list(v))
+    return out, moved
+
+
 def build_garment(obj, arm, region, offset=0.010, thickness=0.006, name=None,
-                  mat=None, trim_bones=(), z_bounds=None, taper=0.030):
+                  mat=None, trim_bones=(), z_bounds=None, taper=0.030,
+                  smooth=(0.5, 0, 1), min_dist=None):
     """Offset shell over the faces whose nearest bone is in `region`.
+
+    `smooth` is (factor, iterations_per_cycle, cycles) of Laplacian relaxation and
+    `min_dist` (default `offset * 0.6`) is the distance every vertex is held at from the
+    body.  The two alternate: relax, push out, relax, push out.  A single relax sweeps the
+    shell through the skin, and a single push-out re-imposes whatever the skin's bumps are
+    (each toe vertex got its own 11 mm bump, which rendered as pitted toes).  Alternating
+    converges on a smooth surface that still clears the body.  Boundary vertices are locked
+    so the hem and cuffs stay straight.
+    Without relaxation the shell is an exact copy of the skin and the garment reproduces
+    anatomy it should hide -- bust, navel, gluteal cleft, and on the shoes five separate
+    toes, which read as a bare foot standing on a plate.  Without `_push_out` the relaxed
+    shell sinks back through the skin.
 
     `trim_bones` are bones whose faces are dropped even if they belong to the region --
     that is how the sleeve stops at the wrist rather than swallowing the hand.
@@ -179,6 +265,19 @@ def build_garment(obj, arm, region, offset=0.010, thickness=0.006, name=None,
         v[1] += n[1] * o
         v[2] += n[2] * o
 
+    md = offset * 0.6 if min_dist is None else min_dist
+    factor, iters, cycles = (tuple(smooth) + (1,))[:3]
+    bvh = _body_bvh(obj) if md > 0 else None
+    moved = 0
+    for _cyc in range(max(1, int(cycles))):
+        if iters > 0:
+            verts = _relax(verts, face_idx, factor, iters, lock=boundary)
+        if bvh is not None:
+            verts, m = _push_out(verts, bvh, md)
+            moved += m
+    print("[cloth] %s: %d cycles x %d iters, %d push-outs to %.3f m"
+          % (name or region, max(1, int(cycles)), iters, moved, md))
+
     gname = name or ("mh_" + (region if isinstance(region, str) else "part"))
     gme = bpy.data.meshes.new(gname)
     gme.from_pydata([tuple(v) for v in verts], [], face_idx)
@@ -213,12 +312,19 @@ def build_garment(obj, arm, region, offset=0.010, thickness=0.006, name=None,
     return gob
 
 
-def add_sole(obj, arm, mat, thickness=0.022, inset=0.004, name="mh_sole"):
+def add_sole(obj, arm, mat, thickness=0.014, inset=-0.002, sink=0.004, name="mh_sole"):
     """A slab under each foot, so footwear reads as a shoe and not a leather sock.
 
     The offset-shell shoe follows the foot exactly, which at any distance looks like a
     latex foot: the silhouette is a bare foot.  A sole gives the one thing a shoe has that
     a foot does not -- a flat, thick bottom edge.
+
+    v1 put the slab at a fixed z = 0 and grew it 4 mm past the foot outline, which rendered
+    as flat black slabs sticking out past the toes.  v2 measures the foot region's own
+    bounding box and pulls the outline 2 mm *inside* it, so the sole cannot exceed the
+    footprint; the slab is hung from the lowest point of the foot (top at
+    min_z + sink) so the foot sinks into it, and the shoe is 10 mm taller than the bare
+    foot -- `mh_pose.ground()` takes that back out.
     """
     me = obj.data
     arm.data.bones  # noqa: keep the armature referenced
@@ -238,17 +344,15 @@ def add_sole(obj, arm, mat, thickness=0.022, inset=0.004, name="mh_sole"):
                 pts.append(me.vertices[vi].co.copy())
         if not pts:
             continue
-        xs = [p.x for p in pts]; ys = [p.y for p in pts]
+        xs = [p.x for p in pts]; ys = [p.y for p in pts]; zs = [p.z for p in pts]
         x0, x1 = min(xs) - inset, max(xs) + inset
         y0, y1 = min(ys) - inset, max(ys) + inset
+        top = min(zs) + sink
         bpy.ops.mesh.primitive_cube_add(size=1.0, location=((x0 + x1) / 2, (y0 + y1) / 2,
-                                                           thickness / 2))
+                                                           top - thickness / 2))
         sole = bpy.context.active_object
         sole.name = "%s_%s" % (name, side)
         sole.scale = ((x1 - x0), (y1 - y0), thickness)
-        bev = sole.modifiers.new("Bevel", "BEVEL")
-        bev.width = 0.008
-        bev.segments = 3
         if mat is not None:
             sole.data.materials.append(mat)
         sole.parent = arm

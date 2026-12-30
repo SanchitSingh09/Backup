@@ -214,15 +214,17 @@ def hair_mat(name, colour=(0.045, 0.032, 0.026)):
     nt.links.new(n.outputs["Fac"], mix.inputs[0])
     nt.links.new(mix.outputs[2], bsdf.inputs["Base Color"])
     # roughness varies with the same strands, so the sheen breaks up along them
-    rough = _maprange(nt, n.outputs["Fac"], 0.0, 1.0, 0.34, 0.58)
+    # 0.34-0.58 rendered as a wet helmet: a single hard specular lobe over the whole cap.
+    # Real short hair is far rougher; this keeps the strand break-up and kills the plastic.
+    rough = _maprange(nt, n.outputs["Fac"], 0.0, 1.0, 0.56, 0.86)
     nt.links.new(rough.outputs[0], bsdf.inputs["Roughness"])
     if "Specular IOR Level" in bsdf.inputs:
-        bsdf.inputs["Specular IOR Level"].default_value = 0.35
+        bsdf.inputs["Specular IOR Level"].default_value = 0.20
     # anisotropic sheen is what separates hair from felt; approximating with a low
     # roughness plus an emission-free sheen keeps it cheap in Cycles
     sheen = bsdf.inputs.get("Sheen Weight")
     if sheen is not None:
-        sheen.default_value = 0.25
+        sheen.default_value = 0.12
     return mat
 
 
