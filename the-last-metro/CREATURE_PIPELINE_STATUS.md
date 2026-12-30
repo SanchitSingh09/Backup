@@ -3425,3 +3425,24 @@ over `FILM_S02_720.png`, destroying the reference before measuring it.  The only
 position is that the in-shot face-crop comparison was **not made**; the numbers above are
 the whole-frame ones plus the isolated head test.  Do not overwrite a reference file
 before reading the comparison out of it.
+
+## §92 — Hands: investigated, not explained
+
+The 1:1 crop in §89 shows hands as thin pale claws -- long fingers, no knuckles, no
+thumb reading as a thumb.  Two attempts to frame a hand close-up both failed:
+
+1. camera placed relative to the hand bone without projection: rendered a flat surface,
+   contrast **0.4** -- the hand was not in shot
+2. camera placed by projecting the hand with `world_to_camera_view` (screen 0.50, 0.50),
+   from 0.30 m at 70 mm: rendered **an empty grey frame**.  The lens was likely inside
+   the coat volume, or the hand sits inside the garment silhouette.
+
+The hypothesis I wanted to test is that these are the "with_opacity_version" assets
+(the FBX paths say so) and that the **body material needs the opacity map on its alpha**
+-- the material inventory shows `body` and `head` with no alpha link, while `opacity`
+and `glasses` have one.  That remains untested.
+
+So: hands are still wrong, the cause is unproven, and I stopped rather than spend more
+renders guessing at framing.  The next attempt should project the hand into screen space
+**and** verify the object is in frame by rendering a wide shot first, rather than
+placing a camera from bone coordinates and hoping.
