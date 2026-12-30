@@ -3048,3 +3048,59 @@ exposed as a whole and still flatter than its neighbours, because the correction
 global multiply over a scene that is genuinely too bright for the shot.  The honest
 statement is: s06 now matches the film's exposure, not its contrast, and the reason the
 same station reads at 106 here and 36 in s01 remains unexplained after six candidates.
+
+## §84 — Point 6 opened: the tiled wall gets per-tile tone, glaze wear and grime
+
+Audit first, of every material in the station palette:
+
+| material | noise | voronoi | ramp | bump | roughness variation |
+|---|---|---|---|---|---|
+| concrete / concrete_dark | 2 | 1 | 2 | 1 | yes |
+| steel / steel_dark / steel_paint | 2 | 0 | 0 | 1 | yes |
+| rust | 3 | 0 | 1 | 1 | yes |
+| tile / tile_warm | 1 | 1 | 1 | 1 | yes |
+| glass, rubber, plastic, leather | 1 | 0-1 | 0 | 1 | **no** |
+| moquette / moquette_red | 2 | 1 | 2 | 1 | **no** |
+
+So the palette was not the flat-colour block-out it could have been; the gap is in
+what the tile does.  `tile()` drove a brick node with **two alternating colours and
+nothing else**, so every tile of a given colour was identical -- a glaze wall where
+each tile is the same value reads as printed wallpaper.
+
+Added to `tile()`:
+
+* **per-tile tone** -- the UV is snapped to the tile grid and a white-noise value
+  multiplies each tile (0.62-1.22)
+* **per-tile glaze wear** -- the same value scales roughness (0.55-1.35), so scrubbed
+  and resprayed tiles differ
+* **vertical grime** -- noise stretched (7, 7, 0.35) so dirt runs down the wall in
+  streaks instead of sitting as even mottling
+
+### Measuring it, and a wasted comparison
+
+The first attempt to show the change compared a crop of s01 **before and after** -- but
+the two crops came from different render frames with the camera in different places, so
+they showed different content and proved nothing.  That comparison was discarded.
+
+The valid comparison is the material itself under one camera and one light, with
+`LMM_TILE_WEAR=0` restoring the old look:
+
+| exposure | before | after |
+|---|---|---|
+| blown out (mean 177) | 177.5 / 29.1 | 171.8 / 30.3 -- **variation invisible** |
+| film exposure (mean 68) | 68.2 / 25.1 | **63.1 / 24.3 -- variation clearly visible** |
+
+The overexposed test hid the per-tile tone completely, which is a useful warning: an
+albedo change is worth nothing if the surface is clipping.  `FILM_TILE_AB.png` is the
+film-exposure pair.
+
+### In the shot
+
+s01 re-rendered (530 s): **35.2 mean / 37.3 contrast** against 36.4 / 37.0 before;
+11.5% of pixels changed by more than 4 levels (`creature_asset/FILM_S01_TILE.png`).
+Honest read: the wall is mostly in shadow at this framing, so the effect on the shot is
+**small** -- the material is right, the shot does not yet show it off.  A close shot of
+the wall (s02's bench, s07) would show it far better.
+
+Not done: glass, rubber, plastic, leather and moquette still have **no roughness
+variation**; fabric in particular reads as smooth.  That is the next obvious gap.

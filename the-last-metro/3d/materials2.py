@@ -12,6 +12,7 @@ decrepit tunnel.  Colour values are linear, matched to the existing grade
 so the look-dev lighting stays exactly as approved.
 """
 import bpy
+import os
 
 
 # ---------------------------------------------------------------- utilities
@@ -169,8 +170,64 @@ def tile(name="tile", colour=(0.30, 0.31, 0.30), grout=(0.055, 0.055, 0.052),
     rgh.inputs[3].default_value = gloss
     rgh.inputs[4].default_value = 0.85
     links.new(rgh.outputs[0], b.inputs["Roughness"])
+
+    # per-tile glaze wear: a resprayed or scrubbed tile is duller than its neighbours
+    rjit = nodes.new("ShaderNodeMapRange")
+    rjit.inputs[1].default_value = 0.0
+    rjit.inputs[2].default_value = 1.0
+    rjit.inputs[3].default_value = 0.55
+    rjit.inputs[4].default_value = 1.35
     chip = _voronoi(nodes, links, vec, scale=90.0)
     _bump(nodes, links, b, chip.outputs["Distance"], strength=0.18, distance=0.006)
+
+    # LMM_TILE_WEAR=0 keeps the pre-section-84 look, so the two can be compared under
+    # an identical camera and light instead of across two different render frames.
+    if os.environ.get("LMM_TILE_WEAR", "1") == "0":
+        return m
+
+    # Per-tile tone.  The brick node alternates two colours and nothing else, so every
+    # tile of a given colour was identical -- a glaze wall where each tile is the same
+    # value reads as printed wallpaper, not tiling.  The UV is snapped to the tile grid
+    # and a white-noise value tints each tile slightly differently.
+    snap = nodes.new("ShaderNodeVectorMath")
+    snap.operation = "SNAP"
+    snap.inputs[1].default_value = (1.0 / cols, 1.0 / rows, 1.0)
+    links.new(vec, snap.inputs[0])
+    wn = nodes.new("ShaderNodeTexWhiteNoise")
+    links.new(snap.outputs["Vector"], wn.inputs["Vector"])
+    tone = nodes.new("ShaderNodeMapRange")
+    links.new(wn.outputs["Value"], tone.inputs[0])
+    tone.inputs[1].default_value = 0.0
+    tone.inputs[2].default_value = 1.0
+    tone.inputs[3].default_value = 0.62
+    tone.inputs[4].default_value = 1.22
+    links.new(wn.outputs["Value"], rjit.inputs[0])
+    rmul = nodes.new("ShaderNodeMath")
+    rmul.operation = "MULTIPLY"
+    links.new(b.inputs["Roughness"].links[0].from_socket, rmul.inputs[0])
+    links.new(rjit.outputs[0], rmul.inputs[1])
+    links.new(rmul.outputs[0], b.inputs["Roughness"])
+
+    # vertical grime: noise stretched down the wall, so dirt runs in streaks instead of
+    # sitting as even mottling
+    mapv = nodes.new("ShaderNodeMapping")
+    mapv.inputs["Scale"].default_value = (7.0, 7.0, 0.35)
+    links.new(vec, mapv.inputs["Vector"])
+    streak = _noise(nodes, links, mapv.outputs["Vector"], scale=2.4, detail=7, rough=0.6)
+    smask = _ramp(nodes, links, streak.outputs["Fac"],
+                  [(0.42, (0, 0, 0)), (0.66, (1, 1, 1))])
+
+    # combine: base color * per-tile tone * streak darkening
+    tint = _mix(nodes, links, b.inputs["Base Color"].links[0].from_socket,
+                tone.outputs[0], 1.0, "MULTIPLY")
+    streak_dark = _mix(nodes, links, tint, (0.035, 0.032, 0.028),
+                       0.55, "MULTIPLY")
+    sfac = nodes.new("ShaderNodeMath")
+    sfac.operation = "MULTIPLY"
+    sfac.inputs[1].default_value = 0.55 * worn
+    links.new(smask.outputs["Color"], sfac.inputs[0])
+    final = _mix(nodes, links, tint, streak_dark, sfac.outputs[0], "MIX")
+    links.new(final, b.inputs["Base Color"])
     return m
 
 
