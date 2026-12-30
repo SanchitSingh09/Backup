@@ -4549,3 +4549,38 @@ down behind the ear, and no straight edge or rim anywhere. `MH_CLOSEUP.png` is t
 sheet. What remains cap-like is the crown's **silhouette**, not its edge: a single shell with
 ±8 % wobble is still a smooth dome, and giving it a broken outline means actual hair strands or
 several shells, neither of which is a boundary-curve problem.
+
+## §120 — Three shells for the crown, and a ghost I chased
+
+The crown's silhouette stayed a smooth dome because one shell is one surface. `add_hair` now
+builds **three nested shells** (1 524 faces total), each with its own noise phase, its own wobble
+amplitude (0.30 / 0.40 / 0.50), its own fringe height (+1.1 mm per shell) and its own distance
+out (1.0 / 1.14 / 1.28×). The union of their fades gives the outline an uneven edge, and the
+layering gives the cap depth instead of a single skin of clay. The fade ramp also went from
+7.5 mm to **12 mm**: at 7.5 it spanned barely two faces and the fringe banded into chunky steps.
+
+Then a second defect the first exposed: outer shells sit further from the scalp, and their
+fringe fragments showed through the bare forehead as **dark speckles**. Each shell now overlaps
+the hairline by less than the one inside it (10 / 6 / 2 mm), which removed them.
+
+**The ghost.** Chasing that I decided the hair also looked "pale grey" and spent three rounds
+lowering specular (0.20 → 0.02), sheen (0.12 → 0) and roughness (0.56–0.86 → 0.82–0.97). None
+of it mattered, so I measured instead of guessing:
+
+| test | result |
+|---|---|
+| hair alpha forced to 1.0 | crown luminance **0.504 → 0.504**: alpha was never involved |
+| hair geometry vs skull (BVH) | 1191 of 1191 vertices **outside**, median 6.7 mm: not buried |
+| a plain 0.045-albedo sphere under the sheet's own key | **0.522** — brighter than the hair |
+| the hair material on the same sphere | **0.318** |
+
+So the hair was *darker than its own albedo implies* and the "paleness" was the **contact
+sheet's 90 W key at 0.85 m**, not the material. All three material changes were **reverted** to
+the §119 values, and s25 — the dim station — renders the hair dark, as it always had. Recorded
+because it is the second time in this section that the measurement contradicted the eye, and the
+eye was wrong.
+
+Verified in `MH_CLOSEUP.png` (s25 frame 1, 720p, 315 s and 190 s): dark hair, soft uneven
+fringe with tufts over the brow, temple hair, no rim, no speckles. What is still true: the
+crown is a stack of three smooth shells, so at silhouette it reads as a *mass* of hair rather
+than strands. Strands would need a different construction (cards or curves), not more shells.

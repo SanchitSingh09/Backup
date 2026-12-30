@@ -504,7 +504,7 @@ def _hairline_z(x, y, brow_z, jitter=0.0):
 
 
 def add_hair(obj, arm, style="short", colour=(0.045, 0.032, 0.026),
-             brow_z=1.60, name="mh_hair", seed=0, **kw):
+             brow_z=1.60, name="mh_hair", seed=0, shells=3, **kw):
     """Hair grown directly off the scalp faces, with a tapered, hairline-shaped edge.
 
     Three attempts preceded this one, and each failed for a different reason:
@@ -531,67 +531,84 @@ def add_hair(obj, arm, style="short", colour=(0.045, 0.032, 0.026),
     back_z = brow_z - 0.075
     span = max(1e-6, front_z - back_z)
 
-    polys = []
-    for poly in me.polygons:
-        c = poly.center
-        zmin = _hairline_z(c.x, c.y, brow_z)
-        if c.z >= zmin - 0.010:          # 10 mm of overlap: the fade needs material to eat
-            polys.append(poly)
+    # The innermost shell overlaps the hairline by 10 mm so its fade has material to eat.  Outer
+    # shells overlap by less: they are further from the scalp, and their fringe fragments showed
+    # through the bare forehead as dark speckles.
+    def _shell_polys(overlap):
+        out = []
+        for poly in me.polygons:
+            c = poly.center
+            if c.z >= _hairline_z(c.x, c.y, brow_z) - overlap:
+                out.append(poly)
+        return out
 
-    vmap, verts, norms, faces = {}, [], [], []
-    for poly in polys:
-        idx = []
-        for vi in poly.vertices:
-            if vi not in vmap:
-                v = me.vertices[vi]
-                vmap[vi] = len(verts)
-                verts.append([v.co[0], v.co[1], v.co[2]])
-                norms.append([v.normal[0], v.normal[1], v.normal[2]])
-            idx.append(vmap[vi])
-        faces.append(tuple(idx))
+    # One shell is a smooth dome whatever its edge does: the crown's *silhouette* stayed a cap
+    # curve (§119b).  So several nested shells, each with its own noise and its own fringe
+    # height, and each sitting a little further out.  The union of their fades gives the outline
+    # the uneven, broken edge that real hair has, and the layering gives the cap depth.
+    all_v, all_f, all_fade = [], [], []
+    for si in range(max(1, shells)):
+        rnd_s = _r.Random(seed * 977 + si * 31)
+        vmap, verts, norms, faces = {}, [], [], []
+        for poly in _shell_polys(max(0.002, 0.010 - 0.004 * si)):
+            idx = []
+            for vi in poly.vertices:
+                if vi not in vmap:
+                    v = me.vertices[vi]
+                    vmap[vi] = len(verts)
+                    verts.append([v.co[0], v.co[1], v.co[2]])
+                    norms.append([v.normal[0], v.normal[1], v.normal[2]])
+                idx.append(vmap[vi])
+            faces.append(tuple(idx))
 
-    # Boundary vertices decide the silhouette.  Left on the mesh's own edge loop they form
-    # a sawtooth along the forehead, which is what made the previous version look cut out
-    # with scissors.  Projecting just those vertices onto the hairline curve turns the
-    # boundary into a continuous line; the interior faces simply stretch to reach it.
-    edge_use = {}
-    for f in faces:
-        for k in range(len(f)):
-            e = (min(f[k], f[(k + 1) % len(f)]), max(f[k], f[(k + 1) % len(f)]))
-            edge_use[e] = edge_use.get(e, 0) + 1
-    boundary = {i for e, c in edge_use.items() if c == 1 for i in e}
+        edge_use = {}
+        for f in faces:
+            for k in range(len(f)):
+                e = (min(f[k], f[(k + 1) % len(f)]), max(f[k], f[(k + 1) % len(f)]))
+                edge_use[e] = edge_use.get(e, 0) + 1
+        boundary = {i for e, c in edge_use.items() if c == 1 for i in e}
 
-    # The shell's edge follows the skull's face grid, so any hard boundary stair-steps: the
-    # angular hairline curve made that a torn sawtooth, because projecting the grid's boundary
-    # onto a curve only moves its vertices, not its edges.  Instead the edge is dissolved --
-    # per-vertex alpha ramps to zero across the hairline, which is what short hair actually
-    # looks like at the forehead, and no grid can show through a fade.
-    fade = []
-    for i, v in enumerate(verts):
-        line = _hairline_z(v[0], v[1], brow_z,
-                           jitter=(0.0014 * math.sin(97.0 * v[0] + 41.0 * v[1])
-                                   + 0.0008 * math.sin(233.0 * v[0] - 13.0 * v[2])))
-        k = (v[2] - line) / 0.0075
-        fade.append(0.0 if k <= 0.0 else (1.0 if k >= 1.0 else k * k * (3.0 - 2.0 * k)))
+        # the edge is dissolved rather than cut: the shell's boundary follows the skull's face
+        # grid, so projecting it onto a curve only moves vertices, not edges, and stair-steps
+        ph = 1.0 + 0.37 * si               # a different noise phase per shell
+        lift = 0.0011 * si                 # a fringe that ends a little higher each time
+        fade = []
+        for i, v in enumerate(verts):
+            line = _hairline_z(v[0], v[1], brow_z,
+                               jitter=(0.0014 * math.sin(97.0 * v[0] * ph + 41.0 * v[1])
+                                       + 0.0008 * math.sin(233.0 * v[0] - 13.0 * v[2])
+                                       + lift))
+            k = (v[2] - line) / 0.012      # wide enough to span ~4 faces: a narrower
+                                           # ramp banded into chunky steps at the fringe
+            fade.append(0.0 if k <= 0.0 else (1.0 if k >= 1.0 else k * k * (3.0 - 2.0 * k)))
 
-    for i, v in enumerate(verts):
-        n = norms[i]
-        zmin = _hairline_z(v[0], v[1], brow_z)
-        t = max(0.0, min(1.0, (v[2] - zmin) / 0.045))
-        # zero at the hairline, full volume over the crown: no rim, no gap
-        # 0.6 mm was too shallow: the shell dipped inside the skull where its wobble went
-        # negative, and the pale scalp came through the cap as grey mottling.
-        vol = (0.0016 + 0.0084 * (t ** 0.65)) * (0.92 + 0.16 * rnd.random())
-        if i in boundary:
-            vol *= 0.10
-        vol *= 0.35 + 0.65 * fade[i]
-        if style == "long" and v[1] > 0.02 and v[2] < top - 0.06:
-            vol *= 1.4
-        wobble = 1.0 + 0.30 * math.sin(31.0 * v[0] + 17.0 * v[1]) * math.sin(23.0 * v[2])
-        off = vol * wobble
-        v[0] += n[0] * off
-        v[1] += n[1] * off
-        v[2] += n[2] * off
+        for i, v in enumerate(verts):
+            n = norms[i]
+            zmin = _hairline_z(v[0], v[1], brow_z)
+            t = max(0.0, min(1.0, (v[2] - zmin) / 0.045))
+            # 0.6 mm was too shallow: the shell dipped inside the skull where its wobble went
+            # negative, and the pale scalp came through the cap as grey mottling
+            vol = (0.0016 + 0.0084 * (t ** 0.65)) * (0.92 + 0.16 * rnd_s.random())
+            if i in boundary:
+                vol *= 0.10
+            vol *= 0.35 + 0.65 * fade[i]
+            if style == "long" and v[1] > 0.02 and v[2] < top - 0.06:
+                vol *= 1.4
+            amp = 0.30 + 0.10 * si
+            wobble = 1.0 + amp * math.sin((31.0 + 9.0 * si) * v[0]
+                                          + (17.0 + 4.0 * si) * v[1]) \
+                                  * math.sin((23.0 + 6.0 * si) * v[2])
+            off = vol * (1.0 + 0.14 * si) * wobble
+            v[0] += n[0] * off
+            v[1] += n[1] * off
+            v[2] += n[2] * off
+
+        base = len(all_v)
+        all_v.extend(tuple(v) for v in verts)
+        all_f.extend(tuple(base + i for i in f) for f in faces)
+        all_fade.extend(fade)
+    verts, faces, fade = all_v, all_f, all_fade
+    print("[hair] %d shells, %d faces" % (max(1, shells), len(faces)))
 
     hme = bpy.data.meshes.new(name)
     # `colour` was accepted but never used, and no material was assigned at all: the hair
