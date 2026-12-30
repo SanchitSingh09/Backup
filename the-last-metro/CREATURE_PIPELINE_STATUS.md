@@ -3288,3 +3288,42 @@ dark, foggy, low-key frames do not carry fine material detail.**  Material work 
 matters where the camera gets close and the surface is lit -- so the next honest step is
 to choose shots that show materials, or to light the surfaces where they matter, rather
 than to keep adding shader detail.
+
+## §89 — 720p check: the grade holds, and the crowd falls apart
+
+s02 rendered at **1280x720, 6 spp, 583 s** (`creature_asset/FILM_S02_720.png`).
+
+**Grade:** mean **35.6**, contrast **35.9**, against 34.2 / 35.1 at 480x270.  The
+station, haze, fill and material changes all survive to film resolution without
+shifting the look -- that part is verified.
+
+**The crowd does not survive.**  At 480x270 the passengers read as dark suited figures.
+At 720p, cropped 1:1 (`creature_asset/FILM_PAX_720_CROPS.png`):
+
+* one foreground figure is **completely bald**, smooth scalp, waxy skin
+* the other has hair that reads as **torn patches** with pale scalp showing through
+* **hands are claw-like**: long thin fingers with no knuckles, reading as pale spikes
+* faces are smooth and doll-like with no eyebrows visible at this size
+
+### Why the hair looks like that
+
+Checked rather than guessed.  Each avatar carries exactly **three materials** --
+`f007_body`, `f007_head`, `f007_opacity` -- with `opacity.png` correctly linked to
+Alpha.  There is **no hair geometry and no hair material**: the hair is painted into the
+head texture, so what is on screen is the head mesh's scalp UVs sampling the atlas.
+One model's atlas paints that region as bare skin, which is why she is bald; the others
+stretch their painted hair across the scalp, which is why it tears and cakes.
+
+Rendered head-on, all four near models show it (`creature_asset/PAX_HEADS.png`): torn,
+hard polygonal cap, a wire-cage-looking cap, and outright bald.
+
+### What this means, without softening it
+
+**The 480p previews were hiding the single worst defect in the film.**  Four rounds of
+cast, colour, stance and lighting work were reviewed at a resolution where bald
+mannequin heads and claw hands cannot be seen.  No amount of tinting, fill light or
+shader work fixes hair that is painted onto a scalp -- it needs different assets or
+added hair geometry.
+
+That is the honest state of point 4 at film resolution, and it should have been checked
+at 720p before the cast work was declared delivered.
