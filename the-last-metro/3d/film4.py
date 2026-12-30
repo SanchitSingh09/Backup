@@ -253,6 +253,10 @@ def s06_boarding(n):
     """doors open, commuters step up into the lit carriage"""
     L, lights = sets3.build_station()
     pax = sets3.crowd(12, length=40, xr=(-1.0, 2.8), yr=(12, 30))
+    # s06 was the only station shot that never tamed its emissives: it measured 88.3
+    # mean luma against 36.4 for s01 and 34.7 for s02, i.e. two and a half times the
+    # rest of the film -- a grade break, not a lighting choice
+    polish.tame_emissives(limit=1.05, fixture_scale=0.94)
     polish.fill_character(pax, energy=30)     # fill audit: this shot had none
     train = sets3.build_train(x=-5.2)
     for ob in train:

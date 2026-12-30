@@ -2891,3 +2891,51 @@ wrong reason: the lamp was aimed at the floor and worked by spill alone.
 **s06 (30 W) and s07 (22 W) are patched but not rendered.**  Both are station shots at
 roughly 500 s each and the round had no budget left for them.  Their numbers are
 judgement calls and are recorded as such.
+
+## §79 — s06 and s07 rendered: the fills work, and s06 is a grade break
+
+### s06 boarding (540 s, then 581 s after the emissive fix)
+
+The 30 W fill does its job -- the commuters at the right edge have lit faces.  But
+the frame measures **88.3 mean luma against 36.4 for s01 and 34.7 for s02**, two and
+a half times the rest of the film.
+
+Diagnosis, in order:
+
+1. s06 was the only station shot that never called `tame_emissives`.  Added it
+   (limit 1.05, fixture 0.94) and re-rendered: **88.3 -> 86.3**.  That is nothing, so
+   the emissives were not the cause.
+2. What is actually in the frame: a **near pillar and a tiled wall at ~2 m**, filling
+   the left two thirds, with the passengers crowded against the right edge and partly
+   cut off.  The brightness is the subject, not the light.
+
+So s06 has a **framing problem and a grade break**, and neither is fixed by a fill
+light.  Its camera at (2.4, 8.5, 1.75) looking at (-2.4, 19, 1.6) aims straight at
+the pillar at y ~10-12.  Fixing it means moving the camera, which changes the look of
+the shot and belongs to a framing decision, not to this audit.  Left as found and
+recorded.
+
+### s07 lookback (433 s)
+
+**36.9 mean / 34.2 contrast** -- consistent with the established grade, so the 22 W
+fill costs nothing in consistency.  The foreground woman's face reads with a
+catchlight and the corridor behind her holds depth.
+
+A defect is visible and was not there to be hidden: the **two figures behind her have
+pale, featureless heads**.  At this distance they read as bald or as bare skulls
+rather than as people facing away.  Cause not investigated -- most likely the hair is
+a separate card or texture that does not survive at this angle, but that is a guess
+and is recorded as one.
+
+### State of point 4
+
+| item | state |
+|---|---|
+| texture wiring | fine (never was broken) |
+| clothing for the weather | fixed and render-verified (4 winter models, 30 m threshold) |
+| variety of people | 4 unique models near, tinted, up from 2 identical suits |
+| posture | randomised stance (weight shift, knee, arms, head) -- reads weakly in near-darkness |
+| faces reading | fixed by aimed fill lights (s02 +8.9%, s09 +6.7% whole) |
+| accessories | **none** |
+| head/hair defects at distance | **found in s07, not fixed** |
+| s06 framing | **broken, out of scope for the fill audit** |
