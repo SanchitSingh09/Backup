@@ -2548,3 +2548,33 @@ deeper down the platform.
 
 Also hit the **eighth sandbox reset** mid-task; the two edits had to be re-applied
 after `git reset --hard` + `setup_bpy.py`.
+
+## §70 — Cutting the platform haze: +9% contrast, and you can see the station
+
+Section 69 concluded the fog was setting every wall value.  The station has **two**
+hazers, not one: the shot's `setup_fog(4.0, 42.0)` in film4.py, and a volumetric
+`lookdev.haze()` inside `build_station` with density `LMM_HAZE`, default **0.016**.
+
+Tested the second in isolation -- one render, no code change, just
+`LMM_HAZE=0.006`:
+
+| haze density | mean luma | contrast (std) |
+|--------------|----------:|---------------:|
+| 0.016 (before) | 47.6 | 34.3 |
+| **0.006** | **37.5** | **37.2** |
+
+**Contrast +9%.**  The frame (`creature_asset/FILM_S01_CLEAR.png`) now carries the
+ceiling coffers, the tile courses, the pillar dados and caps, the cable tray and the
+fixture lenses -- detail that was previously a milky wash.
+
+Baked 0.006 as the new default.  Luma fell by 10 points, which is the point: the
+haze was lifting the blacks and flattening everything.
+
+Honest notes:
+
+* +9% contrast is a modest number for a 10-minute render; it is an improvement, not
+  a transformation
+* atmosphere is preserved -- this is still a fogged station, not a clear room
+* the shot's own `setup_fog(4.0, 42.0)` is untouched and still contributes;
+  raising its 4 m start is the next lever, and it costs another render
+* the figures remain mannequins, and they are still what the eye lands on

@@ -570,6 +570,6 @@ def build_station(length=70.0, detailed=True):
                 (0.05, 2.2, 0.012), P["rust"])
 
     lookdev.haze(size=(25, length + 4, 9), loc=(0, cy, 4.5),
-                 density=float(os.environ.get("LMM_HAZE", "0.016")))
+                 density=float(os.environ.get("LMM_HAZE", "0.006"))   # 0.016 was a milky wash)
     detail.station_deep(P, length)
     return length, lights
