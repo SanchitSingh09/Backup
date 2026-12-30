@@ -3382,3 +3382,46 @@ The FBX references specular maps that were not shipped with the assets.  That is
 likely why the skin reads waxy and plastic in the 720p crops: the models are rendering
 without the roughness/specular information that was authored for them.  This is a
 plausible, testable cause and it was **not** tested.
+
+## §91 — Skin: rebuilding what the missing specular and normal maps carried
+
+The FBX references `f007_body_specular.tga` and `f007_head_specular.tga`, which were
+never shipped, and `_wire_materials` had already dropped the imported normal maps for
+the same reason.  So every figure rendered with **one constant roughness and no normal
+map at all** -- one highlight, no pores.  That is precisely the waxy doll look that
+survived four rounds of lighting and fill work.
+
+Tested three variants at head-and-shoulders framing, same camera, same light, same pose
+(`creature_asset/PAX_SKIN_AB.png`):
+
+| variant | whole mean/contrast | face mean/contrast |
+|---|---|---|
+| A: constant 0.50 roughness, no normals | 122.8 / 62.8 | 164.5 / **56.1** |
+| B: roughness from the texture's luminance | 115.7 / 64.1 | 154.0 / **63.4** |
+| C: B + procedural pores | 116.8 / 64.4 | 156.0 / **63.0** |
+
+A is visibly waxy and blown white.  B brings the skin tone and the neck shading back.
+C adds pores across the cheeks and chin and is the one that reads as a face; it is what
+went into `_wire_materials`:
+
+* **roughness from the base texture** (0.34..0.66 through a MapRange) for head and body
+* **fine procedural pores** (noise at 520, bump strength 0.22, distance 1.5 mm) on heads
+  only, so fabric keeps the roughness without the grain
+
+### In the film
+
+s02 at 1280x720 re-rendered (645 s): whole frame **35.6 -> 35.5 mean, 35.9 -> 36.1
+contrast**.  At 1:1 (`creature_asset/FILM_SKIN_720.png`) the face is less blown and some
+jaw and neck shading returns; the hands are unchanged.
+
+So the fix is **clearly right in close-up and marginal at the distance the film actually
+shoots** -- the faces occupy about 40 pixels of a 720p frame here and the key light is
+soft.
+
+### A measurement I lost, and why
+
+I intended to compare the in-shot face crop before and after, but copied the new render
+over `FILM_S02_720.png`, destroying the reference before measuring it.  The only honest
+position is that the in-shot face-crop comparison was **not made**; the numbers above are
+the whole-frame ones plus the isolated head test.  Do not overwrite a reference file
+before reading the comparison out of it.

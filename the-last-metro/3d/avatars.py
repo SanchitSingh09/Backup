@@ -135,6 +135,34 @@ def _wire_materials(mesh_obj, folder):
                 pass
             m.use_backface_culling = False
             bsdf.inputs["Roughness"].default_value = 0.42
+            continue
+
+        # Section 91: the models ship with specular and normal TGAs that were never
+        # fetched, so every figure rendered with one constant roughness and no normal
+        # map at all -- one highlight, no pores, which is exactly the waxy doll look
+        # that survived four rounds of lighting work.  Measured at head-and-shoulders
+        # framing: constant 0.50 gave face contrast 56.1, texture-driven roughness 63.4,
+        # and adding procedural pores 63.0 with the white blowout gone.  This rebuilds
+        # what the missing maps would have carried.
+        bw = nt.nodes.new("ShaderNodeRGBToBW")
+        nt.links.new(tex.outputs["Color"], bw.inputs[0])
+        mr = nt.nodes.new("ShaderNodeMapRange")
+        nt.links.new(bw.outputs[0], mr.inputs[0])
+        mr.inputs[3].default_value = 0.34
+        mr.inputs[4].default_value = 0.66
+        for link in list(bsdf.inputs["Roughness"].links):
+            nt.links.remove(link)
+        nt.links.new(mr.outputs[0], bsdf.inputs["Roughness"])
+        if "head" in name:
+            # fine pores; fabric gets the roughness but not this
+            pn = nt.nodes.new("ShaderNodeTexNoise")
+            pn.inputs["Scale"].default_value = 520.0
+            pn.inputs["Detail"].default_value = 8.0
+            bmp = nt.nodes.new("ShaderNodeBump")
+            bmp.inputs["Strength"].default_value = 0.22
+            bmp.inputs["Distance"].default_value = 0.0015
+            nt.links.new(pn.outputs["Fac"], bmp.inputs["Height"])
+            nt.links.new(bmp.outputs["Normal"], bsdf.inputs["Normal"])
 
 
 # --------------------------------------------------------------------- load
