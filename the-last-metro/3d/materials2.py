@@ -312,6 +312,64 @@ def metal(name="steel", colour=(0.42, 0.43, 0.45), worn=0.5, rough=0.34,
                        (0.055, 0.028, 0.014), rr.outputs["Color"], "MIX"),
                   b.inputs["Base Color"])
         b.inputs["Metallic"].default_value = 0.3
+    if os.environ.get("LMM_METAL_WEAR", "1") == "0":
+        _bump(nodes, links, b, brush.outputs["Fac"], strength=0.10 * worn + 0.04,
+              distance=0.004)
+        return m
+
+    # Fine scratches: long directional marks from keys, buckles and grit.  Brushed
+    # noise at 60 runs across the surface; scratches run along it, at a much higher
+    # frequency, and they catch light because they are rougher than the surrounding
+    # steel -- it is the difference between a brushed panel and a used one.
+    sdir = nodes.new("ShaderNodeMapping")
+    sdir.inputs["Scale"].default_value = (0.6, 34.0, 1.0)
+    links.new(vec, sdir.inputs["Vector"])
+    scr = _noise(nodes, links, sdir.outputs["Vector"], scale=90.0, detail=5,
+                 rough=0.5)
+    smask = _ramp(nodes, links, scr.outputs["Fac"],
+                  [(0.62, (0, 0, 0)), (0.78, (1, 1, 1))])
+
+    # Edge wear from curvature.  Geometry Pointiness is 0.5 on a flat face and rises
+    # on convex corners, so a handrail, a door edge and a kick plate all polish where
+    # hands and boots actually touch them.
+    geo = nodes.new("ShaderNodeNewGeometry")
+    edge = nodes.new("ShaderNodeMapRange")
+    links.new(geo.outputs["Pointiness"], edge.inputs[0])
+    edge.inputs[1].default_value = 0.50
+    edge.inputs[2].default_value = 0.58
+    edge.inputs[3].default_value = 0.0
+    edge.inputs[4].default_value = 1.0
+    ew = nodes.new("ShaderNodeMath")
+    ew.operation = "MULTIPLY"
+    ew.inputs[1].default_value = worn
+    links.new(edge.outputs[0], ew.inputs[0])
+
+    # rubbed edges read brighter and smoother
+    ec = _mix(nodes, links,
+              b.inputs["Base Color"].links[0].from_socket
+              if b.inputs["Base Color"].links else colour,
+              tuple(min(1.0, c * 1.55) for c in colour), ew.outputs[0], "MIX")
+    links.new(ec, b.inputs["Base Color"])
+
+    # combine roughness: scratches up, worn edges down
+    radd = nodes.new("ShaderNodeMath")
+    radd.operation = "MULTIPLY"
+    radd.inputs[1].default_value = 0.16 * worn
+    links.new(smask.outputs["Color"], radd.inputs[0])
+    rbase = nodes.new("ShaderNodeMath")
+    rbase.operation = "ADD"
+    links.new(b.inputs["Roughness"].links[0].from_socket, rbase.inputs[0])
+    links.new(radd.outputs[0], rbase.inputs[1])
+    rsub = nodes.new("ShaderNodeMath")
+    rsub.operation = "MULTIPLY"
+    rsub.inputs[1].default_value = -0.14
+    links.new(ew.outputs[0], rsub.inputs[0])
+    rfin = nodes.new("ShaderNodeMath")
+    rfin.operation = "ADD"
+    links.new(rbase.outputs[0], rfin.inputs[0])
+    links.new(rsub.outputs[0], rfin.inputs[1])
+    links.new(rfin.outputs[0], b.inputs["Roughness"])
+
     _bump(nodes, links, b, brush.outputs["Fac"], strength=0.10 * worn + 0.04,
           distance=0.004)
     return m

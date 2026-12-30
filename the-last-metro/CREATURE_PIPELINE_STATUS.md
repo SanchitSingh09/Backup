@@ -3192,3 +3192,46 @@ and survives into the film frame without moving the grade -- contrast is unchang
 Honest limit: at 480x270 with fog from 3 m, the streaks are close to the resolution
 limit.  They will read at 720p and in the wide shots where the floor fills more frame;
 they will not rescue a shot that is mostly dark.
+
+## §87 — Metal: scratches and edge wear from curvature
+
+`metal()` already had a brushed noise stretched (1, 26, 1), a colour smear, roughness
+variation from the brush, optional rust, and metallic 0.85.  What it had no notion of
+was **use**: no scratches from keys and grit, and no difference between a flat face and
+an edge that hands and boots have polished.
+
+Added:
+
+* **fine scratches** -- a second noise stretched the other way (0.6, 34, 1) at scale 90,
+  gated at 0.62/0.78 so they sit in marks rather than fogging the surface; they raise
+  roughness by 0.16 because a scratch catches light differently from brushed steel
+* **edge wear from curvature** -- Geometry **Pointiness** (0.5 on a flat face, rising on
+  convex corners) mapped 0.50..0.58, which brightens the base colour by 1.55x and drops
+  roughness by 0.14 on every rubbed edge
+
+### Isolated A/B (bevelled cube, film exposure)
+
+| | mean | contrast |
+|---|---|---|
+| brushed, even roughness | 60.9 | 32.0 |
+| **scratches + edge wear** | **67.0** | **34.1** |
+
+**79.2% of pixels changed by more than 4 levels**, and the top bevel now carries a
+bright polished rim that was absent before (`creature_asset/FILM_METAL_AB.png`).
+
+### In the carriage
+
+s09 re-rendered (57 s, identical camera and seed): **20.5 -> 21.4 mean**,
+38.9 -> 39.1 contrast, **5.1% of pixels changed** by more than 3 levels.  Small,
+positive, and it is the handrails and seat frames catching light where they were flat
+before (`creature_asset/FILM_S09_METAL.png`).
+
+Honest limits:
+
+* **Pointiness needs geometry.**  A large box with no bevel gives coarse pointiness, so
+  edge wear appears as a broad band rather than a crisp rim.  The station's `box(...,
+  bevel=...)` calls will show it best; unbevelled slabs will smear it.
+* the carriage change is +0.9 luma on the frame -- real but small, and invisible at the
+  back of the carriage.
+* **glass is still untouched**: it has a smudge term on roughness but no streaks, no
+  dirt on the lower edge and no difference between inside and outside.
