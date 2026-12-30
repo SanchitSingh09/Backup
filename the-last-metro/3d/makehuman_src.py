@@ -468,16 +468,39 @@ def skull_metrics(obj, brow_z):
     return c, r
 
 
-def _hairline_z(y, front_z, back_z, y_front=-0.095, y_back=0.050):
-    """Hair boundary as a function of front/back position.
+# Hairline knots: angle around the head from the front centre (degrees), and the boundary
+# height relative to the brow.  A ramp in y alone is constant in x, so whatever else changed
+# the front edge stayed a straight horizontal line with square temple corners.
+_HAIRLINE_KNOTS = [(0.0, 0.030),      # forehead centre, the peak
+                   (20.0, 0.040),     # just off centre: a widow's peak, not a straight line
+                   (42.0, 0.034),
+                   (60.0, 0.018),     # temple, receding
+                   (74.0, -0.004),
+                   (86.0, -0.021),    # in front of the ear: the sideburn comes down here
+                   (99.0, -0.034),
+                   (118.0, -0.045),
+                   (142.0, -0.060),
+                   (180.0, -0.075)]   # nape
 
-    A constant z threshold gives a horizontal cut across the forehead -- literally a bowl
-    cut, which is what the first two attempts looked like.  The boundary has to run from
-    high at the brow to low at the nape.
+
+def _hairline_z(x, y, brow_z, jitter=0.0):
+    """Hair boundary as a function of angle around the head.
+
+    `theta` is measured from the front centre: 0 straight ahead, 180 at the back.  The knots
+    are the real hairline -- peak at the centre, receding temples, a sideburn that drops in
+    front of the ear, and the nape at the back -- interpolated with a smoothstep so the curve
+    has no corners, which is what the old sawtooth edge turned into when it was projected.
     """
-    t = (y - y_front) / max(1e-6, (y_back - y_front))
-    t = max(0.0, min(1.0, t))
-    return front_z + (back_z - front_z) * t
+    th = math.degrees(math.atan2(abs(x), -y)) if (x or y) else 0.0
+    th = max(0.0, min(180.0, th))
+    for i in range(len(_HAIRLINE_KNOTS) - 1):
+        t0, d0 = _HAIRLINE_KNOTS[i]
+        t1, d1 = _HAIRLINE_KNOTS[i + 1]
+        if th <= t1:
+            k = (th - t0) / max(1e-6, t1 - t0)
+            k = k * k * (3.0 - 2.0 * k)
+            return brow_z + d0 + (d1 - d0) * k + jitter
+    return brow_z + _HAIRLINE_KNOTS[-1][1] + jitter
 
 
 def add_hair(obj, arm, style="short", colour=(0.045, 0.032, 0.026),
@@ -511,8 +534,8 @@ def add_hair(obj, arm, style="short", colour=(0.045, 0.032, 0.026),
     polys = []
     for poly in me.polygons:
         c = poly.center
-        zmin = _hairline_z(c.y, front_z, back_z)
-        if c.z >= zmin:
+        zmin = _hairline_z(c.x, c.y, brow_z)
+        if c.z >= zmin - 0.010:          # 10 mm of overlap: the fade needs material to eat
             polys.append(poly)
 
     vmap, verts, norms, faces = {}, [], [], []
@@ -538,18 +561,30 @@ def add_hair(obj, arm, style="short", colour=(0.045, 0.032, 0.026),
             edge_use[e] = edge_use.get(e, 0) + 1
     boundary = {i for e, c in edge_use.items() if c == 1 for i in e}
 
-    for i in boundary:
-        v = verts[i]
-        v[2] = _hairline_z(v[1], front_z, back_z)
+    # The shell's edge follows the skull's face grid, so any hard boundary stair-steps: the
+    # angular hairline curve made that a torn sawtooth, because projecting the grid's boundary
+    # onto a curve only moves its vertices, not its edges.  Instead the edge is dissolved --
+    # per-vertex alpha ramps to zero across the hairline, which is what short hair actually
+    # looks like at the forehead, and no grid can show through a fade.
+    fade = []
+    for i, v in enumerate(verts):
+        line = _hairline_z(v[0], v[1], brow_z,
+                           jitter=(0.0014 * math.sin(97.0 * v[0] + 41.0 * v[1])
+                                   + 0.0008 * math.sin(233.0 * v[0] - 13.0 * v[2])))
+        k = (v[2] - line) / 0.0075
+        fade.append(0.0 if k <= 0.0 else (1.0 if k >= 1.0 else k * k * (3.0 - 2.0 * k)))
 
     for i, v in enumerate(verts):
         n = norms[i]
-        zmin = _hairline_z(v[1], front_z, back_z)
+        zmin = _hairline_z(v[0], v[1], brow_z)
         t = max(0.0, min(1.0, (v[2] - zmin) / 0.045))
         # zero at the hairline, full volume over the crown: no rim, no gap
-        vol = (0.0006 + 0.0090 * (t ** 0.65)) * (0.85 + 0.30 * rnd.random())
+        # 0.6 mm was too shallow: the shell dipped inside the skull where its wobble went
+        # negative, and the pale scalp came through the cap as grey mottling.
+        vol = (0.0016 + 0.0084 * (t ** 0.65)) * (0.92 + 0.16 * rnd.random())
         if i in boundary:
-            vol *= 0.25
+            vol *= 0.10
+        vol *= 0.35 + 0.65 * fade[i]
         if style == "long" and v[1] > 0.02 and v[2] < top - 0.06:
             vol *= 1.4
         wobble = 1.0 + 0.30 * math.sin(31.0 * v[0] + 17.0 * v[1]) * math.sin(23.0 * v[2])
@@ -564,7 +599,8 @@ def add_hair(obj, arm, style="short", colour=(0.045, 0.032, 0.026),
     # built here so a caller cannot forget it.
     if colour is not None:
         import mh_materials as _mm
-        hme.materials.append(_mm.hair_mat(name + "_mat", colour=colour))
+        hme.materials.append(_mm.hair_mat(name + "_mat", colour=colour,
+                                          fade_attr=name + "_fade"))
     hme.from_pydata([tuple(v) for v in verts], [], faces)
     hme.validate()
     import bmesh as _bm
@@ -576,6 +612,8 @@ def add_hair(obj, arm, style="short", colour=(0.045, 0.032, 0.026),
     for poly in hme.polygons:
         poly.use_smooth = True
     hme.update()
+    attr = hme.attributes.new(name + "_fade", "FLOAT", "POINT")
+    attr.data.foreach_set("value", fade)
     hob = bpy.data.objects.new(name, hme)
     bpy.context.scene.collection.objects.link(hob)
     hob.parent = arm

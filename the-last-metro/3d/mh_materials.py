@@ -233,7 +233,7 @@ def eye_mat(name, image_path):
     return mat
 
 
-def hair_mat(name, colour=(0.045, 0.032, 0.026)):
+def hair_mat(name, colour=(0.045, 0.032, 0.026), fade_attr=None):
     """Hair with strand-level shading.
 
     A flat noise mix reads as felt.  Strands are long vertical features, so the variation
@@ -260,7 +260,7 @@ def hair_mat(name, colour=(0.045, 0.032, 0.026)):
     mix.blend_type = "MIX"
     mix.inputs[0].default_value = 0.35
     mix.inputs[6].default_value = (colour[0], colour[1], colour[2], 1)
-    mix.inputs[7].default_value = (colour[0] * 1.9, colour[1] * 1.8, colour[2] * 1.7, 1)
+    mix.inputs[7].default_value = (colour[0] * 1.35, colour[1] * 1.30, colour[2] * 1.25, 1)
     nt.links.new(n.outputs["Fac"], mix.inputs[0])
     nt.links.new(mix.outputs[2], bsdf.inputs["Base Color"])
     # roughness varies with the same strands, so the sheen breaks up along them
@@ -275,6 +275,14 @@ def hair_mat(name, colour=(0.045, 0.032, 0.026)):
     sheen = bsdf.inputs.get("Sheen Weight")
     if sheen is not None:
         sheen.default_value = 0.12
+    # A shell's edge follows the scalp's face grid and stair-steps however the boundary curve
+    # is written.  `fade_attr` is a per-vertex float that ramps to zero at the hairline, so the
+    # hair dissolves into the skin instead of ending on an edge.
+    if fade_attr:
+        at = nt.nodes.new("ShaderNodeAttribute")
+        at.attribute_name = fade_attr
+        nt.links.new(at.outputs["Fac"], bsdf.inputs["Alpha"])
+        mat.use_backface_culling = False
     return mat
 
 
