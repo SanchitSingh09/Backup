@@ -4415,3 +4415,31 @@ needs at least two frames.
 So: the integration is real and the figure holds up in fog and grade. What it does **not** yet
 do is survive the light — the face detail from §108–§113 is invisible at this exposure, and the
 hairline is the thing that would give it away first.
+
+## §116 — "Make the face survive the light": the experiment says it is not the light
+
+§115 concluded the face lost its features in s02 and guessed at exposure. Testing that guess
+four ways, and measuring the *inside of the face* rather than trusting the eye:
+
+| variant | face mean | face std | eye-region std | mouth-region std |
+|---|---|---|---|---|
+| baseline | 0.670 | 0.342 | 0.187 | 0.100 |
+| 8 W per-character fill | 0.674 | 0.342 | 0.184 | 0.094 |
+| skin tone ×1.25 | 0.681 | 0.348 | 0.186 | 0.093 |
+| fill + tone | 0.685 | 0.348 | 0.184 | 0.090 |
+
+Everything is inside noise, and **the fill makes the measured feature contrast slightly worse**
+(eye 0.187 → 0.184, mouth 0.100 → 0.090) because lifting the shadows flattens the very
+difference the features are made of. A brighter skin tone moves the mean and changes nothing.
+
+Then the calibration measurement that actually explains §115: **the face in the s02 frame has
+mean luminance 0.461 and std 0.256** — a healthy midtone, not a dark one. It is not under-lit at
+all. What it is, is **small**: in the 1280×720 frame the head is about **60 × 52 px**, so an eye
+is roughly 3 px across. No fill, tone or material can put a lip line into 3 px.
+
+So the honest result of this pass is that the §115 diagnosis was wrong, and the experiment
+refuted it before it became a change to the film. **No fill light was added.** What the face
+detail buys is close-ups; what s02 needs is either a nearer framing or less detail — not light.
+
+`MH_FACE_LIGHT.png` is the four-way sheet: at a ~200 px head height the face reads well in all
+four, which is the other half of the point — the asset is fine and the shot is simply far away.
