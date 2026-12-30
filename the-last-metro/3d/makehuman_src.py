@@ -778,6 +778,30 @@ def add_lips(obj, mouth_pos=None, lip_mat=None, half_x=0.0194, front_y=-0.130,
         dark_slot = len(me.materials)
         me.materials.append(dark_mat)
 
+    # The mouth line is a modelled crease in the base mesh, not a painted band, and its ends
+    # run ~2.3 mm past the vermilion: the fold keeps its full depth all the way to the corners,
+    # so the darkest part of the render is a straight slit that appears to be drawn across the
+    # cheeks.  A real mouth line closes where the lips meet.  Measured (ray casts at x = 0 and
+    # x = 0.012): the lip surface is y = -0.1565 + 29.9 x^2, and the crease interior sits
+    # 0.8-2 mm behind it.  Those interior vertices are drawn toward the mouth line as |x|
+    # approaches the corner, which closes the fold and softens the end of the line.
+    _lip_y = lambda x: -0.1565 + 29.9 * x * x
+    movers = 0
+    for v in me.vertices:
+        c = v.co
+        if abs(c.x) < 0.010 or abs(c.x) > 0.023 or abs(c.z - z_m) > 0.0035:
+            continue
+        if c.y < _lip_y(c.x) + 0.0008:
+            continue                                   # on the lip surface, not in the fold
+        t = (abs(c.x) - 0.011) / 0.008                 # 0 at 11 mm, 1 at the corner
+        t = max(0.0, min(1.0, t))
+        t = t * t * (3.0 - 2.0 * t)                    # smoothstep
+        c.z = z_m + (c.z - z_m) * (1.0 - 0.85 * t)
+        c.y += 0.0004 * t                              # and tuck it back into the crease
+        movers += 1
+    print("[lips] crease closed at the corners: %d vertices" % movers)
+    me.update()
+
     def f_lip(c):
         if c.y > front_y:
             return 1.0
@@ -785,27 +809,42 @@ def add_lips(obj, mouth_pos=None, lip_mat=None, half_x=0.0194, front_y=-0.130,
         return (_m.sqrt((c.x / half_x) ** 2 + (dz / 0.0084) ** 2) - 1.0) * 0.0084
 
     def f_crease(c):
-        if c.y > front_y or abs(c.x) > half_x + 0.002:
+        # The crease is a constant-height band, and a constant band on an ellipse runs out
+        # past its corners: at |x| close to half_x the lips are only fractions of a millimetre
+        # tall, so the line kept its full height and read as a cut drawn across the cheeks.
+        # It is now bounded by the lip ellipse itself and stops short of the corners.
+        if c.y > front_y or abs(c.x) > half_x * 0.86:
             return 1.0
-        return abs(c.z - z_m) - 0.0005
+        k = 1.0 - (c.x / half_x) ** 2
+        if k <= 0.0:
+            return 1.0
+        dz = c.z - z_m
+        if abs(dz) > 0.0084 * _m.sqrt(k):
+            return 1.0
+        return abs(dz) - 0.0005
 
+    # Nostrils live on the *underside* of the nose.  Section 110 put them at
+    # z_m + 0.040 .. 0.056, and the nose tip is at z 1.5358 -- only 3.1 cm above the mouth
+    # line -- so that band was the bridge and the paint landed as a dot on the front of the
+    # nose.  Found from the surface instead: the down-facing vertices just under the tip.
+    z_tip = 1.5358
+    under = [v.co.copy() for v in me.vertices
+             if v.normal.z < -0.40 and v.co.y < -0.145
+             and z_tip - 0.020 < v.co.z < z_tip - 0.006]
     nostrils = []
-    co = [v.co for v in me.vertices]
     for sign in (-1, 1):
-        band = [(v.co, v.index) for v in me.vertices
-                if v.co.x * sign > 0.004 and abs(v.co.x) < 0.016
-                and z_m + 0.040 < v.co.z < z_m + 0.056 and v.co.y < -0.135]
-        if band:
-            p = min(band, key=lambda t: t[0].y)[0]
-            nostrils.append((p.x, p.z))
+        side = [c for c in under if c.x * sign > 0.003 and abs(c.x) < 0.015]
+        if side:
+            nostrils.append((sum(c.x for c in side) / len(side),
+                             sum(c.z for c in side) / len(side)))
+    if not nostrils:                                   # fall back to a measured guess
+        nostrils = [(-0.0072, z_tip - 0.0115), (0.0072, z_tip - 0.0115)]
 
     def f_nostril(c):
-        if c.y > -0.138:
-            return 1.0
         best = 1.0
         for nx, nz in nostrils:
-            r = _m.sqrt(((c.x - nx) / 0.0021) ** 2 + ((c.z - nz) / 0.0014) ** 2)
-            best = min(best, (r - 1.0) * 0.0021)
+            r = _m.sqrt(((c.x - nx) / 0.0024) ** 2 + ((c.z - nz) / 0.0016) ** 2)
+            best = min(best, (r - 1.0) * 0.0024)
         return best
 
     def f_all(c):
@@ -818,7 +857,10 @@ def add_lips(obj, mouth_pos=None, lip_mat=None, half_x=0.0194, front_y=-0.130,
     n_lip = n_dark = 0
     for f in bm.faces:
         c = f.calc_center_median()
-        if dark_slot is not None and (f_crease(c) < 0.0 or f_nostril(c) < 0.0):
+        # a downward-facing test on the face itself, so no nostril paint can ever land on
+        # the front of the nose again whatever the ellipse does
+        if dark_slot is not None and (f_crease(c) < 0.0
+                                      or (f_nostril(c) < 0.0 and f.normal.z < -0.20)):
             f.material_index = dark_slot
             n_dark += 1
         elif f_lip(c) < 0.0:
@@ -827,6 +869,44 @@ def add_lips(obj, mouth_pos=None, lip_mat=None, half_x=0.0194, front_y=-0.130,
     bm.to_mesh(me)
     bm.free()
     me.update()
+
+    # The lips close over a cavity that is open to the inside of the head: a ray straight down
+    # the mouth line passes the lips at y -0.157 and hits the back of the skull at y -0.057,
+    # unlit.  That unlit interior is the black slash -- not the paint, as section 117 assumed;
+    # a magenta probe left the slash black, and copying the painted faces reproduced the very
+    # aperture that needs covering.  So: a curved dark patch 3.5 mm *behind* the lip surface,
+    # following the lip's own curvature (y = -0.1565 + 29.9 x^2, fitted from ray casts at
+    # x = 0 and x = 0.012), which closes the view without touching the aperture.
+    nx, nz = 24, 8
+    vs, fs = [], []
+    for j in range(nz + 1):
+        zz = z_m - 0.0072 + 0.0144 * j / nz
+        for i in range(nx + 1):
+            xx = -0.024 + 0.048 * i / nx
+            vs.append((xx, -0.1565 + 29.9 * xx * xx + 0.0035, zz))
+    for j in range(nz):
+        for i in range(nx):
+            a = j * (nx + 1) + i
+            fs.append((a, a + 1, a + nx + 2, a + nx + 1))
+    m2 = bpy.data.meshes.new(name + "_back")
+    m2.from_pydata(vs, [], fs)
+    m2.materials.append(dark_mat if dark_mat is not None else lip_mat)
+    back = bpy.data.objects.new(name + "_back", m2)
+    bpy.context.scene.collection.objects.link(back)
+    arm = None
+    for mod in obj.modifiers:
+        if mod.type == "ARMATURE" and mod.object:
+            arm = mod.object
+            break
+    if arm is not None:                       # follows the head, like the lids do
+        vg = back.vertex_groups.new(name="head")
+        vg.add(list(range(len(m2.vertices))), 1.0, "REPLACE")
+        back.parent = arm
+        back.modifiers.new("Armature", "ARMATURE").object = arm
+    print("[lips] mouth backing: %d faces, armature %s"
+          % (len(fs), "bound" if arm is not None else "none"))
+
+    print('[lips] nostrils at %s' % ', '.join('x %+.4f z %.4f' % t for t in nostrils))
     return n_lip, z_m, n_faces
 
 def add_red_zones(obj, arm=None, name="redness", gloss_name="gloss"):

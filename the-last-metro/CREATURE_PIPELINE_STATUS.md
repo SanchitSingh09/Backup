@@ -4474,3 +4474,41 @@ standing next to it is in **hair, nose and eyes**, not in skin or colour — exa
 things §116 said a crowd shot could never test.
 
 Render: 1280×720, 6 spp, 214 s and 428 s per frame for the two.
+
+## §118 — Nostrils moved to the underside; what the mouth line actually is
+
+**Nostrils.** Measured, not guessed this time: the nose tip is at **z 1.5358, y −0.1681**, only
+3.1 cm above the mouth line, so §110's band (`z_m + 0.040 .. 0.056` = 1.5445..1.5605) was the
+**bridge** — the paint landed as a dot on the front of the nose, exactly as §117 saw. They are
+now found from the surface: the down-facing vertices (normal z < −0.40) in the band
+`z_tip − 0.020 .. z_tip − 0.006`, per side. Result: **x ±0.0068, z 1.5276** — 8 mm under the tip.
+A vertex-normal test at paint time (`f.normal.z < −0.20`) means no nostril paint can ever land
+on the front of the nose again, whatever the ellipse does.
+
+**The mouth line is not paint.** §117 called it "a mouth line that runs too long". A magenta
+probe — repainting the dark slot in pure magenta — left the slash **black** while the paint
+turned magenta: it is geometry. Ray casts along +y found why:
+
+* the lip surface is `y = −0.1565 + 29.9x²` (fitted at x = 0 and x = 0.012);
+* the modelled crease is a V-fold whose interior sits **0.8–2 mm behind** that surface, and its
+  depth is constant all the way to the corners — a real mouth line closes where the lips meet;
+* near the midline (|x| ≤ 4 mm) a ray passes the lips at −0.157 and hits the **inside of the
+  skull at −0.057**, i.e. there is a genuine aperture into the head, which is what the darkest
+  pixels are.
+
+Three changes, each aimed at one of those:
+
+1. **Crease closed at the corners** — 392 vertices inside the fold beyond |x| = 11 mm are drawn
+   toward the mouth line with a smoothstep, reaching 85 % closure at the corner (plus a 0.4 mm
+   tuck back). The line now tapers out at the lip corners instead of keeping full depth onto
+   the cheek.
+2. **A curved dark backing** — 192 faces at `y = −0.1565 + 29.9x² + 0.0035`, spanning
+   z_m ± 7.2 mm and ±24 mm in x, bound 100 % to the head bone. It closes the aperture so the
+   render no longer sees the unlit interior of the skull.
+3. The crease paint is bounded by the lip ellipse (`|x| < 0.86·half_x`, and only where the
+   ellipse is taller than the band), so it can no longer overrun the vermilion.
+
+Body is now **48,515 faces**, 9,333 of them lip. What is **not** fixed: the crease's edge is
+still stepped within ~1 mm of the midline, because the fold there is a real 1.2 mm deep V in
+the topology and a painted band cannot smooth a shadow. Making that edge clean means retopology
+of the lips, not another field.
