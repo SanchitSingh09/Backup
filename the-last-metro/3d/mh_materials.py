@@ -177,7 +177,22 @@ def skin_mat(name, tone=(0.46, 0.31, 0.24), eye_z=1.573, mouth_z=1.492,
     # floor raised after hard specular blobs appeared on the cheekbones: the low-poly
     # face cannot carry a tight highlight without faceting
     rr = _maprange(nt, rn.outputs["Fac"], 0.3, 0.7, 0.52, 0.74)
-    nt.links.new(rr.outputs[0], bsdf.inputs["Roughness"])
+    # gloss zones lower the roughness where skin catches light (nose tip, knuckles): a
+    # knuckle that is the same roughness as the palm is not a knuckle
+    gl = nt.nodes.new("ShaderNodeAttribute")
+    gl.attribute_name = "gloss"
+    gl_sep = nt.nodes.new("ShaderNodeSeparateColor")
+    nt.links.new(gl.outputs["Color"], gl_sep.inputs[0])
+    gl_inv = nt.nodes.new("ShaderNodeMath")
+    gl_inv.operation = "MULTIPLY_ADD"
+    gl_inv.inputs[1].default_value = -0.45
+    gl_inv.inputs[2].default_value = 1.0
+    nt.links.new(gl_sep.outputs[0], gl_inv.inputs[0])
+    gl_mul = nt.nodes.new("ShaderNodeMath")
+    gl_mul.operation = "MULTIPLY"
+    nt.links.new(rr.outputs[0], gl_mul.inputs[0])
+    nt.links.new(gl_inv.outputs[0], gl_mul.inputs[1])
+    nt.links.new(gl_mul.outputs[0], bsdf.inputs["Roughness"])
 
     # --- pores
     pores = _noise(nt, coords, 900.0, 8.0, 0.7)

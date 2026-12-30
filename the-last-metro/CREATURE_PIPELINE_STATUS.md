@@ -4323,3 +4323,32 @@ what makes knuckles and the nose tip glisten in reality.
 
 Unchanged: shoe containment **0 of 4184**, body 45,121 faces, seated hip 0.4850, low vertex
 −0.0004.
+
+## §113 — Specular zones, and knuckles taken from the rig
+
+§112 had redness but nothing that *glints*. Real skin is not uniformly matte: the nose tip and
+the knuckles are glossier, and a knuckle at the same roughness as the palm is not a knuckle.
+
+Two attributes now, because they are not the same physical quantity:
+
+| attribute | drives | where |
+|---|---|---|
+| `redness` | MULTIPLY tint (1.20, 0.76, 0.70) on the base colour | nose tip, alae, ears, cheeks, knuckles |
+| `gloss` | roughness × (1 − 0.45 w) | nose tip (1.0), alae (0.55), ears (0.25), cheeks (0.15), knuckles (0.85) |
+
+**Seventeen zones, ten of them knuckles**, and the knuckles are not guessed: they are the
+**heads of the rig's own `finger1-1.L` … `finger5-1.L` bones**, which is exactly what a knuckle
+is. The rig carries five fingers per hand, so the zones land on the hand's distal end without a
+single hard-coded coordinate.
+
+`MH_FACE_MOUTH.png` now has a hand panel — the previous camera framed the forearm, so the
+knuckle zones had never actually been *looked at*.
+
+Honest state: the back of the hand is faintly warmer and the nose tip has a highlight; the
+knuckle gloss is **subtle to the point of being hard to find**. Part of that is the effect being
+weak under AgX; the larger part is **the hand itself**: it is a paddle from `base.obj`, with
+flat fingers, no nails and no joint geometry, so there is very little for a specular to catch.
+Improving knuckles needs a hand, not a shader.
+
+Unchanged: shoe containment **0 of 4184**, body 45,121 faces, seated hip 0.4850, low vertex
+−0.0004.

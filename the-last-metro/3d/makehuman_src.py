@@ -829,60 +829,81 @@ def add_lips(obj, mouth_pos=None, lip_mat=None, half_x=0.0194, front_y=-0.130,
     me.update()
     return n_lip, z_m, n_faces
 
-def add_red_zones(obj, name="redness"):
-    """Reddening at the nose, the alae, the ears and the cheeks, as a per-vertex attribute.
+def add_red_zones(obj, arm=None, name="redness", gloss_name="gloss"):
+    """Reddening and specular zones, as per-vertex attributes.
 
-    Material slots would give hard edges and would need the mesh refined at every zone
-    boundary -- the lips cost 3.4x the base mesh that way.  A per-vertex float gives a smooth
-    falloff for free, and the shader mixes toward a red tint by it, so nothing has to be cut.
+    Two attributes, because they are not the same physical thing: `redness` tints the colour
+    (nose, alae, ears, cheeks, knuckles) and `gloss` lowers roughness where skin actually
+    catches light -- the nose tip and the knuckles.  Vertex colour alone cannot do the second,
+    and it is the second that makes a knuckle read as a knuckle.
 
-    Zones are *measured* off the mesh, not guessed: the nose tip is the frontmost vertex in the
-    midline nose band, the ears are the widest vertices at ear height.  Knuckles are not
-    included yet -- the hands are not measured here.
+    Material slots would give hard edges and would need the mesh refined along every zone
+    boundary (the lips cost 3.4x the base mesh that way).  Per-vertex falloff is smooth and
+    free.  Every zone is measured: the nose tip is the frontmost midline vertex, the ears are
+    the widest vertices at ear height, and the knuckles are the **heads of the rig's own
+    `fingerN-1` bones** -- which is exactly what a knuckle is.
     """
     import math as _m
     me = obj.data
     co = [v.co for v in me.vertices]
-    zones = []
+    zones = []          # (x, y, z, radius, red amplitude, gloss amplitude)
 
     nose_band = [(v.co.z, v.co.y, i) for i, v in enumerate(me.vertices)
                  if abs(v.co.x) < 0.013 and 1.540 < v.co.z < 1.590 and v.co.y < -0.140]
     if nose_band:
         p = min(nose_band, key=lambda t: t[1])
         tip = co[p[2]]
-        zones.append((tip.x, tip.y, tip.z, 0.0075, 0.85))          # nose tip
-        zones.append((tip.x + 0.0115, tip.y + 0.004, tip.z - 0.004, 0.0080, 0.70))  # alae
-        zones.append((tip.x - 0.0115, tip.y + 0.004, tip.z - 0.004, 0.0080, 0.70))
+        zones.append((tip.x, tip.y, tip.z, 0.0075, 0.85, 1.00))                 # nose tip
+        zones.append((tip.x + 0.0115, tip.y + 0.004, tip.z - 0.004, 0.0080, 0.70, 0.55))
+        zones.append((tip.x - 0.0115, tip.y + 0.004, tip.z - 0.004, 0.0080, 0.70, 0.55))
 
-    ear_band = [(v.co.x, v.co.y, v.co.z) for v in me.vertices
+    ear_band = [v.co[:] for v in me.vertices
                 if abs(v.co.x) > 0.055 and 1.520 < v.co.z < 1.600]
     if ear_band:
         for sign in (-1, 1):
             mine = [t for t in ear_band if t[0] * sign > 0]
-            if not mine:
-                continue
-            widest = max(mine, key=lambda t: abs(t[0]))
-            zones.append((widest[0], widest[1], widest[2], 0.0180, 0.55))
+            if mine:
+                w = max(mine, key=lambda t: abs(t[0]))
+                zones.append((w[0], w[1], w[2], 0.0180, 0.55, 0.25))
 
-    cheek = [(v.co.x, v.co.y, v.co.z) for v in me.vertices
+    cheek = [v.co[:] for v in me.vertices
              if 0.030 < abs(v.co.x) < 0.060 and 1.510 < v.co.z < 1.560 and v.co.y < -0.120]
     if cheek:
         for sign in (-1, 1):
             mine = [t for t in cheek if t[0] * sign > 0]
-            if not mine:
-                continue
-            front = min(mine, key=lambda t: t[1])
-            zones.append((front[0], front[1], front[2], 0.0230, 0.40))
+            if mine:
+                f = min(mine, key=lambda t: t[1])
+                zones.append((f[0], f[1], f[2], 0.0230, 0.40, 0.15))
 
-    attr = me.color_attributes.get(name)
-    if attr is None:
-        attr = me.color_attributes.new(name=name, type="FLOAT_COLOR", domain="POINT")
+    n_knuckle = 0
+    if arm is not None:
+        for sign in ("L", "R"):
+            for k in range(1, 6):
+                b = arm.data.bones.get("finger%d-1.%s" % (k, sign))
+                if b is None:
+                    continue
+                h = b.head_local
+                zones.append((h.x, h.y, h.z, 0.0060, 0.55, 0.85))
+                n_knuckle += 1
+
+    def _attr(nm):
+        a = me.color_attributes.get(nm)
+        if a is None:
+            a = me.color_attributes.new(name=nm, type="FLOAT_COLOR", domain="POINT")
+        return a
+
+    red_attr = _attr(name)
+    gl_attr = _attr(gloss_name)
     for i, p in enumerate(co):
-        w = 0.0
-        for zx, zy, zz, rad, amp in zones:
+        w_red = w_gl = 0.0
+        for zx, zy, zz, rad, amp_r, amp_g in zones:
             d2 = ((p.x - zx) ** 2 + (p.y - zy) ** 2 + (p.z - zz) ** 2) / (rad * rad)
             if d2 < 9.0:
-                w += amp * _m.exp(-d2)
-        w = min(1.0, w)
-        attr.data[i].color = (w, w, w, 1.0)
-    return len(zones), zones
+                g = _m.exp(-d2)
+                w_red += amp_r * g
+                w_gl += amp_g * g
+        w_red = min(1.0, w_red)
+        w_gl = min(1.0, w_gl)
+        red_attr.data[i].color = (w_red, w_red, w_red, 1.0)
+        gl_attr.data[i].color = (w_gl, w_gl, w_gl, 1.0)
+    return len(zones), n_knuckle
