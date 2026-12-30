@@ -58,7 +58,8 @@ print("LM", {k: tuple(round(c, 3) for c in v) for k, v in lm.items()})
 skin = mm.skin_mat("mh_skin", eye_z=lm["eye"].z, mouth_z=lm["mouth"].z,
                    brow_z=lm["brow"].z)
 obj.data.materials.append(skin)
-mhs.add_lips(obj, lm["mouth"], mm.lip_mat("mh_lips_mat"))
+dark_face = mm.lash_mat("mh_dark_face", colour=(0.012, 0.007, 0.006), rough=0.55)
+mhs.add_lips(obj, None, mm.lip_mat("mh_lips_mat", tone=(0.33, 0.20, 0.18)), dark_mat=dark_face)
 
 eyes = mhs.add_eyes(raw)
 eyes.data.materials.append(mm.eye_mat("mh_eye", os.path.join(mhs.DATA, "eyes",

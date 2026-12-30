@@ -4192,3 +4192,47 @@ creases anywhere. The skin is flat and pale at 0.3 m, the ear is a flat paddle i
 of specular from a high rough-coat.
 
 Unchanged: shoe containment **0 of 4184**, seated hip 0.4850, low vertex −0.0004.
+
+## §109 — Lips: four failed attempts at geometry, and the fix that was sampling
+
+The ask was lip and nose geometry: a philtrum, Cupid's bow, nostrils. Four attempts at *adding
+geometry* failed, and each failure is worth keeping because the fifth answer was that the base
+mesh already has lips.
+
+1. **Raycast patch** raked onto the face with a height field (upper lip 1.30 mm with a bow,
+   lower 1.55 mm, philtrum ridges). Rendered as a **striped pink band on the chin**: the face's
+   facets are 5–10 mm, so a grid inherits them and the patch cuts in and out of the skin.
+2. **Swept lip volumes** — flattened ellipses along the mouth's arc, 2.0/1.2 mm upper and
+   2.6/1.4 mm lower. Rendered as **two pink sausages laid on the chin with a dark slot between
+   them**: they were placed around a mouth line measured at z 1.4955, which is the
+   *mentolabial* crease (the chin's crease), not the mouth.
+3. **Nostril discs** on the nose's surface rendered as **light grey pills on the alae**.
+4. **Material masks** on the base mesh — the original approach — came out as **Lego**: painted
+   lips, mouth line and nostrils were all stair-stepped blocks, because the face's faces are
+   5–8 mm.
+
+Looking at the 100 mm sheet was what settled it: the pale ridged shape with a Cupid's bow in
+the middle of the face **is the base mesh's own upper lip**. What was wrong was never the
+geometry. `add_lips` painted faces inside a sphere around `oris01` — z 1.4907 — while the
+mouth line on the surface is at **z 1.5045**: the colour landed on the chin.
+
+The fix is therefore *sampling*, not modelling:
+
+* **`refine_face(obj)`** subdivides the mouth-and-nose box three times, after skinning so that
+  bmesh's deform layers carry the vertex weights across the cut. Face size goes 5–8 mm → ~1 mm,
+  and a mask edge can then read as a lip border instead of a staircase.
+* **`find_mouth_line(obj)`** measures the mouth line as the dip between the lip bulges instead
+  of trusting the bone.
+* **`add_lips()`** paints the vermilion (|x| ≤ 21.2 mm, −9.2 … +7.6 mm about the line), a
+  0.7 mm dark band for the mouth line, and two dark ellipses for the nostrils.
+
+Honest state: at figure scale the mouth now reads as a mouth with lips — the first version of
+this that does. At 100 mm the mask edges are still ragged by about one face, the philtrum is
+only implied, the lips have no volume of their own (they are the model's), the nostrils are
+dark spots rather than openings, and the mouth's slit reads as a grey band rather than a dark
+line. **The measured mouth line also moved 9 mm after subdivision** (1.4955 → 1.5045): the
+detector is finding a dip in a sampled profile, and its answer depends on the sampling. That is
+worth remembering before treating any of these numbers as anatomical truth.
+
+Unchanged everywhere else: shoe containment **0 of 4184**, shirt 14/4940 (3.0 mm), trousers
+15/3256 (0.9 mm), seated hip 0.4850, low vertex −0.0004.
