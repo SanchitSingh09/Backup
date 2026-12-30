@@ -149,7 +149,23 @@ def skin_mat(name, tone=(0.46, 0.31, 0.24), eye_z=1.573, mouth_z=1.492,
     blotch = _mix((0.0, 0.0, 0.0), (0.0, 0.0, 0.0), m_fac.outputs[0])
     nt.links.new(c.outputs[2], blotch.inputs[6])
     nt.links.new(w.outputs[2], blotch.inputs[7])
-    nt.links.new(blotch.outputs[2], bsdf.inputs["Base Color"])
+    # --- reddening zones, driven by a per-vertex attribute written by add_red_zones().
+    # A multiply keeps the blotchiness underneath and only tints where the attribute is high.
+    attr = nt.nodes.new("ShaderNodeAttribute")
+    attr.attribute_name = "redness"
+    sep_c = nt.nodes.new("ShaderNodeSeparateColor")
+    nt.links.new(attr.outputs["Color"], sep_c.inputs[0])
+    scale = nt.nodes.new("ShaderNodeMath")
+    scale.operation = "MULTIPLY"
+    scale.inputs[1].default_value = 0.9
+    nt.links.new(sep_c.outputs[0], scale.inputs[0])
+    tint = nt.nodes.new("ShaderNodeMix")
+    tint.data_type = "RGBA"
+    tint.blend_type = "MULTIPLY"
+    nt.links.new(scale.outputs[0], tint.inputs[0])
+    nt.links.new(blotch.outputs[2], tint.inputs[6])
+    tint.inputs[7].default_value = (1.20, 0.76, 0.70, 1.0)
+    nt.links.new(tint.outputs[2], bsdf.inputs["Base Color"])
 
     # Lips and brows are NOT masks here.  Two attempts at object-space masks both failed --
     # one inverted in Y (no lips ever appeared), one whose measured centre landed on the nose

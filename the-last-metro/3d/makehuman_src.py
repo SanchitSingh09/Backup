@@ -828,3 +828,61 @@ def add_lips(obj, mouth_pos=None, lip_mat=None, half_x=0.0194, front_y=-0.130,
     bm.free()
     me.update()
     return n_lip, z_m, n_faces
+
+def add_red_zones(obj, name="redness"):
+    """Reddening at the nose, the alae, the ears and the cheeks, as a per-vertex attribute.
+
+    Material slots would give hard edges and would need the mesh refined at every zone
+    boundary -- the lips cost 3.4x the base mesh that way.  A per-vertex float gives a smooth
+    falloff for free, and the shader mixes toward a red tint by it, so nothing has to be cut.
+
+    Zones are *measured* off the mesh, not guessed: the nose tip is the frontmost vertex in the
+    midline nose band, the ears are the widest vertices at ear height.  Knuckles are not
+    included yet -- the hands are not measured here.
+    """
+    import math as _m
+    me = obj.data
+    co = [v.co for v in me.vertices]
+    zones = []
+
+    nose_band = [(v.co.z, v.co.y, i) for i, v in enumerate(me.vertices)
+                 if abs(v.co.x) < 0.013 and 1.540 < v.co.z < 1.590 and v.co.y < -0.140]
+    if nose_band:
+        p = min(nose_band, key=lambda t: t[1])
+        tip = co[p[2]]
+        zones.append((tip.x, tip.y, tip.z, 0.0075, 0.85))          # nose tip
+        zones.append((tip.x + 0.0115, tip.y + 0.004, tip.z - 0.004, 0.0080, 0.70))  # alae
+        zones.append((tip.x - 0.0115, tip.y + 0.004, tip.z - 0.004, 0.0080, 0.70))
+
+    ear_band = [(v.co.x, v.co.y, v.co.z) for v in me.vertices
+                if abs(v.co.x) > 0.055 and 1.520 < v.co.z < 1.600]
+    if ear_band:
+        for sign in (-1, 1):
+            mine = [t for t in ear_band if t[0] * sign > 0]
+            if not mine:
+                continue
+            widest = max(mine, key=lambda t: abs(t[0]))
+            zones.append((widest[0], widest[1], widest[2], 0.0180, 0.55))
+
+    cheek = [(v.co.x, v.co.y, v.co.z) for v in me.vertices
+             if 0.030 < abs(v.co.x) < 0.060 and 1.510 < v.co.z < 1.560 and v.co.y < -0.120]
+    if cheek:
+        for sign in (-1, 1):
+            mine = [t for t in cheek if t[0] * sign > 0]
+            if not mine:
+                continue
+            front = min(mine, key=lambda t: t[1])
+            zones.append((front[0], front[1], front[2], 0.0230, 0.40))
+
+    attr = me.color_attributes.get(name)
+    if attr is None:
+        attr = me.color_attributes.new(name=name, type="FLOAT_COLOR", domain="POINT")
+    for i, p in enumerate(co):
+        w = 0.0
+        for zx, zy, zz, rad, amp in zones:
+            d2 = ((p.x - zx) ** 2 + (p.y - zy) ** 2 + (p.z - zz) ** 2) / (rad * rad)
+            if d2 < 9.0:
+                w += amp * _m.exp(-d2)
+        w = min(1.0, w)
+        attr.data[i].color = (w, w, w, 1.0)
+    return len(zones), zones

@@ -4298,3 +4298,28 @@ this is not enough.
 
 Unchanged: shoe containment **0 of 4184**, body 45,121 faces, seated hip 0.4850, low vertex
 −0.0004.
+
+## §112 — Reddening zones as a per-vertex attribute
+
+§111 left the skin's warmth non-anatomical. The fix had to avoid material slots: a slot gives
+a hard edge and needs the mesh refined along every zone boundary, which is how the lips came to
+cost 3.4× the base mesh. A **per-vertex float attribute** gives a smooth falloff for free.
+
+* **`add_red_zones(obj)`** measures the zones off the mesh and writes a `redness` FLOAT_COLOR
+  point attribute: Gaussian falloff, summed and clamped, at the nose tip (r 7.5 mm, 0.85), the
+  two alae (8 mm, 0.70), the two ears (18 mm, 0.55 — found as the widest vertices at ear
+  height) and the two cheeks (23 mm, 0.40 — the frontmost vertices in the cheek band). **Seven
+  zones.**
+* **`skin_mat`** reads it through a `ShaderNodeAttribute` and applies a **MULTIPLY** mix toward
+  (1.20, 0.76, 0.70). A multiply rather than a plain mix is deliberate: it tints the blotchy
+  colour underneath instead of replacing it, so the redness and the mottling survive together.
+
+Honest state: the nose tip now reads warm and the cheeks faintly so; the ears are barely
+visible. The tint is weaker under AgX than its numbers suggest — a multiply of up to 0.77 on
+the full tint still reads as a mild flush. **The hands are not covered**: the knuckles would
+need the same treatment and I have not measured hand landmarks, so the attribute is identical on
+both hands and the fingers. Per-vertex colour also cannot add *specular* variation, which is
+what makes knuckles and the nose tip glisten in reality.
+
+Unchanged: shoe containment **0 of 4184**, body 45,121 faces, seated hip 0.4850, low vertex
+−0.0004.
