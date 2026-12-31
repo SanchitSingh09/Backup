@@ -5030,3 +5030,41 @@ construction, and it collapses once the Rocketbox assets are in the page cache.
 
 One inconsistency to fix later: s01 has 15 frames on disk from an earlier run while every other
 shot has two.
+
+## §135 — The street fires were 2–5 m balls, and they were also the street's only real light
+
+§134's worst defect was the pale bloomy masses in s20–s22. Ray-cast-free, it was obvious from the
+set code once looked at: `build_city_street` built its "fires along the street" as **icospheres of
+radius 1.0–2.6 m** hanging at z between 1.0 and 4.0 with an emission-4.0 material. Eight of them,
+along 120 m. Not fire — eight glowing balls the size of a small car, floating at head height.
+
+**Fixed** to fires: radius 0.20–0.48, squashed to 0.55 in z, sitting at z 0.18–0.55.
+
+**Two things went wrong on the way, both worth writing down.**
+
+*First*, my replacement drew one extra `rnd.uniform` for the rotation, which shifted every later
+random draw in the street and **silently relaid out the whole set** — a different-looking s20 that
+had nothing to do with fires. The rotation is now derived (`y * 0.37`), not drawn. Any edit inside a
+seeded builder has to preserve the draw count, or it is an edit to every prop downstream.
+
+*Second*, and this is the correction: I wrote in the comment that "the illumination is carried by
+the point light, which is why shrinking the geometry does not darken the street". **That was
+wrong.** Removing the giant emissive spheres took the light with them — the frame went pale and flat,
+and the measured mean dropped because the warm bounce had been coming from the balls' surface area.
+The fires now light through a warm point light (0.92, 0.55, 0.30 at z 0.75) instead of through their
+own size, which is both smaller in frame and the honest way round.
+
+**Measured, s20/s21/s22 frame 1, 400×225, three samples:**
+
+| shot | before mean | after mean |
+|---|---|---|
+| s20 | 83.9 | 66.6 |
+| s21 | 89.7 | 84.7 |
+| s22 | 80.4 | 73.3 |
+
+`MH_SHOT_s20_fires_fixed.png` is the fixed frame; `MH_SHOT_s22_before_after.png` is the pair, and it
+shows the carriage-roof wall, the white window panels and the creature pixel-identical either side —
+proof that the only thing that changed is the fire.
+
+**Still open in these shots:** those white window panels are at 255 and read as blank rectangles,
+the same clipping disease as the lamp tubes, in geometry nobody has clamped yet.

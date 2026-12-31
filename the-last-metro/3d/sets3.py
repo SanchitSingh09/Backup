@@ -459,10 +459,23 @@ def build_city_street(length=140.0):
     for i in range(8):
         y = 10 + i * 16
         x = rnd.choice([-1, 1]) * rnd.uniform(6, 12)
-        bpy.ops.mesh.primitive_ico_sphere_add(location=(x, y, rnd.uniform(1.0, 4.0)),
-                                              radius=rnd.uniform(1.0, 2.6), subdivisions=2)
-        bpy.context.object.data.materials.append(fire_m)
-        add_point((x, y, 3.0), rnd.uniform(750, 2100), (0.60, 0.75, 1.0), 1.5)   # cold street lamps
+        # A fire is a small irregular mass near the ground, not a 2-5 m sphere hanging at head
+        # height: at those sizes the emissive ball blooms through the haze and reads as an
+        # unfocused orb rather than anything burning (found in s20-s22, §134).  The illumination
+        # is carried by the point light, which is why shrinking the geometry does not darken the
+        # street.
+        bpy.ops.mesh.primitive_ico_sphere_add(location=(x, y, rnd.uniform(0.18, 0.55)),
+                                              radius=rnd.uniform(0.20, 0.48), subdivisions=2)
+        ob = bpy.context.object
+        ob.scale = (1.0, 1.0, 0.55)
+        ob.rotation_euler = (0, 0, y * 0.37)   # derived, not drawn: an extra rnd() here
+        # would shift every later placement in the street and silently relayout the set
+        ob.data.materials.append(fire_m)
+        # The 2-5 m emissive spheres were also the street's main light source: shrinking them
+        # took the warmth out of the frame as well as the bloom (measured: the frame went
+        # pale and flat).  The fire now lights through a warm point light instead of
+        # through its own surface area, which is also the physically honest way round.
+        add_point((x, y, 0.75), rnd.uniform(500, 1100), (0.92, 0.55, 0.30), 1.2)
     add_area((0, length * 0.5, 24.0), (0, 0, 0), 900, 40.0, (0.30, 0.42, 0.62))
     lookdev.haze(size=(56, length, 22), loc=(0, length / 2, 10),
                  density=0.0032, color=(0.95, 0.48, 0.24), anisotropy=0.15)
