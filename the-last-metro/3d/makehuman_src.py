@@ -1057,9 +1057,11 @@ def add_lip_patch(obj, arm, lip_mat, dark_mat=None, z_m=None, half_x=0.0194,
             for j in range(nr + 1):
                 t = j / float(nr)
                 z = z_m + s * hz * t
-                # the outer edge is buried 0.3 mm *under* the skin so it cannot catch light
-                # as a second lip edge; only the recessed part around the line shows
-                y = surf_y(x) + 0.00055 - 0.00025 * t - 0.00030 * _m.sin(_m.pi * t)
+                # Recessed at the line, tangent to the skin at the rim: a cubic falloff has
+                # zero slope at t = 1 so the band meets the skin without a wall, and the
+                # small bulge in between is the lip itself.
+                y = (surf_y(x) + 0.00008 + 0.00017 * (1.0 - t) ** 3
+                     - 0.00012 * _m.sin(_m.pi * t) ** 2)
                 verts.append((x, y, z))
     per = (nr + 1) * 2
     for i in range(nu):
@@ -1090,11 +1092,11 @@ def add_lip_patch(obj, arm, lip_mat, dark_mat=None, z_m=None, half_x=0.0194,
     mk.update()
     bad = sum(1 for poly in mk.polygons if poly.normal.y > 0.15)
     for idx, poly in enumerate(mk.polygons):
-        if dark_mat is not None and band[idx] and line_band:
-            poly.material_index = 1
-        else:
-            poly.material_index = 0
-        poly.use_smooth = True
+        is_line = dark_mat is not None and band[idx] and line_band
+        poly.material_index = 1 if is_line else 0
+        # flat-shade the line band: smooth normals average it with the row above and smear the
+        # line into a bright wedge (measured 193 luminance where the fold measured 54)
+        poly.use_smooth = not is_line
     ob = bpy.data.objects.new(name, mk)
     bpy.context.scene.collection.objects.link(ob)
     if arm is not None:

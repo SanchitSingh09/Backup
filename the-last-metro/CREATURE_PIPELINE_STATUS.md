@@ -4795,3 +4795,43 @@ line. `MH_LIPS_PATCH.png` is the 100 mm close-up.
 light where the band is buried. At s25's 350 px head that is about two pixels; at 100 mm it is
 visible and I did not solve it. The §124 ribbon remains in the file as the alternative if the rim
 turns out to matter more than the exact crease.
+
+## §127 — The rim: five levers, a luminance table, and the framing that decides it
+
+§126 left a bright rim around the mouth line at 100 mm and said so. Chasing it was worth doing
+because *four of the five things I would have blamed were not the cause*, and the measurement
+says so.
+
+**First, where the pixels are.** A debug render with the patch's two materials replaced by magenta
+and cyan shows the patch owns only ~1.5 mm either side of the line. The rim was inside that band,
+so it *was* the patch — but the band's width ruled out the surrounding lip as the source.
+
+**Then the levers.** Centre-column luminance through the mouth, rows 325→425:
+
+| variant | the rows above the line |
+|---|---|
+| no patch at all (§124 fold alone) | 125 123 113 **58 54** 153 181 189 201 207 |
+| recess 0.55 mm, smooth shading | 118 **193 196 190 183 179** 97 116 207 204 |
+| recess 0.25 mm | identical to the row above |
+| cubic falloff, tangent at the rim, flat-shaded line | identical to the row above |
+| + tone 0.235/0.125/0.115 | 114 **182 185 175 165 159** 97 117 198 193 |
+
+So: **the profile does not matter at all.** Two different recesses and a tangent cubic changed the
+image by zero counts. The patch was replacing a fold that measured 54 with a band that measured
+193 — a brightness error, and the only lever that moved it was the material's tone, which brought
+it to 182–159, inside the range the surrounding lip occupies (152–185). That is also the day's
+reminder that *a geometry edit that changes no pixels is evidence about where the defect is not*,
+which is the same lesson as §123's fold refinement and §117 before it.
+
+Flat-shading the line band is kept: smooth normals average the line with the row above it, and a
+line that is smeared upward is a line that reads as a wedge.
+
+**And then the framing.** The mouth is ~520 px wide in the 758 px close-up and ~120 px wide at
+s25's head size. `MH_LIPS_AT_SCALE.png` is the crop resampled to 120 px and blown back up: at that
+size the rim is a soft highlight along the crease — which is what a real lip does. The acceptance
+criterion is the film, so this is resolved *for the film* and unresolved at 100 mm, and both of
+those statements are now in the record.
+
+**State.** `add_lip_patch`: `height` 2.6 mm, 8 rows, 112 columns, 1,792 faces, flat-shaded line
+band, tone matched to the painted lip; winding measured (`0 facing into the head`). Wired into
+`spawn_makehuman` and `mh_poses_test.py`; `MH_POSES4.png` re-renders with `[audit] ok poses_body`.
