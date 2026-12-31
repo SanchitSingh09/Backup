@@ -1,3 +1,4 @@
+import os
 #!/usr/bin/env python3
 """
 Polish pass helpers: emissive control, passenger identity, and reactions.
@@ -15,7 +16,7 @@ from mathutils import Vector
 
 
 # ------------------------------------------------------------------ lighting
-def tame_emissives(limit=0.95, fixture_scale=0.85):
+def tame_emissives(limit=0.95, fixture_scale=0.85, emission_limit=None):
     """Clamp backlit signs and fixture lenses so they stop clipping to white.
 
     Signs are built with an Emission Strength driven by a SUBTRACT node whose
@@ -27,6 +28,22 @@ def tame_emissives(limit=0.95, fixture_scale=0.85):
     for m in bpy.data.materials:
         if not m.use_nodes or not m.node_tree:
             continue
+        _el = emission_limit
+        if _el is None:
+            _el = float(os.environ.get("LMM_TUBE_LIMIT", "0"))
+        if _el > 0:
+            # A practical's visible tube is a bare Emission node (strength 12), not a Principled
+            # BSDF, so the clamp above never touched it: every lamp row in the film clipped to
+            # white and, with the fog glow, read as a rectangle pasted onto the ceiling
+            # (found in s03 at 480p).  Emission nodes light the scene as well, so this is a
+            # ceiling on the strength, not a scale -- and it stays behind an env switch until
+            # the set has been re-graded around it.
+            for n in m.node_tree.nodes:
+                if n.type in ("EMISSION", "BSDF_EMISSION"):
+                    si = n.inputs.get("Strength") or n.inputs[1]
+                    if si is not None and not si.is_linked:
+                        si.default_value = min(si.default_value, _el)
+                        touched += 1
         for n in m.node_tree.nodes:
             if n.type != "BSDF_PRINCIPLED":
                 continue

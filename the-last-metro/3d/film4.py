@@ -165,7 +165,8 @@ def s01_platform_wide(n):
     """cold establishing push down the platform"""
     L, lights = sets3.build_station()
     pax = sets3.crowd(22, length=L - 8)
-    polish.tame_emissives(limit=1.05, fixture_scale=0.94)
+    polish.tame_emissives(limit=float(os.environ.get("LMM_EMIS_LIMIT", "1.05")),
+                          fixture_scale=float(os.environ.get("LMM_FIXTURE_SCALE", "0.94")))
     polish.fill_character(pax, energy=60)
     setup_fog((0.030, 0.043, 0.058), 4.0, 42.0)
     cam = camera(lens=32)
@@ -207,7 +208,8 @@ def s03_waiting(n):
     """commuters waiting; a headlight grows in the tunnel"""
     L, lights = sets3.build_station()
     pax = sets3.crowd(14, length=40, xr=(-1.2, 3.0), yr=(14, 34))
-    polish.tame_emissives(limit=1.05, fixture_scale=0.94)
+    polish.tame_emissives(limit=float(os.environ.get("LMM_EMIS_LIMIT", "1.05")),
+                          fixture_scale=float(os.environ.get("LMM_FIXTURE_SCALE", "0.94")))
     polish.fill_character(pax, energy=26)
     setup_fog((0.030, 0.043, 0.058), 4.0, 42.0)
     head = sets3.add_point((-5.2, 60.0, 1.1), 60, (1.0, 0.94, 0.82), 0.5)
@@ -335,7 +337,8 @@ def s08_emergence(n):
     """
     L, lights = sets3.build_station()
     pax = sets3.crowd(9, length=36, xr=(0.9, 2.9), yr=(50, 60))
-    polish.tame_emissives(limit=1.05, fixture_scale=0.94)
+    polish.tame_emissives(limit=float(os.environ.get("LMM_EMIS_LIMIT", "1.05")),
+                          fixture_scale=float(os.environ.get("LMM_FIXTURE_SCALE", "0.94")))
     polish.fill_character(pax, energy=22)
     setup_fog((0.030, 0.043, 0.058), 3.5, 34.0, fog_max=0.85)
     # it starts beyond the platform end, i.e. still inside the tunnel
@@ -779,7 +782,8 @@ def s25_closeup(n):
     ch_rb = avatars.spawn("Business_Male_01", location=(0.28, 11.42, 0.0), yaw=0.62)
     chars = [ch_mh, ch_rb]
     pax = avatars.roots(chars)
-    polish.tame_emissives(limit=1.05, fixture_scale=0.94)
+    polish.tame_emissives(limit=float(os.environ.get("LMM_EMIS_LIMIT", "1.05")),
+                          fixture_scale=float(os.environ.get("LMM_FIXTURE_SCALE", "0.94")))
     polish.fill_character([ch_rb], energy=30,
                           location=(1.5, 10.0, 1.9), size=1.4)
     polish.fill_character([ch_mh], energy=10,

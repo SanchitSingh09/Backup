@@ -4864,3 +4864,33 @@ fixed, and now on the list.
 
 `MH_SHOT_s03_480p.png` is an honest frame from this pass: pillars, fixtures, crowd in silhouette,
 three samples of noise, and the floating panels.
+
+## §129 — The floating panels: they were the lamps, and the clamp was looking in the wrong place
+
+Hunted by ray-casting through the two bright clusters in s03's 480p frame rather than by eye. The
+hits: `ptube.008` (a practical tube at z = 4.9, 36 m away) and `svc_jb_6` (a steel junction box
+beside it). So they were ceiling fixtures — but a zoom of the crop shows them sitting **in a
+proper perspective row down the platform**, not floating at all. What made them read as pasted
+rectangles was that they clipped to pure white: `(251, 253, 254)`, with a black ceiling between
+them and no falloff anywhere.
+
+**Root cause, and it is general.** `ptube_mat` is a bare **Emission node at strength 12.0**, and
+`polish.tame_emissives` only walks Principled BSDFs. Its docstring promises that backlit signs and
+fixture lenses stop clipping to white; it has never touched the fixture lenses. Every lamp row in
+every shot has been clipping, and the fog glow then blooms the clip into a rectangle.
+
+**Measured.** s03 frame 0, 400×225, three samples, camera untouched:
+
+| | lamp row | ceiling | platform |
+|---|---|---|---|
+| before | 251 253 254 | 86 98 112 | 11 16 21 |
+| `LMM_TUBE_LIMIT=2.0` | **203 209 212** | 38 47 57 | 8 13 18 |
+| dimming the Principled clamp to 0.55 (wrong lever) | 250 253 254 | 80 90 100 | — |
+
+The second row is the fix; the third is what happens when you clamp the thing that isn't the
+cause — it moved the image by one count, which is how the node type was found.
+
+**Not adopted by default, deliberately.** The tubes also light the set: capping them takes the
+ceiling from 86 to 38. That is a grade decision, not a bug fix, so the clamp lives behind
+`LMM_TUBE_LIMIT` (off unless set) and the running regression keeps the look it started with.
+`MH_PANELS_ZOOM.png` is the defect, `MH_PANELS_FIXED.png` is the same crop at tube ≤ 2.0.
