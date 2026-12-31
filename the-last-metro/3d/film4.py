@@ -586,14 +586,25 @@ def s17_breakout(n):
     # train receded six times faster than the camera followed.  Now the camera runs behind and
     # above the train at a fixed offset, which shows where it is going -- out into the burning
     # city -- instead of the side of it.
+    # one dim practical inside the bore: enough for the mouth to read as a tunnel rather than
+    # as a hole cut out of the world, not enough to light the train
+    sets3.add_point((0.0, -9.0, 4.2), 90, (0.55, 0.62, 0.78), 0.9)
+    # the portal needs an edge or the mouth is only a darker part of a dark frame: a warm
+    # practical just outside the lintel lights its inner face and the top of the bore
+    sets3.add_point((0.0, -1.6, 7.4), 420, (0.88, 0.70, 0.50), 1.2)
     cam = camera((7.0, -3.0, 6.6), lens=40)
     for f in range(n):
         u = f / (n - 1)
-        ty = 10.0 + 55.0 * u
+        # starts inside the bore and runs out of it (§142).  The first attempt put the camera
+        # 13 m inside the bore behind the train, which is a place with no light in it at all: the
+        # frame rendered solid black, the same way s01's did.  The camera stays at the mouth now.
+        ty = -14.0 + 50.0 * u
         for ob in train:
             ob.location.y = base[ob.name] + ty
-        cam.location = (7.0 - 1.0 * u, ty - 13.0 - 4.0 * u, 6.6 + 0.6 * u)
-        sets3.look_at(cam, (0.0, ty + 10.0, 3.6))
+        # The camera has to be *outside* the portal plane (y > -3.3) or the mouth cannot frame
+        # anything: from y = -3 the first frame was the train's roof and nothing else.
+        cam.location = (7.0 - 1.0 * u, 6.0 + 20.0 * u, 6.4 + 0.8 * u)
+        sets3.look_at(cam, (0.0, ty + 12.0, 3.6))
         sets3.shake(cam, f, 0.5)
         yield f
 

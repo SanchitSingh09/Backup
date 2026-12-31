@@ -5244,3 +5244,34 @@ figures in body suits — which was the whole complaint in §134.
 
 `MH_SHOTLIST_480p.png` is rebuilt from the current frames. It is the first contact sheet in which
 every tile comes from a single code state.
+
+## §142 — The tunnel mouth, built — and four camera positions it took to see it
+
+§137 recorded that s17 is named for a tunnel the set did not contain. It does now: `build_city`
+opens with a **portal** — two side walls, a lintel, a 4.6 m half-opening — and a **32 m bore** behind
+it with its own floor, ceiling, walls and end wall in near-black concrete. Nothing lights the bore.
+All constants, no `rnd()` draws, so the street's layout is untouched (§135).
+
+Getting a camera that could *see* it took four attempts, and the first three are the useful part:
+
+1. **Camera 13 m inside the bore, behind the train.** Frame 0 rendered at mean 0.1 — solid black.
+   Not a geometry bug: a place with no light in it. **The same failure as s01's camera seven metres
+   outside the set, in the opposite direction.** A camera has to be somewhere the light reaches.
+2. **Camera at the portal plane (y = −3).** The mouth is at y = −4, so the camera was *inside* the
+   opening: frame 0 was the train's roof filling the bottom half and nothing else.
+3. **Camera outside the plane (y = +6), looking through.** The mouth finally framed the train — and
+   was invisible, because the portal is unlit concrete against unlit concrete.
+4. **A warm practical just outside the lintel** (420 W at y = −1.6, z 7.4). Now the bore has a lit
+   edge and the train's end face takes a rim: frame 0 mean 27.3 → **31.9**.
+
+Staging: the train starts at y = −14, i.e. **inside the bore**, and runs out of it; the camera starts
+outside at y = +6 and follows.
+
+**Honest limit.** The mouth still does not read as an *arch*. It reads as the train emerging from
+darkness into a dark street, which is close to the intent but not the same thing: what would fix it
+is portal geometry — a moulding, a keystone, riveted plate — and this set is boxes. Light alone
+cannot make a rectangle legible as a tunnel mouth at three samples.
+
+`MH_SHOT_s17_tunnel.png` is frames 0 and 1. s18 is the only other shot on this set; re-rendered and
+unchanged in composition (the portal is out of frame), with its window maxima down from 194 to 152
+because §136 gave the tower windows variation.

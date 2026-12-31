@@ -401,6 +401,21 @@ def build_city(length=260.0):
               for j in range(3)]
     box("cground", (0, length / 2, -0.2), (900, length * 1.6, 0.4),
         lookdev.concrete("cg", (0.030, 0.040, 0.058), bump_scale=8))
+    # Tunnel mouth: the street starts at a portal with a dark bore behind it, so a train can come
+    # OUT of somewhere instead of already being there (§137's missing piece).  Nothing lights the
+    # bore -- what makes it read as a tunnel is that it is the only place with no light in it.
+    portal_m = lookdev.concrete("portal", (0.045, 0.050, 0.060), bump_scale=8)
+    bore_m = mat_basic("tunnel_bore", (0.010, 0.011, 0.013), rough=0.92)
+    _op_hw = 4.6                                    # half width of the opening
+    box("portal_l", (-(20.0 + _op_hw) / 2.0 - 0.0, -4.0, 5.0),
+        (20.0 - _op_hw, 1.4, 10.0), portal_m)
+    box("portal_r", ((20.0 + _op_hw) / 2.0, -4.0, 5.0), (20.0 - _op_hw, 1.4, 10.0), portal_m)
+    box("portal_top", (0, -4.0, 8.6), (2 * _op_hw, 1.4, 2.8), portal_m)
+    box("bore_floor", (0, -20.0, -0.05), (2 * _op_hw, 32.0, 0.10), bore_m)
+    box("bore_ceil", (0, -20.0, 7.2), (2 * _op_hw, 32.0, 0.20), bore_m)
+    box("bore_l", (-_op_hw, -20.0, 3.6), (0.25, 32.0, 7.2), bore_m)
+    box("bore_r", (_op_hw, -20.0, 3.6), (0.25, 32.0, 7.2), bore_m)
+    box("bore_end", (0, -36.0, 3.6), (2 * _op_hw + 1.0, 0.30, 7.2), bore_m)
     for i in range(14):
         y = i * 15.0 + rnd.uniform(-3, 3)
         for side in (-1, 1):
