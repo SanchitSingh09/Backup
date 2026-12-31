@@ -30,7 +30,7 @@ def tame_emissives(limit=0.95, fixture_scale=0.85, emission_limit=None):
             continue
         _el = emission_limit
         if _el is None:
-            _el = float(os.environ.get("LMM_TUBE_LIMIT", "0"))
+            _el = float(os.environ.get("LMM_TUBE_LIMIT", "2.0"))
         if _el > 0:
             # A practical's visible tube is a bare Emission node (strength 12), not a Principled
             # BSDF, so the clamp above never touched it: every lamp row in the film clipped to
@@ -62,6 +62,13 @@ def tame_emissives(limit=0.95, fixture_scale=0.85, emission_limit=None):
     for ob in bpy.data.objects:
         if ob.type == "LIGHT" and ob.data.type in ("AREA", "POINT", "SPOT"):
             ob.data.energy *= fixture_scale
+    boost = float(os.environ.get("LMM_LIGHT_BOOST", "1.5"))
+    if boost != 1.0 and __import__("bpy").data.lights:
+        # Capping the tubes removes their bounce as well as their clip: the ceiling fell from 86
+        # to 38 in s03.  The practical *lights* are the honest place to pay it back -- they cast
+        # the same direction the tube did, without reintroducing a white hole in frame.
+        for lt in __import__("bpy").data.lights:
+            lt.energy *= boost
     return touched
 
 

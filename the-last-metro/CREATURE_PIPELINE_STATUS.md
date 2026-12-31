@@ -4894,3 +4894,32 @@ cause — it moved the image by one count, which is how the node type was found.
 ceiling from 86 to 38. That is a grade decision, not a bug fix, so the clamp lives behind
 `LMM_TUBE_LIMIT` (off unless set) and the running regression keeps the look it started with.
 `MH_PANELS_ZOOM.png` is the defect, `MH_PANELS_FIXED.png` is the same crop at tube ≤ 2.0.
+
+## §130 — Adopting the clamp, and paying back only what it took
+
+§129 left the tube clamp behind a switch because capping the emissive tubes takes their bounce
+with them. Adopted: `LMM_TUBE_LIMIT` now defaults to **2.0**, and `polish.tame_emissives` gained
+`LMM_LIGHT_BOOST` (default **1.5**) which scales the practical *lights* — the honest place to pay
+it back, because a light throws in the same direction the tube did without putting a white hole
+back in frame.
+
+s03 frame 0, 400×225, three samples, camera untouched:
+
+| | lamp row | ceiling | platform | pillar |
+|---|---|---|---|---|
+| before (clipped) | 251 253 254 | 86 98 112 | 11 16 21 | 23 26 31 |
+| tube ≤ 2, no boost | 203 209 212 | 38 47 57 | 8 13 18 | 18 22 27 |
+| tube ≤ 2, boost 1.5 | **199 205 209** | 47 58 73 | **13 19 25** | **26 30 36** |
+| tube ≤ 2, boost 2.0 | 204 210 215 | 54 68 85 | 18 26 34 | 32 37 44 |
+
+1.5 is chosen because it puts the floor and the pillars back where they were (13/26 against the
+original 11/23, and 2.0 overshoots to 18/32) while the lamps land just under clipping.
+
+**What does not come back is the ceiling** — 47 against 86 — and no amount of practical boost will,
+because those lights point down. The ceiling was being lit by the tubes' own emission. Restoring it
+means a dedicated ceiling wash, which is a lighting decision, not a fix. It is recorded as a
+known trade, not papered over.
+
+**Consequence for the regression**: s01–s05 in `3d/frames4` were rendered under the old grade and
+the rest of the pass runs under the new one, resumed rather than restarted. The split is at s06 and
+`MH_SHOT_s03_regraded.png` is the shot-level before/after.
