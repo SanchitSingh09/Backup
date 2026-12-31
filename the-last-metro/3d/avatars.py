@@ -83,6 +83,44 @@ FACING = 0.0        # rig rest already looks down -Y (toward the film cameras)
 
 
 # ----------------------------------------------------------------- materials
+def _clean_missing_images(mesh_obj):
+    """Disconnect texture nodes whose file does not exist, instead of leaving them wired.
+
+    The Rocketbox FBX files reference seven maps each (colour, normal and specular for body and
+    head, plus opacity) by absolute path on the machine they were authored on.  Only three files
+    were ever shipped: body.jpg, head.jpg and opacity.png.  Everything else resolves to nothing,
+    and Cycles logs an error per material per frame and shades the surface as if it had no normal
+    map and no specular response at all -- which is a large part of why the crowd is flat.
+
+    Removing the dead nodes does not invent the maps; it stops them being silently substituted by
+    a default and lets a stated roughness stand in.  Returns how many nodes were removed.
+    """
+    removed = 0
+    for slot in mesh_obj.material_slots:
+        m = slot.material
+        if m is None or not m.use_nodes:
+            continue
+        nt = m.node_tree
+        bsdf = next((n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"), None)
+        for n in [n for n in nt.nodes if n.type == "TEX_IMAGE"]:
+            img = n.image
+            ok = img is not None and (img.packed_file is not None
+                                      or os.path.exists(bpy.path.abspath(img.filepath)))
+            if not ok:
+                for link in list(nt.links):
+                    if link.from_node is n:
+                        nt.links.remove(link)
+                nt.nodes.remove(n)
+                removed += 1
+        if bsdf is not None:
+            if not bsdf.inputs["Roughness"].is_linked:
+                bsdf.inputs["Roughness"].default_value = 0.45
+            si = bsdf.inputs.get("Specular IOR Level") or bsdf.inputs.get("Specular")
+            if si is not None and not si.is_linked:
+                si.default_value = 0.5
+    return removed
+
+
 def _wire_materials(mesh_obj, folder):
     body = os.path.join(folder, "body.jpg")
     head = os.path.join(folder, "head.jpg")
@@ -115,7 +153,10 @@ def _wire_materials(mesh_obj, folder):
         mixn = nt.nodes.new("ShaderNodeMix")
         mixn.data_type = "RGBA"
         mixn.blend_type = "MIX"
-        mixn.inputs[0].default_value = 0.35      # hold the film's desaturated palette
+        # How far every skin texture is pushed toward flat grey.  0.35 was holding a
+        # desaturated palette, but measured against the shipped maps it is most of why the
+        # crowd reads as mannequins (§139): 35% of an identity thrown away before lighting.
+        mixn.inputs[0].default_value = float(os.environ.get("LMM_PAX_GREY", "0.12"))
         nt.links.new(tex.outputs["Color"], mixn.inputs[6])
         nt.links.new(grey.outputs[0], mixn.inputs[7])
         nt.links.new(mixn.outputs[2], bsdf.inputs["Base Color"])
@@ -228,6 +269,10 @@ def load(name):
     arm = next(o for o in new if o.type == "ARMATURE")
     mesh = next(o for o in new if o.type == "MESH")
     _wire_materials(mesh, folder)
+    _dead = _clean_missing_images(mesh)
+    if _dead:
+        print("[pax] %s: removed %d texture node(s) whose files were never shipped"
+              % (name, _dead))
     # NOTE: _metrise fixes the units but breaks pose propagation on this rig
     # (garments and bone-parented children freeze in the rest pose), so it stays
     # off.  See CREATURE_PIPELINE_STATUS.md section 17.

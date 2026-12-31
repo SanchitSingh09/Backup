@@ -5151,3 +5151,35 @@ windows are lit — which is exactly the set that changed.
 
 So the change is contained: it fixes the exteriors and cannot touch the interiors. `MH_SHOTLIST_480p.png`
 is rebuilt from the current frames.
+
+## §139 — The missing textures: never shipped, and one of them was being thrown away on purpose
+
+The Rocketbox log line that ran under every frame of the film — `Image file
+'/home/user/temp/Humans/with_opacity_version/f015/textures/f015_body_specular.tga' does not exist` —
+has a plain answer. Each FBX references **seven** maps (colour, normal and specular for body and head,
+plus opacity) by absolute path on the machine it was authored on. Each avatar folder ships **three**:
+`body.jpg`, `head.jpg`, `opacity.png`. The other four were never supplied, and could not resolve even
+if they had been, because the paths are not this machine's.
+
+So the crowd is rendering with no normal map and no specular response, and Cycles was logging an
+error per material per frame about it.
+
+**Fixed in `_clean_missing_images()`**: any image node whose file is not on disk is disconnected and
+removed, and a stated roughness (0.45) and specular level (0.5) stand in. This does not invent the
+maps — it stops a default being substituted silently and stops the log lying about it every frame.
+Measured on s11: **0 unresolved-image errors**, against dozens before. `[pax] Business_Female_02:
+removed 8 texture node(s) whose files were never shipped` names the scope per avatar.
+
+**And the second half of the mannequin look was deliberate.** `_wire_materials` mixes every skin
+texture **35 %** toward flat grey "to hold the film's desaturated palette". That is a third of each
+person's identity subtracted before any light reaches them. It is now `LMM_PAX_GREY`, default
+**0.12**.
+
+Measured on s11 frame 1, whole frame: mean saturation **0.180 → 0.201**, luminance 70.9 → 67.5.
+`MH_SHOT_s11_textures.png` is before | after — faces carry tone, the suits separate from the skin,
+and nothing about the shot's grade has changed.
+
+**Honest limit:** the crowd still reads as stylised rather than photographic, and it will until the
+normal and specular maps exist or are rebuilt. What this section fixes is the *silent* part — the
+error spam and the 35 % grey wash — and it is worth being clear that those were two separate
+problems wearing one symptom.
