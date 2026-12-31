@@ -4835,3 +4835,32 @@ those statements are now in the record.
 **State.** `add_lip_patch`: `height` 2.6 mm, 8 rows, 112 columns, 1,792 faces, flat-shaded line
 band, tone matched to the painted lip; winding measured (`0 facing into the head`). Wired into
 `spawn_makehuman` and `mh_poses_test.py`; `MH_POSES4.png` re-renders with `[audit] ok poses_body`.
+
+## §128 — The full shot list, and what it found before it found anything about the character
+
+The character had only ever been judged in single frames it was built for. The whole shot list
+(s01–s25) at 400×225, three samples, two frames a shot. It is running in the background; it takes
+hours because **~490 s of every shot is scene build**, not sampling — the second frame of the same
+shot costs about five seconds. That number is worth remembering: this pipeline is not
+sample-bound at blocking quality, it is asset-load-bound.
+
+Two defects before a single frame was judged:
+
+1. **`[audit] FAIL mh_pax:mh_pax_lippatch: vertex group 'head.001' is not a bone`.** §126's patch
+   binds its own vertices to `head`; `spawn_makehuman`'s generic parts loop then added a second
+   `head` group, which Blender renames to `head.001` — not a bone, so **the lips would never have
+   followed the head**. Caught only because the audit is strict on the film path, and only
+   reachable by actually spawning the figure inside a shot. Fixed by guarding the loop; a bare
+   spawn now prints 14 audits ok including the patch. Commit `ec0f886`.
+
+2. **s01 frame 0 rendered solid black** (mean luminance 0.1, max 1) while frame 1 was fine
+   (mean 35.3). The station's floor spans y ∈ [−1, 69] and s01's establishing push started at
+   y = −8 — seven metres *outside the set*, pointing at the void. Fixed to start at y = −0.6.
+
+**And one thing the frames show that no close-up could**: in s03 at 480p there are two bright
+rectangles floating free of the geometry near the right-hand pillars. They are in the film, they
+are not the character, and they were invisible in every 720p still that was ever inspected. Not
+fixed, and now on the list.
+
+`MH_SHOT_s03_480p.png` is an honest frame from this pass: pillars, fixtures, crowd in silhouette,
+three samples of noise, and the floating panels.

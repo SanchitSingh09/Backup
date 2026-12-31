@@ -173,8 +173,11 @@ def s01_platform_wide(n):
         u = f / (n - 1)
         # a trace of lateral drift against the pillars: straight-line pushes
         # down a corridor read as a zoom, not as movement through a space
+        # The floor spans y in [-1, 69]; starting at y = -8 put the camera 7 m outside the set,
+        # where the first frame rendered solid black (found by the 480p regression, frame 0 black
+        # at mean 0.1 while frame 1 was fine).  Start just inside the end of the platform.
         cam.location = (1.4 - 0.9 * u + 0.18 * math.sin(u * 2.1),
-                        -8.0 + 7.0 * u, 3.2 - 1.1 * u)
+                        -0.6 + 6.0 * u, 3.2 - 1.1 * u)
         sets3.look_at(cam, (0.2, 24.0, 2.3 - 0.4 * u))
         sets3.shake(cam, f, 0.15)
         yield f
