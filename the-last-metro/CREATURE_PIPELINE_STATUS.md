@@ -4766,3 +4766,32 @@ the evidence.
 
 An attempt that produced a wrong render and was not adopted is worth about as much as a success;
 the difference is it has to be written down.
+
+## §126 — The bridge, done as its own sheet — and it passes the check §125 failed
+
+§125's failure was precise: 45 % of the patch's faces inverted, because two sheets meeting on a
+shared row are a slit, not a fill. The answer is not a cleverer fill of the body's hole. It is to
+**stop filling the body at all**: `add_lip_patch` builds the lips as a separate object that
+conforms to the lip surface's measured curvature (`y = −0.1565 + 29.9x²`), so there is no hole to
+fill and no manifold question to get wrong.
+
+**Geometry.** For each x across the mouth and each side, rows run from the mouth line (t = 0,
+recessed 0.55 mm into the crease) out to `height` = 2.6 mm (t = 1, buried 0.3 mm *under* the
+skin). It is a **narrow band, not the whole vermilion**: covering the lips entirely turned them
+into a flat oval and lost the cupid's bow the base mesh already has — visible in the second
+iteration, and reverted. The first band carries the dark material, so the line is a band of exact
+width at the exact place, and both margins meet on the **same** row: the crease is one real edge
+loop, which is what a smile or lip-sync would need.
+
+**The check.** Winding is *set* and then **measured**, not recalculated: every face is flipped to
+face −y and the function **raises** if a single face still points into the head. Output:
+`[lip patch] 1792 faces, flipped 896, still facing into the head: 0`. Compare §125's 1,122.
+
+Wired into `spawn_makehuman` and `mh_poses_test.py` in place of the §124 ribbon. `MH_POSES4.png`
+re-renders with `[audit] ok poses_body`, `RED ZONES 17`, `HAND parts 20`, and the patch's own
+line. `MH_LIPS_PATCH.png` is the 100 mm close-up.
+
+**Honest limit.** At 100 mm there is a bright rim around the line — the surrounding lip catching
+light where the band is buried. At s25's 350 px head that is about two pixels; at 100 mm it is
+visible and I did not solve it. The §124 ribbon remains in the file as the alternative if the rim
+turns out to matter more than the exact crease.

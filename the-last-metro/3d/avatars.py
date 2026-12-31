@@ -1169,7 +1169,10 @@ def spawn_makehuman(location=(0, 0, 0), yaw=0.0, seated=False, name="mh_pax",
     _n_lip, _z_m, _n_face = mhs.add_lips(obj, None,
                                         mm.lip_mat(name + "_lips", tone=(0.33, 0.20, 0.18)),
                                         dark_mat=dark, name=name + "_lips")
-    mouthline = mhs.add_mouth_line(obj, arm, dark, z_m=_z_m, name=name + "_mouthline")
+    # The lip band with its own crease and line (§126), in place of the §124 ribbon: it is
+    # exact geometry with a real edge loop at the mouth, and it self-checks its winding.
+    mouthline = mhs.add_lip_patch(obj, arm, mm.lip_mat(name + "_patch", tone=(0.34, 0.19, 0.17)),
+                                  dark, z_m=_z_m, name=name + "_lippatch")
     eyes = mhs.add_eyes(raw, name=name + "_eyes")
     eyes.data.materials.append(mm.eye_mat(name + "_eye",
                                           os.path.join(mhs.DATA, "eyes", "brown_eye.png")))

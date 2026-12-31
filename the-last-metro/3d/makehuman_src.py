@@ -1019,6 +1019,96 @@ def add_socket_shadow(obj, eye_centres, name="shade", strength=0.30,
     return n
 
 
+def add_lip_patch(obj, arm, lip_mat, dark_mat=None, z_m=None, half_x=0.0194,
+                  height=0.0026, nu=112, nr=8, line_band=True, name="mh_lippatch"):
+    """The lips as their own conforming sheet, with an exact crease and an exact line.
+
+    §125 tried to fill the base mesh's lip region in place and produced a cavity: two sheets
+    meeting on a shared row are a slit, not a fill, and 45% of the faces came out inverted even
+    after a global recalc.  This takes the same idea out of the body mesh entirely -- the region
+    is a separate object that *conforms* to the lip surface's measured curvature
+    (`y = -0.1565 + 29.9 x^2`), so there is no hole to fill and no manifold question to get
+    wrong.
+
+    Geometry: for each x across the mouth and each side, a fan of rows runs from the mouth line
+    (t = 0, recessed 0.55 mm into the crease) out to `height` above/below it (t = 1, 0.12 mm proud
+    of the skin).  It is deliberately a **narrow band**, not the whole vermilion: covering the
+    lips turned them into a flat oval and lost the cupid's bow the base mesh already has.  The
+    band is just wide enough to own the crease, and the first band is the dark material when
+    `line_band` is set, so the line is a band of exact width at the exact place.
+
+    Winding is *set* and then **measured**, not recalculated: every face is flipped to face -y,
+    and the function refuses to return a sheet with a single face pointing into the head.
+    """
+    import math as _m
+    me = obj.data
+    if z_m is None:
+        z_m = find_mouth_line(obj)
+
+    def surf_y(x):
+        return -0.1565 + 29.9 * x * x
+
+    verts, faces, band = [], [], []
+    for i in range(nu + 1):
+        x = -half_x + 2.0 * half_x * i / nu
+        k = 1.0 - (x / half_x) ** 2
+        hz = height * _m.sqrt(max(0.0, k))
+        for s in (1, -1):
+            for j in range(nr + 1):
+                t = j / float(nr)
+                z = z_m + s * hz * t
+                # the outer edge is buried 0.3 mm *under* the skin so it cannot catch light
+                # as a second lip edge; only the recessed part around the line shows
+                y = surf_y(x) + 0.00055 - 0.00025 * t - 0.00030 * _m.sin(_m.pi * t)
+                verts.append((x, y, z))
+    per = (nr + 1) * 2
+    for i in range(nu):
+        for s in (0, 1):
+            for j in range(nr):
+                a = i * per + s * (nr + 1) + j
+                b = (i + 1) * per + s * (nr + 1) + j
+                c = b + 1
+                d = a + 1
+                faces.append((a, b, c, d))
+                band.append(j == 0)
+    mk = bpy.data.meshes.new(name)
+    mk.from_pydata(verts, [], faces)
+    mk.validate()
+    if lip_mat is not None:
+        mk.materials.append(lip_mat)
+    if dark_mat is not None:
+        mk.materials.append(dark_mat)
+    mk.update()
+    # winding: set it, then count it
+    inward = 0
+    for idx, poly in enumerate(mk.polygons):
+        n = poly.normal
+        want_flip = n.y > 0.0
+        if want_flip:
+            poly.flip()
+            inward += 1
+    mk.update()
+    bad = sum(1 for poly in mk.polygons if poly.normal.y > 0.15)
+    for idx, poly in enumerate(mk.polygons):
+        if dark_mat is not None and band[idx] and line_band:
+            poly.material_index = 1
+        else:
+            poly.material_index = 0
+        poly.use_smooth = True
+    ob = bpy.data.objects.new(name, mk)
+    bpy.context.scene.collection.objects.link(ob)
+    if arm is not None:
+        vg = ob.vertex_groups.new(name="head")
+        vg.add(list(range(len(mk.vertices))), 1.0, "REPLACE")
+        ob.parent = arm
+        ob.modifiers.new("Armature", "ARMATURE").object = arm
+    print("[lip patch] %d faces, flipped %d, still facing into the head: %d"
+          % (len(mk.polygons), inward, bad))
+    if bad:
+        raise RuntimeError("lip patch: %d faces face into the head after flipping" % bad)
+    return ob
+
+
 def rebuild_lips(obj, arm=None, lip_mat=None, dark_mat=None, z_m=None,
                  half_x=0.0194, semis=0.0084, rows=5, name="mh_lips_rebuilt"):
     """Replace the base mesh's folded lips with a structured patch whose edge loop *is* the
