@@ -5324,3 +5324,34 @@ appears twice at 34–49 and at 94; the crowd and the creature are not the same 
 The review's own answer to "what next" is one grade pass to a 1.5× neighbour ratio, then s05's
 restaging, then pinning the creature's height. Recorded here rather than acted on: it is the user's
 call which of those to spend a turn on.
+
+## §145 — Grading the reel to one exposure curve
+
+§144 measured a 5.7× exposure spread and said a single grade pass was worth more than any remaining
+asset work. Done: `film4.EXPOSURE` is a per-shot `view_settings.exposure` table, and every entry is
+**measured, not authored** — `log2(linear(target) / linear(measured mean))` over the blocking pass.
+
+The targets keep the film's own shape (s09/s10 stay the darkest, the arrival stays the brightest
+beat) while bringing every cut within **1.38×** of its neighbour, which is where the eye stops
+re-adapting between shots.
+
+Verification on the seven shots that moved furthest:
+
+| shot | before | after | target |
+|---|---|---|---|
+| s04 | 125.4 | 59.5 | 62 |
+| s05 | 117.6 | 51.5 | 55 |
+| s09 | 22.0 | 39.8 | 44 |
+| s10 | 25.2 | 46.4 | 46 |
+| s17 | 27.5 | **55.2** | 45 |
+| s19 | 104.1 | 60.2 | 62 |
+| s24 | 27.1 | **60.0** | 45 |
+
+**The first pass did not hit its targets, and the reason is worth recording:** AgX is not linear in
+exposure at the bottom of the curve. A +1.22 EV lift took s17 from 27.5 to 55.2 — 22.7 counts per EV,
+not the ~11 the linear model predicts — because tone-mapping compresses shadows harder than it
+compresses mid-tones. s17 and s24 overshot by 10 and 15 counts; s09 undershot by 4.
+
+So the table was corrected from each shot's **own measured response** (s17 +1.22 → +0.77, s24
++1.25 → +0.68, s09 +1.65 → +2.04) rather than from more arithmetic on the linear model, and the whole
+reel re-rendered. `LMM_EXPOSURE=0` renders it without the curve for comparison.

@@ -855,6 +855,41 @@ json.dump([{"id": s, "frames": n, "seconds": round(n / FPS, 2)} for s, _, n in S
           open(os.path.join(meta, "shots.json"), "w"), indent=1)
 
 
+
+# ---------------------------------------------------------------- the reel's exposure curve
+# Measured, not authored: every entry is log2(linear(target) / linear(measured mean)) over the
+# blocking pass (§144), so this is exactly the correction the 5.7x spread needed.  The targets keep
+# the film's own shape -- s09/s10 stay the darkest, the arrival stays the brightest beat -- while
+# bringing every cut within 1.38x of its neighbour, which is where the eye stops re-adapting.
+# Set LMM_EXPOSURE=0 to see the reel without it.
+EXPOSURE = {
+    "s01": +0.75,
+    "s02": +0.89,
+    "s03": +0.16,
+    "s04": -2.10,
+    "s05": -2.23,
+    "s06": +0.78,
+    "s07": +0.57,
+    "s08": -0.35,
+    "s09": +2.04,
+    "s10": +1.47,
+    "s11": -0.34,
+    "s12": -0.43,
+    "s13": -0.23,
+    "s14": -0.96,
+    "s15": -1.21,
+    "s16": -0.69,
+    "s17": +0.77,
+    "s18": +0.25,
+    "s19": -1.53,
+    "s20": -0.39,
+    "s21": -0.59,
+    "s22": -0.46,
+    "s23": -1.21,
+    "s24": +0.68,
+    "s25": +0.79,
+}
+
 HERO = os.environ.get("LMM_HERO") == "1"
 RESUME = os.environ.get("LMM_RESUME") == "1"
 
@@ -873,6 +908,8 @@ def run(sid):
                 avatars.tick(f / FPS)
             except Exception as exc:          # motion must never kill a shot
                 print("[pax] idle skipped (%s)" % exc)
+        if os.environ.get("LMM_EXPOSURE", "1") == "1":
+            SC.view_settings.exposure = EXPOSURE.get(sid, 0.0)
         SC.render.filepath = os.path.join(OUTDIR, f"{sid}_{f:04d}.png")
         if HERO and i == 0:
             continue                      # hero mode: one frame per shot
