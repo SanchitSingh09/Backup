@@ -581,13 +581,19 @@ def s17_breakout(n):
     base = {o.name: o.location.y for o in train}
     setup_fog((0.013, 0.029, 0.059), 26.0, 150.0, fog_max=0.60)
     polish.tame_emissives(limit=1.0, fixture_scale=0.85)
-    cam = camera((9.0, 8.0, 5.0), lens=40)
+    # Restaged as a chase (§137).  The old camera sat 11 m off the train's flank looking along it,
+    # so the first frame was a black wall of bodywork and the last was a distant glowing box: the
+    # train receded six times faster than the camera followed.  Now the camera runs behind and
+    # above the train at a fixed offset, which shows where it is going -- out into the burning
+    # city -- instead of the side of it.
+    cam = camera((7.0, -3.0, 6.6), lens=40)
     for f in range(n):
         u = f / (n - 1)
+        ty = 10.0 + 55.0 * u
         for ob in train:
-            ob.location.y = base[ob.name] + 10.0 + 60.0 * u
-        cam.location = (9.0 - 1.2 * u, 8.0 + 10.0 * u, 5.0 + 1.2 * u)
-        sets3.look_at(cam, (0.0, 20.0 + 22.0 * u, 4.2))
+            ob.location.y = base[ob.name] + ty
+        cam.location = (7.0 - 1.0 * u, ty - 13.0 - 4.0 * u, 6.6 + 0.6 * u)
+        sets3.look_at(cam, (0.0, ty + 10.0, 3.6))
         sets3.shake(cam, f, 0.5)
         yield f
 

@@ -240,13 +240,17 @@ def build_train(length=26.0, x=-5.2, city=False):
     global _TRAIN_P
     _TRAIN_P = M2.build_palette(0.7)
     body_m = mat_basic("trainbody", (0.26, 0.28, 0.30), rough=0.32, metal=0.6)
-    win_m = mat_emit("trainwin", (0.85, 0.90, 0.98), 1.15) if not city else \
-        mat_emit("trainwin_city", (0.66, 0.80, 1.0), 1.0)
+    # Two brightnesses, alternated per window: a carriage of identical white cards reads as a
+    # strip light, not as people sitting inside (the §136 lesson, applied to the train).
+    win_ms = [mat_emit("trainwin", (0.85, 0.90, 0.98), 1.15),
+              mat_emit("trainwin_b", (0.85, 0.90, 0.98), 0.45)] if not city else \
+        [mat_emit("trainwin_city", (0.66, 0.80, 1.0), 1.0),
+         mat_emit("trainwin_city_b", (0.66, 0.80, 1.0), 0.38)]
     objs = [box("train_body", (x, 0, 2.05), (2.9, length, 3.0), body_m)]
     objs.append(box("train_roof", (x, 0, 3.62), (2.5, length * 0.92, 0.18), M["metal"]))
     for i in range(9):
         y = -length / 2 + 1.6 + i * 2.9
-        objs.append(box(f"win{i}", (x + 1.47, y, 2.35), (0.06, 2.2, 1.0), win_m))
+        objs.append(box(f"win{i}", (x + 1.47, y, 2.35), (0.06, 2.2, 1.0), win_ms[i % 2]))
     objs.append(box("train_face", (x, -length / 2 - 0.1, 2.05), (2.9, 0.2, 3.0), body_m))
     objs.append(add_point((x - 0.85, -length / 2 - 0.4, 1.05), 700, (1.0, 0.96, 0.86), 0.16))
     objs.append(add_point((x + 0.85, -length / 2 - 0.4, 1.05), 700, (1.0, 0.96, 0.86), 0.16))

@@ -5096,3 +5096,32 @@ shopfront bands.
 
 Worth keeping: "bright pixel" and "clipping artifact" are not synonyms. One of them was a bug, the
 other was light doing what light does, and only the experiment separated them.
+
+## §137 — s17: the camera was watching the wrong thing, and the train windows were cards
+
+§134 called s17 "an almost empty dark room with two white blocks". The shot function says it is *the
+train bursting out of the tunnel into the burning city*, and the frames explain the discrepancy:
+
+- **frame 0** was the train's **flank from 11 m away**, filling the frame with unlit bodywork. The
+  two white blocks were its windows.
+- **frame 1** was the same train as a **small glowing box** at the end of the street, because it
+  moved at 60 m per shot while the camera followed at 10 — the subject receded six times faster
+  than the lens.
+
+**Restaged as a chase.** The camera now runs behind and above the train at a fixed offset (13–17 m
+back, 7 m to the side, 6.6 m up) looking ahead of it, so the frame shows where it is going rather
+than the side of it.
+
+**The windows** got §136's treatment: two brightnesses alternated per window, so a carriage is not a
+strip light. This is in `build_train` and so applies to every train shot in the film (s09–s16, s21,
+s22) — those frames elsewhere in `frames4` are now one revision stale.
+
+Measured, s17: frame 0 mean 47.2 → 30.9 (a lit roof instead of a black wall, and the max rises
+205 → 223 as the windows stop being clipped into one value); frame 1 mean 46.0 → 42.6, max 255 → 231.
+
+`MH_SHOT_s17_before_after.png` is the pair, frames 0 and 1, before | after.
+
+**What is still missing from this shot**: the tunnel mouth. `build_city` has street walls 12 m high
+and 20 m apart, so the towers and the skyline never enter a camera placed inside the street — the
+"burning city" it bursts into is the street's own fires and shopfronts. The staging now matches what
+the set can show; it does not show a tunnel, because there isn't one in this set.
