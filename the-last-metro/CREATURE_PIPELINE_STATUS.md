@@ -4952,3 +4952,31 @@ lighting.
 Worth stating plainly: §130 shipped a change (the clamp) on a correct root cause with an incorrect
 side-effect claim attached to it. The clamp was right. The claim about the ceiling was wrong, and
 it is now corrected rather than quietly re-scoped.
+
+## §132 — The audit asserts itself now
+
+The audit has caught two real bugs (§121's missing reddening, §128's `head.001`). Both times it
+worked because someone happened to run the film path. A check that cannot fail is worse than no
+check, because it gets trusted, so it now has a canary: `3d/mh_audit_selftest.py`, which breaks the
+contract on purpose and asserts the audit **does** fail.
+
+Five cases, each run through the real `audit_shader_contracts(..., strict=True)`:
+
+| canary | expected |
+|---|---|
+| material reads `redness`, mesh has no such attribute | raises, naming `redness` — the §121 bug |
+| the same mesh with the attribute present | passes |
+| vertex group `head.001` on a rig whose bone is `head` | raises, naming `head.001` — the §128 bug |
+| vertex group `head` on the same rig | passes |
+| an attribute written that no material reads | warns, does **not** raise |
+
+`[canary] 5/5 passed`, exit code 0, and it is called from `mh_poses_test.py` so the pose sheet
+cannot be built without it.
+
+**The canary itself was canaried.** With `audit_shader_contracts` monkeypatched to a no-op it
+reports **3/5** — the two "is caught" cases escape, exactly as they should. So the self-test is
+capable of failing, which is the only thing that makes a green self-test mean anything.
+
+Numbers that matter for the rest of the work: the pair of cases 1 and 2 pins the *presence* check
+(nothing caught when the contract holds), and the pair 3 and 4 pins the *bone* check. A one-sided
+canary would pass by rejecting everything.

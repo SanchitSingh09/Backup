@@ -314,4 +314,7 @@ for im, cap in zip(imgs, ["stand", "shoulder / face", "seated, seat %.3f m" % se
     ImageDraw.Draw(sheet).text((x + 8, 8), cap, fill=(220, 220, 220))
     x += im.width
 sheet.save(os.path.join(ROOT, "MH_POSES4.png"))
+# the audit asserts itself: break a contract on purpose and check it is caught
+import mh_audit_selftest
+mh_audit_selftest.run_selftest()
 print("SHEET", os.path.join(ROOT, "MH_POSES4.png"), sheet.size)
