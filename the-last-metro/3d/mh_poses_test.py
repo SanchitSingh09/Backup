@@ -67,7 +67,10 @@ mm.audit_shader_contracts(obj, arm, strict=True, label="poses_body")
 print("HAND parts", len(hands))
 print("RED ZONES", n_zones, "knuckles", n_knuckles)
 dark_face = mm.lash_mat("mh_dark_face", colour=(0.006, 0.004, 0.004), rough=0.90)
-mhs.add_lips(obj, None, mm.lip_mat("mh_lips_mat", tone=(0.33, 0.20, 0.18)), dark_mat=dark_face)
+n_lip, z_mouth, n_face = mhs.add_lips(obj, None,
+                                     mm.lip_mat("mh_lips_mat", tone=(0.33, 0.20, 0.18)),
+                                     dark_mat=dark_face)
+mhs.add_mouth_line(obj, arm, dark_face, z_m=z_mouth)
 
 eyes = mhs.add_eyes(raw)
 eyes.data.materials.append(mm.eye_mat("mh_eye", os.path.join(mhs.DATA, "eyes",

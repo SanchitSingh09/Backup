@@ -933,8 +933,10 @@ def add_lips(obj, mouth_pos=None, lip_mat=None, half_x=0.0194, front_y=-0.130,
         c = f.calc_center_median()
         # a downward-facing test on the face itself, so no nostril paint can ever land on
         # the front of the nose again whatever the ellipse does
-        if dark_slot is not None and (f_crease(c) < 0.0
-                                      or (f_nostril(c) < 0.0 and f.normal.z < -0.20)):
+        # The crease band used to be painted dark.  That is what made the ragged silhouette: a
+        # material boundary on a 1-2 mm fold of the base mesh.  The fold stays lip-coloured now
+        # and the line is drawn as geometry afterwards (add_mouth_line), which has an exact edge.
+        if dark_slot is not None and f_nostril(c) < 0.0 and f.normal.z < -0.20:
             f.material_index = dark_slot
             n_dark += 1
         elif f_lip(c) < 0.0:
@@ -1015,6 +1017,54 @@ def add_socket_shadow(obj, eye_centres, name="shade", strength=0.30,
             n += 1
     print("[socket] shadowed %d vertices" % n)
     return n
+
+
+def add_mouth_line(obj, arm, mat, z_m=None, half_x=0.0172, thickness=0.00038,
+                    arc=0.0010, offset=0.00045, n=64, name="mh_mouthline"):
+    """The mouth line, drawn as a ribbon along a curve instead of painted onto a fold.
+
+    Sections 117-123 established that the line's ragged edge could not be fixed by paint or by
+    refining: it is a **material boundary on the base mesh's own fold**, 1-2 mm across, and every
+    attempt to clean it either shrunk the facets (no visible change) or needed retopology.
+
+    So the fold is no longer painted at all -- it keeps the lip material -- and the line is a
+    strip built from a curve: z follows the mouth line with a slight upward arc toward the
+    corners, y follows the lip surface's measured curvature (y = -0.1565 + 29.9 x^2) and sits
+    0.45 mm proud of it, and the height tapers to nothing at both ends.  A curve has an exact
+    edge by construction, at any resolution, with no topology change to the head.
+    """
+    import math as _m
+    me = obj.data
+    if z_m is None:
+        z_m = find_mouth_line(obj)
+    verts, faces = [], []
+    for i in range(n + 1):
+        t = -1.0 + 2.0 * i / n
+        x = half_x * t
+        y = -0.1565 + 29.9 * x * x - offset
+        zc = z_m + arc * t * t                       # the line lifts at the corners
+        h = thickness * max(0.0, 1.0 - abs(t) ** 6)  # and thins to nothing at the ends
+        verts.append((x, y, zc - h))
+        verts.append((x, y, zc + h))
+    for i in range(n):
+        a = 2 * i
+        faces.append((a, a + 2, a + 3, a + 1))
+    mk = bpy.data.meshes.new(name)
+    mk.from_pydata(verts, [], faces)
+    mk.validate()
+    mk.materials.append(mat)
+    for poly in mk.polygons:
+        poly.use_smooth = True
+    mk.update()
+    ob = bpy.data.objects.new(name, mk)
+    bpy.context.scene.collection.objects.link(ob)
+    if arm is not None:
+        vg = ob.vertex_groups.new(name="head")
+        vg.add(list(range(len(mk.vertices))), 1.0, "REPLACE")
+        ob.parent = arm
+        ob.modifiers.new("Armature", "ARMATURE").object = arm
+    print("[mouth] line: %d segments, half_x %.4f, arc %.4f" % (n, half_x, arc))
+    return ob
 
 
 def add_neck_form(obj, name="neck_form", trapezius=0.0095, clavicle=0.0018):

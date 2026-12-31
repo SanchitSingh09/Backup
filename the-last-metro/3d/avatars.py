@@ -1166,8 +1166,10 @@ def spawn_makehuman(location=(0, 0, 0), yaw=0.0, seated=False, name="mh_pax",
     mhs.add_socket_shadow(obj, [tuple(lm["eye"]),
                                 (-lm["eye"].x, lm["eye"].y, lm["eye"].z)])
     dark = mm.lash_mat(name + "_dark", colour=(0.006, 0.004, 0.004), rough=0.90)
-    mhs.add_lips(obj, None, mm.lip_mat(name + "_lips", tone=(0.33, 0.20, 0.18)),
-                 dark_mat=dark, name=name + "_lips")
+    _n_lip, _z_m, _n_face = mhs.add_lips(obj, None,
+                                        mm.lip_mat(name + "_lips", tone=(0.33, 0.20, 0.18)),
+                                        dark_mat=dark, name=name + "_lips")
+    mouthline = mhs.add_mouth_line(obj, arm, dark, z_m=_z_m, name=name + "_mouthline")
     eyes = mhs.add_eyes(raw, name=name + "_eyes")
     eyes.data.materials.append(mm.eye_mat(name + "_eye",
                                           os.path.join(mhs.DATA, "eyes", "brown_eye.png")))
@@ -1176,7 +1178,7 @@ def spawn_makehuman(location=(0, 0, 0), yaw=0.0, seated=False, name="mh_pax",
     eyes.parent = arm
     eyes.modifiers.new("Armature", "ARMATURE").object = arm
 
-    parts = [eyes]
+    parts = [eyes, mouthline]
     for eye_lm, sgn in ((lm["eye"], 1), ((-lm["eye"].x, lm["eye"].y, lm["eye"].z), -1)):
         parts.extend(mhs.add_lids(eye_lm, sgn, skin, mm.lash_mat(name + "_lash%d" % sgn),
                                   name=name + "_lid%d" % sgn))

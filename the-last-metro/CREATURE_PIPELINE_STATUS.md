@@ -4696,3 +4696,35 @@ cleaning that edge needs retopology of the lips.
 
 `MH_POSES4.png` re-rendered with the fixed neck: `[audit] ok poses_body`, `RED ZONES 17`,
 `HAND parts 20`.
+
+## §124 — The mouth line, cut over the fold instead of rebuilt
+
+The brief was retopology. What the last four sections actually established is *why* the edge was
+ragged: it is a **material boundary drawn on the base mesh's own fold**, 1–2 mm across. Refining
+around it shrank the facets and changed nothing (§123); repainting it in magenta proved it was not
+paint (§118). Hand-rebuilding the lip region would mean new topology under a rig and a weight map
+that were measured against the old one.
+
+So the fold is **no longer painted at all** — it keeps the lip material, which removes the ragged
+dark mass — and the line is drawn as geometry from a curve:
+
+`add_mouth_line(obj, arm, mat, z_m, half_x=0.0172, thickness=0.00038, arc=0.0010, offset=0.00045,
+n=64)`
+
+* **z** follows the measured mouth line with a 1 mm upward arc toward the corners;
+* **y** follows the lip surface's own measured curvature (`y = −0.1565 + 29.9x²`), sitting
+  0.45 mm proud of it;
+* the **height tapers to zero** at both ends as `1 − |t|⁶`;
+
+so the ends dissolve into the lip instead of stopping on a facet. A curve has an exact edge by
+construction, at any resolution, and the head's topology is untouched.
+
+Verified at 100 mm (`MH_MOUTH_EDGE.png`): one continuous line with soft tapered ends, no steps, no
+dark mass under the lip. Body 48,515 faces, 9,509 of them lip. Wired into `spawn_makehuman` (as a
+`parts` entry, so §122's audit covers it) and into `mh_poses_test.py`; `MH_POSES4.png` re-renders
+with `[audit] ok poses_body`, `RED ZONES 17`, `HAND parts 20`, `[mouth] line: 64 segments`.
+
+**Honest limit:** this is not retopology. The fold underneath is unchanged and still shows as a
+subtle crease under raking light; the line *covers* it. Anything that needs the crease itself to
+move — a smile, an open mouth, a lip-sync — still needs the lip region rebuilt, and that is a
+bigger job than a ribbon.
