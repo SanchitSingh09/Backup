@@ -5275,3 +5275,30 @@ cannot make a rectangle legible as a tunnel mouth at three samples.
 `MH_SHOT_s17_tunnel.png` is frames 0 and 1. s18 is the only other shot on this set; re-rendered and
 unchanged in composition (the portal is out of frame), with its window maxima down from 194 to 152
 because §136 gave the tower windows variation.
+
+## §143 — Detail the portal, and move the camera until it can be seen
+
+§142 left the mouth reading as darkness rather than as an arch and said the fix was geometry. It
+was — plus one thing I had not accounted for: **the camera could not see the opening at all**, because
+from the track axis the train fills it.
+
+**Geometry** (all constants, no `rnd()` draws): a two-step moulding proud of the wall — 0.45 m outer
+in a lighter concrete, a 0.14 m dark step behind it that reads as a shadow line all the way round —
+a keystone 0.95 × 0.62 m standing 0.28 m proud of the moulding, jamb pilasters 7.7 m tall so the mouth
+sits *inside* something, and thirteen rivets along the lintel. The rivets matter more than they
+sound: they are what makes a lit edge read as plate rather than as a strip of paint.
+
+**Camera**: back to y = +14, up to 8.2 m, and out from a 40 mm to a **32 mm** lens. From the old
+position the train's own body was between the lens and the portal, so no amount of moulding could
+appear in frame.
+
+Measured: frame 0 mean 32.1 → **24.0** (a lower mean, because for the first time a third of the frame
+is the *inside* of a portal rather than the side of a train), frame 1 33.1 → 27.5.
+
+`MH_SHOT_s17_portal.png` frames 0 and 1: the keystone, both jambs and the train coming out of a hole
+that now has an edge. s18 re-rendered on the same set, composition unchanged.
+
+The general lesson, third time this session: **a thing that cannot be seen is not fixed by making it
+better.** s01's camera was outside the set, §142's was inside an unlit bore, and this one was behind
+a train — three different ways for the camera to be the bug, all found by rendering rather than by
+reading the code.

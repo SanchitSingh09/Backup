@@ -592,7 +592,7 @@ def s17_breakout(n):
     # the portal needs an edge or the mouth is only a darker part of a dark frame: a warm
     # practical just outside the lintel lights its inner face and the top of the bore
     sets3.add_point((0.0, -1.6, 7.4), 420, (0.88, 0.70, 0.50), 1.2)
-    cam = camera((7.0, -3.0, 6.6), lens=40)
+    cam = camera((7.0, 14.0, 8.2), lens=32)
     for f in range(n):
         u = f / (n - 1)
         # starts inside the bore and runs out of it (§142).  The first attempt put the camera
@@ -603,8 +603,10 @@ def s17_breakout(n):
             ob.location.y = base[ob.name] + ty
         # The camera has to be *outside* the portal plane (y > -3.3) or the mouth cannot frame
         # anything: from y = -3 the first frame was the train's roof and nothing else.
-        cam.location = (7.0 - 1.0 * u, 6.0 + 20.0 * u, 6.4 + 0.8 * u)
-        sets3.look_at(cam, (0.0, ty + 12.0, 3.6))
+        # back, up and wider: from the track axis the train fills the opening and the mouth is
+        # behind it, so the portal can only read if the lens sees past its jambs
+        cam.location = (7.0 - 1.0 * u, 14.0 + 16.0 * u, 8.2 + 0.6 * u)
+        sets3.look_at(cam, (0.0, ty + 14.0, 4.6))
         sets3.shake(cam, f, 0.5)
         yield f
 

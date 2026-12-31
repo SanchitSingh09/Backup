@@ -416,6 +416,33 @@ def build_city(length=260.0):
     box("bore_l", (-_op_hw, -20.0, 3.6), (0.25, 32.0, 7.2), bore_m)
     box("bore_r", (_op_hw, -20.0, 3.6), (0.25, 32.0, 7.2), bore_m)
     box("bore_end", (0, -36.0, 3.6), (2 * _op_hw + 1.0, 0.30, 7.2), bore_m)
+    # A hole in a wall is not a tunnel mouth (§142).  What makes one legible is the edge: a
+    # two-step moulding proud of the wall, a keystone over the centre, pilasters at the jambs and a
+    # row of rivets along the lintel -- all of which exist to catch light the wall behind them
+    # cannot.  Everything here is a constant; no rnd() draws, so the street is unchanged (§135).
+    frame_m = lookdev.concrete("portal_frame", (0.085, 0.090, 0.100), bump_scale=14)
+    dark_m = lookdev.concrete("portal_recess", (0.030, 0.032, 0.036), bump_scale=20)
+    _fy = -3.30                                             # front face of the portal wall
+    _w = 0.45                                               # outer moulding width
+    box("pm_l", (-(_op_hw + _w / 2), _fy + 0.09, (7.2 + _w) / 2),
+        (_w, 0.18, 7.2 + _w), frame_m)
+    box("pm_r", ((_op_hw + _w / 2), _fy + 0.09, (7.2 + _w) / 2),
+        (_w, 0.18, 7.2 + _w), frame_m)
+    box("pm_t", (0, _fy + 0.09, 7.2 + _w / 2), (2 * (_op_hw + _w), 0.18, _w), frame_m)
+    # second, recessed step: reads as a shadow line all the way round the opening
+    box("ps_l", (-(_op_hw + 0.07), _fy - 0.03, 3.6), (0.14, 0.06, 7.2), dark_m)
+    box("ps_r", ((_op_hw + 0.07), _fy - 0.03, 3.6), (0.14, 0.06, 7.2), dark_m)
+    box("ps_t", (0, _fy - 0.03, 7.2 - 0.07), (2 * _op_hw, 0.06, 0.14), dark_m)
+    # keystone, proud of the moulding
+    box("key_stone", (0, _fy + 0.19, 7.2 + _w / 2 + 0.10), (0.95, 0.28, 0.62), frame_m)
+    # jamb pilasters, taller than the opening so the mouth sits inside something
+    for _s in (-1, 1):
+        box("pilaster_%d" % _s, (_s * (_op_hw + _w + 0.36), _fy + 0.16, 3.85),
+            (0.72, 0.24, 7.7), frame_m)
+    # rivets along the lintel: they are why a lit edge reads as plate rather than as a strip
+    for _i in range(13):
+        box("rivet_%d" % _i, (-4.2 + _i * 0.7, _fy + 0.19, 7.2 + _w / 2 + 0.10),
+            (0.075, 0.075, 0.075), dark_m)
     for i in range(14):
         y = i * 15.0 + rnd.uniform(-3, 3)
         for side in (-1, 1):
