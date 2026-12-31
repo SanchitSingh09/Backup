@@ -1186,6 +1186,11 @@ def spawn_makehuman(location=(0, 0, 0), yaw=0.0, seated=False, name="mh_pax",
         parts.extend(mhs.add_lids(eye_lm, sgn, skin, mm.lash_mat(name + "_lash%d" % sgn),
                                   name=name + "_lid%d" % sgn))
     for o in parts[1:]:
+        # add_lip_patch binds itself; adding a second "head" group renames it to head.001, which
+        # is not a bone -- the patch would then not follow the head at all (found by the strict
+        # audit on the first full-shot run).  Bind only what is not already bound.
+        if "head" in o.vertex_groups:
+            continue
         vg = o.vertex_groups.new(name="head")
         vg.add(list(range(len(o.data.vertices))), 1.0, "REPLACE")
         o.parent = arm
