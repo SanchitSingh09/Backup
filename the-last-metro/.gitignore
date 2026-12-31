@@ -1,0 +1,4 @@
+# Derived stand-ins from make_pax_maps.py: regenerable in 20 s, and they measure as no help
+# (section 140). Kept out of the repo; regenerate only if a closer test ever justifies them.
+creature_asset/avatars/*/*_normal.png
+creature_asset/avatars/*/*_rough.png

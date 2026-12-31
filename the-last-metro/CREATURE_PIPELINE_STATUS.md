@@ -5183,3 +5183,38 @@ and nothing about the shot's grade has changed.
 normal and specular maps exist or are rebuilt. What this section fixes is the *silent* part — the
 error spam and the 35 % grey wash — and it is worth being clear that those were two separate
 problems wearing one symptom.
+
+## §140 — Rebuilding the maps: built, measured, and it does not work. Not adopted.
+
+§139's honest limit was "the crowd is still stylised until the normal and specular maps exist or are
+rebuilt". So they were rebuilt: `3d/make_pax_maps.py` derives a tangent-space normal map from the
+shipped colour atlas (luminance → height → Sobel) and a roughness map from the same luminance, for
+body and head of all eight avatars. 32 files, 20 seconds, ~4.5 MB.
+
+Wired into `_wire_materials` behind `LMM_PAX_MAPS` and measured. Verified first that they reach the
+shader — a probe prints `m005_body … NORMAL_MAP, TEX_IMAGE`, six normal-map nodes muted between the
+two renders — so this is not another "did the wire take" question.
+
+**Result: no measurable change.**
+
+| test | with derived maps | without |
+|---|---|---|
+| s11 frame 1, whole-frame local contrast | 14.81 | 14.79 |
+| single head at 480×270, 24 samples, local contrast | 0.96 | 0.96 |
+
+At the distance the crowd is actually seen, the difference is 0.02 of a contrast unit — the noise
+floor. The reason is structural rather than a tuning miss: a colour atlas has large areas of flat
+tone, so luminance gradients recover *seams and gross folds*, not pores, and lift them 0.6 in normal
+strength at 400 px is invisible. Real normal maps carry detail that simply is not present in the
+colour image to be recovered.
+
+**So it is not adopted.** `LMM_PAX_MAPS` defaults to **0**; the generator and the wiring stay in the
+tree, because if a close framing ever justifies them the cost is one env variable. The 32 derived
+files are **gitignored** rather than committed — they are regenerable in 20 seconds and shipping
+4.5 MB of maps that measure as no help is exactly the kind of thing that accumulates.
+
+`MH_CROWD_maps.png` is the pair, same frame, switch off and on. They look the same because they are.
+
+The lesson is §135's again, and it keeps being worth the words: an experiment that is *built
+correctly, wired correctly and measured carefully* can still come out empty, and the empty result is
+worth more than the plausible claim it replaced.

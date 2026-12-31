@@ -158,6 +158,30 @@ def _wire_materials(mesh_obj, folder):
         # crowd reads as mannequins (§139): 35% of an identity thrown away before lighting.
         mixn.inputs[0].default_value = float(os.environ.get("LMM_PAX_GREY", "0.12"))
         nt.links.new(tex.outputs["Color"], mixn.inputs[6])
+        # Stand-in relief and gloss derived from the colour atlas itself (make_pax_maps.py), used
+        # only when the folder has them and the switch is on: real maps would simply be dropped in
+        # beside the colour map and take precedence by existing.
+        if os.environ.get("LMM_PAX_MAPS", "0") == "1":
+            maps_part = "head" if ("head" in name or is_hair) else "body"
+            nmap = os.path.join(folder, maps_part + "_normal.png")
+            rmap = os.path.join(folder, maps_part + "_rough.png")
+            if os.path.exists(nmap):
+                img = bpy.data.images.load(nmap, check_existing=True)
+                img.colorspace_settings.name = "Non-Color"
+                tn = nt.nodes.new("ShaderNodeTexImage")
+                tn.image = img
+                nm = nt.nodes.new("ShaderNodeNormalMap")
+                nm.inputs["Strength"].default_value = 0.6
+                nt.links.new(tn.outputs["Color"], nm.inputs["Color"])
+                nt.links.new(nm.outputs["Normal"], bsdf.inputs["Normal"])
+            if os.path.exists(rmap):
+                img2 = bpy.data.images.load(rmap, check_existing=True)
+                img2.colorspace_settings.name = "Non-Color"
+                tn2 = nt.nodes.new("ShaderNodeTexImage")
+                tn2.image = img2
+                for link in list(bsdf.inputs["Roughness"].links):
+                    nt.links.remove(link)
+                nt.links.new(tn2.outputs["Color"], bsdf.inputs["Roughness"])
         nt.links.new(grey.outputs[0], mixn.inputs[7])
         nt.links.new(mixn.outputs[2], bsdf.inputs["Base Color"])
         # drop the imported normal maps: their TGAs are not fetched
