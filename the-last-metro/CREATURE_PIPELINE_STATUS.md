@@ -5218,3 +5218,29 @@ files are **gitignored** rather than committed — they are regenerable in 20 se
 The lesson is §135's again, and it keeps being worth the words: an experiment that is *built
 correctly, wired correctly and measured carefully* can still come out empty, and the empty result is
 worth more than the plausible claim it replaced.
+
+## §141 — The crowd shots re-rendered, and one honest correction about the comparison
+
+All six crowd shots re-rendered under the current code (no dead texture nodes, `LMM_PAX_GREY` 0.12):
+s01, s02, s03, s13, s14, s15. Also deleted s01's fifteen stale frames from the very first pass, so
+every shot in `frames4` now has two and they all come from one code state.
+
+**First, a correction.** My first attempt at proof was s01 before/after, and it is *not* a valid A/B:
+that "before" frame predates the grade change, the camera fix and the texture cleanup, so the two
+images differ in set dressing as well as in skin. Presenting it would have credited the grey change
+with changes it did not make. Discarded.
+
+**The clean test** isolates one variable — same code, same seed, same frame, only `LMM_PAX_GREY`
+differs:
+
+| s13 frame 1 | luminance | saturation |
+|---|---|---|
+| grey 0.35 | 73.0 | 0.205 |
+| grey 0.12 | 66.0 | **0.258** |
+
+Saturation up 26 % relative with the frame slightly darker. `MH_SHOT_s13_grey_ab.png` is the pair:
+skin separates from suit, hair separates from skin, and the passengers read as people rather than as
+figures in body suits — which was the whole complaint in §134.
+
+`MH_SHOTLIST_480p.png` is rebuilt from the current frames. It is the first contact sheet in which
+every tile comes from a single code state.
