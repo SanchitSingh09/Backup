@@ -4662,3 +4662,37 @@ then re-fetch by name.
 Verified: the film path prints `[audit] ok mh_pax`, `ok mh_pax_hair` and ok for every garment,
 shoe and lid; `MH_POSES4.png` re-renders with `[audit] ok poses_body`, `RED ZONES 17`, `HAND
 parts 20`, `[socket] shadowed 4222 vertices`.
+
+## §123 — The neck, and a fold refinement that did not work
+
+**The shelf.** Measured on the built mesh: max |x| is **0.188 at z 1.417** and **0.083 at
+z 1.428** — the shoulder top is an 11 mm step, and the neck rises straight out of it. That is
+why the figure read as a cone with a head on it; no amount of light or colour fixes a silhouette.
+
+`add_neck_form` displaces the existing vertices (the topology is what the rig and the clothes are
+built around, and the garments are rebuilt from this surface afterwards, so they follow):
+
+* **trapezius** — a lift that rises from the acromion toward the neck and returns to zero at the
+  neck's own axis, so the step becomes a slope. 9.5 mm at most, 730 vertices.
+* **clavicle** — a ridge from the sternum notch (0.024, −0.088, 1.396) out to the acromion, with
+  a shallow fossa above it. 1.8 mm, 120 vertices.
+
+**The first version drew a crease.** It cut its region with hard comparisons (`ax >= 0.045`,
+`z < 1.482`, `|y| < 0.115`) and the lift therefore jumped from full amplitude to zero at the edge:
+a hard line along the top of each shoulder, worse than the shelf it removed. Every boundary is now
+a smoothstep envelope in x, y and z, and the z gaussian is given room to decay before the region
+ends. `MH_NECK.png` shows the front and three-quarter: a continuous slope, no crease.
+
+(The same image also shows what a **missing `shade` attribute** does — the probe built the skin
+without `add_red_zones`, so the attribute multiply had nothing to read and the whole face rendered
+near-black. That is at least a *loud* failure, and the strict audit in §122 catches it before it
+renders.)
+
+**The fold refinement: tried, no visible effect, reverted.** Adding a field that is positive inside
+the recessed lip surface made `refine_mask_edge` shrink the facets around the fold, but the crease
+edge looked the same in a 100 mm close-up (`MH_MOUTH_EDGE.png`): the steps that read are
+**material-assignment steps on the fold's faceting**, not facet size. §117's conclusion stands —
+cleaning that edge needs retopology of the lips.
+
+`MH_POSES4.png` re-rendered with the fixed neck: `[audit] ok poses_body`, `RED ZONES 17`,
+`HAND parts 20`.

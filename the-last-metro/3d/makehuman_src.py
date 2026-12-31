@@ -917,6 +917,10 @@ def add_lips(obj, mouth_pos=None, lip_mat=None, half_x=0.0194, front_y=-0.130,
             best = min(best, (r - 1.0) * 0.0024)
         return best
 
+    # Tried and reverted: refining along the fold itself (a field that is positive inside the
+    # recessed surface) shrank the facets but did not clean the crease's edge -- the steps that
+    # read are *material assignment* steps on the fold's faceting, not facet size, and the mouth
+    # looked the same.  Section 117's conclusion stands: this needs retopology of the lips.
     def f_all(c):
         return min(f_lip(c), f_crease(c), f_nostril(c))
 
@@ -1011,6 +1015,77 @@ def add_socket_shadow(obj, eye_centres, name="shade", strength=0.30,
             n += 1
     print("[socket] shadowed %d vertices" % n)
     return n
+
+
+def add_neck_form(obj, name="neck_form", trapezius=0.0095, clavicle=0.0018):
+    """Trapezius and clavicle, as a displacement of the surface that is already there.
+
+    Measured on the built mesh: the shoulder top is a **shelf** -- max |x| is 0.188 at z 1.417
+    and 0.083 at z 1.428, an 11 mm step -- and the neck rises straight out of it, so the figure
+    reads as a cone with a head on it.  A real trapezius is a slope from the acromion up to the
+    neck base, and a clavicle is a ridge across the front of that shelf.
+
+    The first version cut its region with hard comparisons (`ax >= 0.045`, `z < 1.482`, ...) and
+    the lift therefore jumped from full amplitude to zero at the edge: it drew a **crease** along
+    the top of each shoulder, which is worse than the shelf.  Every boundary is now a smoothstep
+    envelope and every gaussian is given room to decay, so the field is continuous and its
+    gradient is small enough to shade smoothly.
+    """
+    import math as _m
+    me = obj.data
+
+    def smooth(t):
+        t = max(0.0, min(1.0, t))
+        return t * t * (3.0 - 2.0 * t)
+
+    # anchors from the measurement: the neck is 0.043 across at z 1.475, the shelf edge is at
+    # z 1.417, and the acromion is the outer end of that shelf
+    neck_x, acr_x = 0.045, 0.155
+    n_tr = n_cl = 0
+
+    # --- trapezius: a slope rising from the acromion toward the neck, zero at the neck's axis
+    for v in me.vertices:
+        c = v.co
+        ax = abs(c.x)
+        if ax > acr_x + 0.02 or not (1.36 <= c.z <= 1.50):
+            continue
+        env_x = smooth((ax - 0.018) / 0.042) * (1.0 - smooth((ax - neck_x) / (acr_x - neck_x)))
+        env_y = smooth((c.y + 0.125) / 0.030) * (1.0 - smooth((c.y - 0.060) / 0.030))
+        env_z = _m.exp(-((c.z - 1.437) / 0.030) ** 2)
+        off = trapezius * env_x * env_y * env_z
+        if off <= 1e-5:
+            continue
+        c.z += off
+        c.x += (1.0 if c.x > 0 else -1.0) * off * 0.40
+        n_tr += 1
+
+    # --- clavicle: a ridge from the sternum notch to the acromion, with a fossa above it
+    p0 = (0.024, -0.088, 1.396)
+    p1 = (acr_x - 0.010, -0.040, 1.414)
+    d = tuple(p1[i] - p0[i] for i in range(3))
+    dlen2 = sum(q * q for q in d) or 1.0
+    for v in me.vertices:
+        c = v.co
+        ax = abs(c.x)
+        if not (0.010 <= ax <= acr_x + 0.01) or not (1.360 <= c.z <= 1.450) or c.y > -0.020:
+            continue
+        env_x = smooth((ax - 0.012) / 0.020) * (1.0 - smooth((ax - (acr_x - 0.030)) / 0.040))
+        env_y = smooth((-0.020 - c.y) / 0.020)
+        q = (ax - p0[0], c.y - p0[1], c.z - p0[2])
+        t = max(0.0, min(1.0, sum(q[i] * d[i] for i in range(3)) / dlen2))
+        cx, cy, cz = (p0[i] + d[i] * t for i in range(3))
+        dist = _m.sqrt((ax - cx) ** 2 + (c.y - cy) ** 2 + (c.z - cz) ** 2)
+        ridge = _m.exp(-(dist / 0.0075) ** 2)
+        fossa = -0.55 * _m.exp(-(((c.z - (cz + 0.013)) / 0.0080) ** 2))
+        off = clavicle * (ridge + fossa) * env_x * env_y
+        if abs(off) <= 1e-5:
+            continue
+        c.y -= off * 0.85               # the front of the chest faces -y
+        c.z += off * 0.25
+        n_cl += 1
+    print("[neck] trapezius %d verts, clavicle %d verts" % (n_tr, n_cl))
+    me.update()
+    return n_tr, n_cl
 
 
 def add_red_zones(obj, arm=None, name="redness", gloss_name="gloss"):
