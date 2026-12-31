@@ -4993,3 +4993,40 @@ contention artifact rather than the shot's weight; the pass now runs alone.
 
 Frames so far: s01–s05 (old grade), s06 (final grade). **No black frames** in any of them, which
 is the check that started this: s01's frame 0 was the only one, and the camera fix holds.
+
+## §134 — The whole shot list, rendered. What it says.
+
+All 25 shots at 400×225, three samples, two frames each, `LMM_PAX_MH=1`. `MH_SHOTLIST_480p.png` is
+the contact sheet, one tile per shot, last frame of each.
+
+**Nothing is missing and nothing is black.** 25/25 shots produced frames; mean luminance runs from
+22.0 (s09, the carriage at night) to 125.4 (s04, the arrival, lit by the train). That is the first
+time the film has been looked at end to end in one pass, and the single most useful result is
+negative: there is no dead shot in the list.
+
+Two earlier defects are confirmed gone in this pass: s01's black first frame (the camera started
+7 m outside the set) and the clipped lamp rows (§129/§130).
+
+**What the pass does show, in order of how badly it breaks a frame:**
+
+1. **s20, s21, s22 — large soft glowing blobs.** Two or three pale, heavily bloomed masses per
+   frame that read as unfocused orbs rather than lamps. These shots *do* call `tame_emissives`, so
+   the §129 clamp at 2.0 is not enough at this size: an emissive prop big enough to fill a third of
+   the frame blooms through the fog glow regardless of its strength. `MH_SHOT_s20_480p.png`.
+2. **s17 — an almost empty dark room** with two white blocks. Whatever was meant to be in it is not
+   reading at this exposure.
+3. **The crowd reads as mannequins.** Faces are dark, suits flat grey, and the Rocketbox avatars log
+   missing specular textures every single shot (`f015_body_specular.tga`, `m006_head_specular.tga`
+   and so on, none on disk). At 480p they read as figures in body suits rather than people — which
+   is at least a consistent look, but it is not a decision anyone made.
+4. **The MakeHuman figure cannot be picked out of the crowd** in s01, s02, s03 or s13. It was built
+   to hold up at film scale and the honest answer from this pass is that at film scale it is simply
+   one of the figures, which is arguably success and is certainly not evidence of failure.
+
+**Cost, for the record:** the crowd shots dominate — s01 601 s, s02 666 s, s03 592 s, s04 718 s,
+s06 1864 s, s07 4933 s, s23 451 s, s25 463 s — while the creature-only shots land between 7 s
+(s24) and 143 s (s09). Rendering a frame takes about five seconds; the rest is asset load and set
+construction, and it collapses once the Rocketbox assets are in the page cache.
+
+One inconsistency to fix later: s01 has 15 frames on disk from an earlier run while every other
+shot has two.
