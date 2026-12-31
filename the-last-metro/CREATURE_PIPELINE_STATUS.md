@@ -4980,3 +4980,16 @@ capable of failing, which is the only thing that makes a green self-test mean an
 Numbers that matter for the rest of the work: the pair of cases 1 and 2 pins the *presence* check
 (nothing caught when the contract holds), and the pair 3 and 4 pins the *bone* check. A one-sided
 canary would pass by rejecting everything.
+
+## §133 — First frame of the resumed pass, and what the pass costs
+
+s06 frame 0 under the final grade (tube clamp 2.0, practical boost 1.5, no wash): `MH_SHOT_s06_480p.png`.
+The lamp row now reads as fixtures with soft edges — max channel 236, nothing clipped — instead of
+pasted white rectangles, which is the §129 defect gone in a second shot without further work.
+
+Cost, for planning the rest of the list: s01 601 s, s02 666 s, s03 592 s, s04 718 s, **s06 1,864 s**.
+s06 ran while three probes and a pose sheet were competing for the two cores, so that number is a
+contention artifact rather than the shot's weight; the pass now runs alone.
+
+Frames so far: s01–s05 (old grade), s06 (final grade). **No black frames** in any of them, which
+is the check that started this: s01's frame 0 was the only one, and the camera fix holds.
