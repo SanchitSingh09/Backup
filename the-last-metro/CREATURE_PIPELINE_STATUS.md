@@ -4923,3 +4923,32 @@ known trade, not papered over.
 **Consequence for the regression**: s01–s05 in `3d/frames4` were rendered under the old grade and
 the rest of the pass runs under the new one, resumed rather than restarted. The split is at s06 and
 `MH_SHOT_s03_regraded.png` is the shot-level before/after.
+
+## §131 — Correction: the ceiling never fell. §130 measured bloom and called it light.
+
+§130 said capping the tubes took the ceiling from 86 to 38 and that restoring it needed a ceiling
+wash. A wash was built (`polish.ceiling_wash`, dim upward area emitters, invisible so nothing can
+clip) and it changed almost nothing — which is what forced a proper look at *which* pixel was being
+measured. Four ceiling points, three grades:
+
+| point | before (clipped) | clamp 1.5 | clamp + wash 20 W |
+|---|---|---|---|
+| near ceiling, left | L 17 | **L 20** | L 19 |
+| near ceiling, centre | L 30 | **L 32** | L 35 |
+| near ceiling, right | L 10 | **L 11** | L 12 |
+| far ceiling, beside the lamp row | L 98 | L 59 | L 57 |
+
+Every point that is *actually* ceiling geometry is the same or slightly **brighter** after the
+clamp — the practical boost did its job. The single number that fell is the far sample, taken 30 m
+away immediately beside the lamp row: that is the clipped tube's own fog-glow halo, and it fell
+because the artifact it was made of was removed. §130's "86" was bloom spill sitting on the
+ceiling, not illumination arriving on it.
+
+So there is no ceiling deficit to pay back. `ceiling_wash` stays in `polish` for when a real
+ceiling wash is wanted, but `LMM_WASH` now defaults to **0**: the wash was tested, measured at
+20 W, and bought between −1 and +3 counts. The correct action was to fix the diagnosis, not the
+lighting.
+
+Worth stating plainly: §130 shipped a change (the clamp) on a correct root cause with an incorrect
+side-effect claim attached to it. The clamp was right. The claim about the ceiling was wrong, and
+it is now corrected rather than quietly re-scoped.

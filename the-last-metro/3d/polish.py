@@ -16,6 +16,31 @@ from mathutils import Vector
 
 
 # ------------------------------------------------------------------ lighting
+def ceiling_wash(energy=20.0, length=70.0, spacing=7.5, colour=(0.60, 0.69, 0.82),
+                 height=4.68, width=3.2, name="wash"):
+    """Dim upward emitters so the ceiling is lit *without* re-clipping the lamp row.
+
+    §130 bought the floor back through the practicals, but those point down: capping the tubes left
+    the ceiling at 47 where it used to measure 86, because the tubes themselves were what lit it.
+    This puts that light back as invisible emitters aimed up -- no visible surface, so nothing can
+    clip, and it lands on the ceiling only, which is where the deficit is.
+    """
+    out = []
+    n = max(1, int(length / spacing))
+    for i in range(n):
+        ld = bpy.data.lights.new("%s_%d" % (name, i), type="AREA")
+        ld.shape = "RECTANGLE"
+        ld.size, ld.size_y = width, 1.4
+        ld.energy = energy
+        ld.color = colour
+        ob = bpy.data.objects.new("%s_%d" % (name, i), ld)
+        bpy.context.scene.collection.objects.link(ob)
+        ob.location = (0.0, i * spacing, height)
+        ob.rotation_euler = (math.pi, 0.0, 0.0)          # area lights aim -Z: this points up
+        out.append(ob)
+    return out
+
+
 def tame_emissives(limit=0.95, fixture_scale=0.85, emission_limit=None):
     """Clamp backlit signs and fixture lenses so they stop clipping to white.
 
@@ -62,6 +87,9 @@ def tame_emissives(limit=0.95, fixture_scale=0.85, emission_limit=None):
     for ob in bpy.data.objects:
         if ob.type == "LIGHT" and ob.data.type in ("AREA", "POINT", "SPOT"):
             ob.data.energy *= fixture_scale
+    wash = float(os.environ.get("LMM_WASH", "0"))
+    if wash > 0:
+        ceiling_wash(energy=wash)
     boost = float(os.environ.get("LMM_LIGHT_BOOST", "1.5"))
     if boost != 1.0 and __import__("bpy").data.lights:
         # Capping the tubes removes their bounce as well as their clip: the ceiling fell from 86
