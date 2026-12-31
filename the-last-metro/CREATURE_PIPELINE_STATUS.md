@@ -4728,3 +4728,41 @@ with `[audit] ok poses_body`, `RED ZONES 17`, `HAND parts 20`, `[mouth] line: 64
 subtle crease under raking light; the line *covers* it. Anything that needs the crease itself to
 move — a smile, an open mouth, a lip-sync — still needs the lip region rebuilt, and that is a
 bigger job than a ribbon.
+
+## §125 — Rebuilding the lips: built, rendered, wrong. Not shipped.
+
+The brief was to actually rebuild the lip region. It was attempted, it runs, and **it does not
+work**. Recorded in full because the failure is informative and the next attempt should not
+repeat it.
+
+**What was built.** `rebuild_lips(obj, arm, lip_mat, dark_mat, z_m)`:
+
+1. cut out every face inside the lip ellipse (the boundary is fine — §110's `refine_mask_edge`
+   had already refined around that field, and the hole's rim came back as **826 vertices**);
+2. walk that hole's boundary into an ordered cycle and split it at the two extreme-x vertices
+   into an upper and a lower arc;
+3. generate interior rows that converge onto the mouth line, and make the two halves **share**
+   that last row by keying line vertices to a common bin of x — so the crease is one edge loop
+   rather than two coincident rows (the first version made 40 bins for an 826-vertex rim and the
+   line degenerated into a sawtooth);
+4. give the last band on each side the dark material, i.e. an exact-width line of geometry.
+
+**What came out.** An upper lip that renders as a **black cavity**. Measured on the built mesh:
+of the patch's lip and line faces, **1,324 point out of the face and 1,122 point into the head**
+— about 45 % inverted — and that is *after* `recalc_face_normals` over the whole shell. The two
+arcs traverse the rim in opposite directions, so no single winding is right for both, and a
+global recalc cannot fix a surface that isn't manifold in the first place.
+
+**Why it isn't manifold.** Two sheets that meet along one shared row of vertices and otherwise
+hang only off the rim are not a filled hole — they are a slit with a fold in it. Filling the hole
+properly means one **ring-to-ring bridge**: rim ring on the outside, mouth-line ring on the
+inside, with the interior generated as a single annulus and *then* split at the line. That is a
+different construction from the one attempted here, and it is the right next step.
+
+**State.** `rebuild_lips` stays in `makehuman_src.py`, marked **EXPERIMENTAL, NOT WIRED**, and is
+called from nothing — not the film path, not the pose test. What ships is §124's ribbon over the
+unpainted fold, which is committed and verified. `MH_LIPS_REBUILT.png` is the cavity, kept as
+the evidence.
+
+An attempt that produced a wrong render and was not adopted is worth about as much as a success;
+the difference is it has to be written down.

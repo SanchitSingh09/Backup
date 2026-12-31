@@ -1019,6 +1019,189 @@ def add_socket_shadow(obj, eye_centres, name="shade", strength=0.30,
     return n
 
 
+def rebuild_lips(obj, arm=None, lip_mat=None, dark_mat=None, z_m=None,
+                 half_x=0.0194, semis=0.0084, rows=5, name="mh_lips_rebuilt"):
+    """Replace the base mesh's folded lips with a structured patch whose edge loop *is* the
+    mouth line.
+
+    Sections 117-124 are a catalogue of what does not work on the base mesh's lip fold: painting
+    it, refining around it, closing it at the corners, drawing a ribbon over it.  The fold is
+    1-2 mm of faceted geometry and any material boundary on it stair-steps.  This does the thing
+    those avoided:
+
+    1. cut out the faces inside the lip ellipse -- refine_mask_edge (§110) already made the
+       boundary fine, so the hole's rim is a fair curve;
+    2. take the hole's **own boundary loop** as the patch's outer ring, so the patch stitches
+       with no gap and no seam search;
+    3. generate interior rows that converge onto a single **mouth-line row**, shared by the upper
+       and lower halves, so the two margins meet exactly on a real edge loop;
+    4. give the last band on each side the dark material: the line is now an exact-width band of
+       geometry, not a painted region on a fold.
+
+    The result is also riggable: an open/smile deformation needs a loop at the mouth, and there
+    now is one.  New vertices are weighted 100% to the head, like the rest of the lips.
+
+    STATUS: EXPERIMENTAL, NOT WIRED (§125).  It builds and renders, and the render is wrong: about
+    45%% of the patch's faces come out inverted even after a global recalc (measured 1,324 facing
+    out, 1,122 facing in), so the upper half renders as a cavity.  Two sheets sharing only a row
+    of vertices is not a manifold fill -- the fill has to be built as a single ring-to-ring bridge
+    over the hole, or done with a proper remesher.  Not called from the film path or the pose
+    test; the §124 ribbon is what ships.
+    """
+    import bmesh as _bm
+    import math as _m
+    me = obj.data
+    if z_m is None:
+        z_m = find_mouth_line(obj)
+    lip_slot = None
+    if lip_mat is not None:
+        lip_slot = len(me.materials)
+        me.materials.append(lip_mat)
+    dark_slot = None
+    if dark_mat is not None:
+        dark_slot = len(me.materials)
+        me.materials.append(dark_mat)
+
+    def surf_y(x):
+        return -0.1565 + 29.9 * x * x
+
+    bm = _bm.new()
+    bm.from_mesh(me)
+    bm.faces.ensure_lookup_table()
+
+    def inside(c):
+        if c.y > -0.120:
+            return False
+        dz = c.z - z_m
+        return ((c.x / half_x) ** 2 + (dz / semis) ** 2) < 1.0
+
+    target = [f for f in bm.faces if inside(f.calc_center_median())]
+    if len(target) < 24:
+        bm.free()
+        print("[lips] rebuild skipped: only %d faces inside the ellipse" % len(target))
+        return None
+    _bm.ops.delete(bm, geom=target, context="FACES")
+    bm.verts.ensure_lookup_table()
+
+    # --- the hole's boundary, as an ordered cycle
+    bedges = [e for e in bm.edges if len(e.link_faces) == 1]
+    adj = {}
+    for e in bedges:
+        a, b = e.verts
+        adj.setdefault(a, []).append(b)
+        adj.setdefault(b, []).append(a)
+    if not adj:
+        bm.free()
+        print("[lips] rebuild skipped: no boundary after the cut")
+        return None
+    start = min(adj, key=lambda v: v.co.x)
+    loop, prev, cur = [start], None, start
+    while True:
+        nxt = [w for w in adj.get(cur, []) if w is not prev and w not in loop]
+        if not nxt:
+            break
+        prev, cur = cur, nxt[0]
+        loop.append(cur)
+        if cur is start:
+            break
+    if len(loop) < 12:
+        bm.free()
+        print("[lips] rebuild skipped: boundary loop of %d" % len(loop))
+        return None
+
+    # split at the two extreme-x vertices: the upper margin and the lower margin
+    xs = [v.co.x for v in loop]
+    ia = min(range(len(loop)), key=lambda i: xs[i])
+    ib = max(range(len(loop)), key=lambda i: xs[i])
+    if ia > ib:
+        ia, ib = ib, ia
+    arc_up = loop[ia:ib + 1]
+    arc_dn = loop[ib:] + loop[:ia + 1]
+    if len(arc_up) < 3 or len(arc_dn) < 3:
+        bm.free()
+        print("[lips] rebuild skipped: arcs too short")
+        return None
+
+    def row_of_depth(arc, depth):
+        """Interpolate an arc toward the mouth line; depth 0 = the rim, 1 = the line."""
+        out = []
+        for v in arc:
+            x = max(-half_x * 0.94, min(half_x * 0.94, v.co.x))
+            line = (x, surf_y(x) - 0.00055, z_m)      # slightly recessed: this is the crease
+            t = depth
+            px = v.co.x + (line[0] - v.co.x) * t
+            py = v.co.y + (line[1] - v.co.y) * t
+            pz = v.co.z + (line[2] - v.co.z) * t
+            py -= 0.00045 * _m.sin(_m.pi * t)          # a little fullness on the way in
+            out.append((px, py, pz))
+        return out
+
+    made = []
+    for arc, sgn in ((arc_up, 1), (arc_dn, -1)):
+        grid = [[tuple(v.co) for v in arc]]
+        for j in range(1, rows + 1):
+            grid.append(row_of_depth(arc, j / float(rows)))
+        made.append((grid, arc, sgn))
+
+    # --- create the geometry.  Row 0 reuses the rim vertices, so the patch stitches into the
+    # hole with no seam search.  The last row is *shared* between the two halves: line points are
+    # keyed by a common bin of x, so the upper and lower margins land on the same vertices and
+    # the crease is one real edge loop rather than two coincident rows.
+    M = 240          # the rim arrives at ~400 columns per side; a coarse line row degenerates
+    x_lo, x_hi = -half_x * 0.94, half_x * 0.94
+    line_verts = {}
+
+    def line_vert(p):
+        b = int(round((p[0] - x_lo) / (x_hi - x_lo) * (M - 1)))
+        b = max(0, min(M - 1, b))
+        v = line_verts.get(b)
+        if v is None:
+            x = x_lo + (x_hi - x_lo) * b / float(M - 1)
+            v = bm.verts.new((x, surf_y(x) - 0.00055, z_m))
+            line_verts[b] = v
+        return v
+
+    new_faces = 0
+    for grid, arc, sgn in made:
+        n = len(arc)
+        rowverts = [[None] * n for _ in range(rows + 1)]
+        for k in range(n):
+            rowverts[0][k] = arc[k]
+        for j in range(1, rows + 1):
+            for k in range(n):
+                p = grid[j][k]
+                rowverts[j][k] = line_vert(p) if j == rows else bm.verts.new(p)
+        for j in range(rows):
+            for k in range(n - 1):
+                a, b = rowverts[j][k], rowverts[j][k + 1]
+                c, d = rowverts[j + 1][k + 1], rowverts[j + 1][k]
+                if len({a, b, c, d}) < 3:
+                    continue
+                try:
+                    # winding is fixed up for the whole shell afterwards: the two arcs traverse
+                    # the loop in opposite directions, so any sign chosen here is wrong for one
+                    # of them (the first version rendered the upper lip backfacing: black)
+                    f = bm.faces.new((a, b, c, d))
+                except ValueError:
+                    continue
+                f.material_index = (dark_slot if (j == rows - 1 and dark_slot is not None)
+                                    else (lip_slot if lip_slot is not None else 0))
+                new_faces += 1
+
+    bm.faces.ensure_lookup_table()
+    _bm.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.normal_update()
+    bm.to_mesh(me)
+    bm.free()
+    me.update()
+    if arm is not None:
+        vg = obj.vertex_groups.get("head") or obj.vertex_groups.new(name="head")
+        idx = [v.index for v in me.vertices]
+        vg.add(idx, 1.0, "REPLACE")
+    print("[lips] rebuilt: %d rim verts, %d rows, %d new faces" % (len(loop), rows, new_faces))
+    return new_faces
+
+
 def add_mouth_line(obj, arm, mat, z_m=None, half_x=0.0172, thickness=0.00038,
                     arc=0.0010, offset=0.00045, n=64, name="mh_mouthline"):
     """The mouth line, drawn as a ribbon along a curve instead of painted onto a fold.
