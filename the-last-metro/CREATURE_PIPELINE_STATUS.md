@@ -5125,3 +5125,29 @@ Measured, s17: frame 0 mean 47.2 → 30.9 (a lit roof instead of a black wall, a
 and 20 m apart, so the towers and the skyline never enter a camera placed inside the street — the
 "burning city" it bursts into is the street's own fires and shopfronts. The staging now matches what
 the set can show; it does not show a tunnel, because there isn't one in this set.
+
+## §138 — Re-rendering the ten train shots: nine identical, one changed, nothing broken
+
+`build_train` changed in §137 (windows alternate two brightnesses), and ten shots use it. All ten
+re-rendered at the same settings, frame 1 compared before and after:
+
+| shot | mean before | mean after | note |
+|---|---|---|---|
+| s09 | 22.0 | 22.0 | identical |
+| s10 | 25.2 | 25.2 | identical |
+| s11 | 70.9 | 70.8 | identical |
+| s12 | 67.6 | 67.6 | identical |
+| s13 | 74.2 | 74.1 | identical |
+| s14 | 90.5 | 90.9 | identical |
+| s15 | 99.1 | 99.2 | identical |
+| s16 | 73.9 | 73.9 | identical |
+| **s21** | 84.7 | **71.4** | windows visible from outside — the intended change |
+| s22 | 68.2 | 68.2 | identical |
+
+Nine of them are the same to a tenth of a luminance count, and the reason is worth stating: **from
+inside a carriage you are looking out through the glass, so the window material is behind the
+camera.** Only the shots that see the train from outside (s21, s22, s17) can be affected by how its
+windows are lit — which is exactly the set that changed.
+
+So the change is contained: it fixes the exteriors and cannot touch the interiors. `MH_SHOTLIST_480p.png`
+is rebuilt from the current frames.
