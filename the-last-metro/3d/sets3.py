@@ -390,7 +390,11 @@ def build_city(length=260.0):
     lookdev.grade_world((0.004, 0.011, 0.030), 1.0, -0.15)
     rnd = random.Random(11)
     tower_m = lookdev.concrete("tower", (0.050, 0.056, 0.068), bump_scale=6)   # blue-grey
-    win_m = mat_emit("towerwin", (0.60, 0.75, 1.0), 1.1)      # cold city windows
+    # Three brightnesses instead of one, picked by index rather than by rnd() so the street's
+    # layout is untouched (§135).  A single emissive strength on every window in a tower makes
+    # them read as one white card each; variation is most of what makes them read as windows.
+    win_ms = [mat_emit("towerwin%d" % j, (0.60, 0.75, 1.0), 0.30 + 0.15 * j)
+              for j in range(3)]
     box("cground", (0, length / 2, -0.2), (900, length * 1.6, 0.4),
         lookdev.concrete("cg", (0.030, 0.040, 0.058), bump_scale=8))
     for i in range(14):
@@ -410,7 +414,8 @@ def build_city(length=260.0):
                             location=(x - side * (wdep / 2 + 0.1), y, 4 + lvl * 7))
                         w = bpy.context.object
                         w.scale = (0.15, wdep * 0.36, 0.9)
-                        w.data.materials.append(win_m)
+                        w.data.materials.append(
+                            win_ms[(i * 3 + k * 5 + lvl + (side + 1)) % 3])
     fire_m = mat_emit("fire", (0.95, 0.58, 0.30), 3.5)   # accent, not key light
     for i in range(12):
         y = rnd.uniform(10, length - 20)
@@ -438,10 +443,22 @@ def build_city_street(length=140.0):
         box(f"front{side}", (side * 20, length / 2, 6.0), (14, length, 12.0),
             lookdev.concrete(f"frontm{side}", (0.052, 0.062, 0.078), bump_scale=6))
         # lit shopfront bands
+        mull_m = lookdev.concrete(f"mullionm{side}", (0.035, 0.037, 0.042), bump_scale=30)
         for i in range(9):
             y = 4 + i * 15
+            # Deterministic variation, NOT another rnd() draw: every draw here shifts the wrecks
+            # and the fires below it and silently relayouts the street (§135).
+            k = ((i * 7 + (side + 1) * 5) % 11) / 11.0
             box(f"shop{side}{i}", (side * 12.9, y, 2.2), (0.1, 6.0, 3.2),
-                mat_emit(f"shopm{side}{i}", (0.80, 0.84, 0.95), 1.3))   # was sodium orange
+                mat_emit(f"shopm{side}{i}", (0.80, 0.84, 0.95), 0.34 + 0.34 * k))
+            # Glazing in front of the band.  A bare emissive slab the size of a shop reads as a
+            # blank white card no matter how dim it is: what makes it a window is the frame
+            # cutting it up, and a stall riser to stop it reaching the pavement (§134/§135).
+            for m in range(4):
+                box(f"mullion{side}{i}_{m}", (side * 12.84, y - 2.1 + m * 1.4, 2.35),
+                    (0.07, 0.10, 2.9), mull_m)
+            box(f"transom{side}{i}", (side * 12.84, y, 3.30), (0.07, 6.0, 0.12), mull_m)
+            box(f"stall{side}{i}", (side * 12.84, y, 0.85), (0.08, 6.0, 0.70), mull_m)
     # wrecks
     wreck_m = lookdev.concrete("wreck", (0.05, 0.048, 0.05), bump_scale=20)
     for i in range(7):

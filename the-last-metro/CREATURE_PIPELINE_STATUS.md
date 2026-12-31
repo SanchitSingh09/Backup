@@ -5068,3 +5068,31 @@ proof that the only thing that changed is the fire.
 
 **Still open in these shots:** those white window panels are at 255 and read as blank rectangles,
 the same clipping disease as the lamp tubes, in geometry nobody has clamped yet.
+
+## §136 — Shopfronts become windows; and the 255 I was chasing was a highlight
+
+§135 left the street's white panels open as "the same clipping disease". Looked at properly, they
+are two different things and only one of them was a defect.
+
+**The shopfront bands were the defect.** Nine per side, each a 6.0 × 3.2 m emissive slab at strength
+1.3 — identical, unbroken, and the size of a shop. A bare emissive rectangle that big reads as a
+blank card whatever its brightness, because there is nothing in it to read as a window. Fixed by
+giving each band a deterministic brightness (0.34–0.68, keyed off `i` and `side`, **not** an extra
+`rnd()` draw — §135's lesson), and by putting glazing in front of it: four mullions, a transom and a
+stall riser in dark concrete. `MH_SHOT_s22_windows.png` is before | after; the near band goes from a
+white card to a lit shopfront.
+
+**Tower windows** got the same treatment for the same reason: three brightnesses instead of one,
+picked by index, so a tower is no longer a grid of identical white dots.
+
+**And the thing I was actually chasing was not a window.** After dimming every window material in the
+street, the frame's maximum stayed at **252**. Unchanged — which is the experiment telling me the
+bright pixels do not belong to any window. They sit low in frame, on the carriage roof: a specular
+highlight on a metal surface at three samples. That is not a clipping defect and it should not be
+"fixed"; a wet metal edge throws a highlight.
+
+Measured, s22 frame 1: mean 73.3 → 68.2, max 255 → 252, with the visible change confined to the
+shopfront bands.
+
+Worth keeping: "bright pixel" and "clipping artifact" are not synonyms. One of them was a bug, the
+other was light doing what light does, and only the experiment separated them.
