@@ -4584,3 +4584,34 @@ Verified in `MH_CLOSEUP.png` (s25 frame 1, 720p, 315 s and 190 s): dark hair, so
 fringe with tufts over the brow, temple hair, no rim, no speckles. What is still true: the
 crown is a stack of three smooth shells, so at silhouette it reads as a *mass* of hair rather
 than strands. Strands would need a different construction (cards or curves), not more shells.
+
+## §121 — Eyes: thinner lashes, a darker iris, and a socket — plus a silent bug
+
+Three changes, all visible at 350 px:
+
+1. **The lash tube was 1.05 mm radius** (2.1 mm across, ×1.45 heavier on the upper lid). At head
+   scale that is a smear of makeup, not a lash line. It is **0.62 mm** now with the upper lid
+   still ×1.55.
+2. **`eye_mat` gains `tint`** (0.62), multiplying the whole iris texture. At 1.0 the sclera was
+   paper-white and the iris a bright orange ring; real sclera is never white and the iris is
+   darker than a stock texture admits. Specular also 0.6 → 0.45 so it stops glowing.
+3. **`add_socket_shadow`** — `add_red_zones` *multiplies* the skin by a per-vertex tint, so a
+   shadow is just a tint below 1: an elliptical falloff centred 4.5 mm above each eye,
+   multiplying to 0.72 at the centre. **4,222 vertices** darkened. Without it the lids were
+   present but the socket had no depth, which was most of why the eyes looked painted on.
+
+**The bug this exposed.** Wiring the socket shadow into `spawn_makehuman` turned up this line:
+
+```
+mhs.add_red_zones(obj, arm, name=name + "_red", gloss_name=name + "_gloss")
+```
+
+`skin_mat` reads attributes named **`redness`** and **`gloss`**. The film's figure was writing
+`mh_pax_red` and `mh_pax_gloss` — attributes **nothing read**. So from §115 onward, every frame
+of the MakeHuman figure in the film had **no reddening zones and no knuckle specular at all**,
+while every contact sheet had them, because the sheets call `add_red_zones` with the defaults.
+The nose tip now reddens in `MH_CLOSEUP.png` for the first time in a film frame. The names are
+now left at their defaults; they are the shader's contract, not a per-object label.
+
+Verified in s25 (720p, 302 s and 185 s): darker irises with readable pupils, thin lids, socket
+depth, and a red nose tip.

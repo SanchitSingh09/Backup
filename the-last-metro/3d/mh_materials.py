@@ -214,18 +214,32 @@ def skin_mat(name, tone=(0.46, 0.31, 0.24), eye_z=1.573, mouth_z=1.492,
     return mat
 
 
-def eye_mat(name, image_path):
-    """Eyeball: the CC0 brown iris texture on the fitted proxy UVs."""
+def eye_mat(name, image_path, tint=0.62):
+    """Eyeball: the CC0 brown iris texture on the fitted proxy UVs.
+
+    `tint` multiplies the whole texture.  At 1.0 the sclera is paper-white and the iris a
+    bright orange ring, which reads as a painted eye; real sclera is never pure white and the
+    iris is darker than the texture suggests.
+    """
     mat = bpy.data.materials.new(name)
     nt, bsdf = _nt(mat)
     tex = nt.nodes.new("ShaderNodeTexImage")
     bpy.data.images.load(image_path, check_existing=True)
     tex.image = bpy.data.images[image_path.split("/")[-1]]
     tex.interpolation = "Cubic"
-    nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    if tint != 1.0:
+        mul = nt.nodes.new("ShaderNodeMix")
+        mul.data_type = "RGBA"
+        mul.blend_type = "MULTIPLY"
+        mul.inputs[0].default_value = 1.0
+        nt.links.new(tex.outputs["Color"], mul.inputs[6])
+        mul.inputs[7].default_value = (tint, tint, tint, 1.0)
+        nt.links.new(mul.outputs[2], bsdf.inputs["Base Color"])
+    else:
+        nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
     bsdf.inputs["Roughness"].default_value = 0.08
     if "Specular IOR Level" in bsdf.inputs:
-        bsdf.inputs["Specular IOR Level"].default_value = 0.6
+        bsdf.inputs["Specular IOR Level"].default_value = 0.45
     # a hint of wetness: the cornea is the only truly glossy thing on a face
     coat = bsdf.inputs.get("Coat Weight")
     if coat is not None:

@@ -422,7 +422,9 @@ def add_lids(eye_centre, sign, skin_mat, lash_mat, r=0.0130, name="mh_lid",
         nrm = (-(p[0] - cx), 0.0, -(p[2] - cz))
         nr = _m.hypot(nrm[0], nrm[2]) or 1.0
         nrm = (nrm[0] / nr, 0.0, nrm[2] / nr)
-        rad = 0.00105 * (1.45 if _m.sin(psi) > 0 else 1.0)
+        # 1.05 mm radius (2.1 mm across) read as smudged makeup, not a lash line: halved,
+        # and the upper lid keeps a slightly heavier margin than the lower
+        rad = 0.00062 * (1.55 if _m.sin(psi) > 0 else 1.0)
         ring = []
         for q in range(seg):
             t = 2.0 * _m.pi * q / seg
@@ -963,6 +965,39 @@ def add_lips(obj, mouth_pos=None, lip_mat=None, half_x=0.0194, front_y=-0.130,
 
     print('[lips] nostrils at %s' % ', '.join('x %+.4f z %.4f' % t for t in nostrils))
     return n_lip, z_m, n_faces
+
+def add_socket_shadow(obj, eye_centres, name="redness", strength=0.28,
+                      rx=0.021, rz=0.012):
+    """Darken the skin around each eye socket.
+
+    `add_red_zones` *multiplies* the skin's colour by a per-vertex tint, so a shadow is just a
+    tint below 1.  Without one the face reads flat: the lids are there but the socket has no
+    depth, which is most of why the eyes looked painted on.  The falloff is elliptical and
+    centred a little above the eye, where a real socket is deepest.
+    """
+    me = obj.data
+    at = me.attributes.get(name)
+    if at is None:
+        return 0
+    n = 0
+    for i, v in enumerate(me.vertices):
+        if v.co.y > -0.100:
+            continue
+        w = 0.0
+        for (ex, ey, ez) in eye_centres:
+            dx = (v.co.x - ex) / rx
+            dz = (v.co.z - (ez + 0.0045)) / rz
+            r2 = dx * dx + dz * dz
+            if r2 < 1.0:
+                w = max(w, (1.0 - r2) ** 1.4)
+        if w > 0.0:
+            k = 1.0 - strength * w
+            c = at.data[i].color
+            at.data[i].color = (c[0] * k, c[1] * k, c[2] * k, c[3])
+            n += 1
+    print("[socket] shadowed %d vertices" % n)
+    return n
+
 
 def add_red_zones(obj, arm=None, name="redness", gloss_name="gloss"):
     """Reddening and specular zones, as per-vertex attributes.

@@ -1158,7 +1158,12 @@ def spawn_makehuman(location=(0, 0, 0), yaw=0.0, seated=False, name="mh_pax",
     skin = mm.skin_mat(name + "_skin", eye_z=lm["eye"].z, mouth_z=lm["mouth"].z,
                        brow_z=lm["brow"].z)
     obj.data.materials.append(skin)
-    mhs.add_red_zones(obj, arm, name=name + "_red", gloss_name=name + "_gloss")
+    # The attribute names are the shader's contract: `skin_mat` reads "redness" and "gloss".
+    # Naming them per character here meant the film's figure carried its zones in attributes
+    # nothing read -- the reddening and the knuckle specular were silently absent in s02/s25.
+    mhs.add_red_zones(obj, arm)
+    mhs.add_socket_shadow(obj, [tuple(lm["eye"]),
+                                (-lm["eye"].x, lm["eye"].y, lm["eye"].z)])
     dark = mm.lash_mat(name + "_dark", colour=(0.006, 0.004, 0.004), rough=0.90)
     mhs.add_lips(obj, None, mm.lip_mat(name + "_lips", tone=(0.33, 0.20, 0.18)),
                  dark_mat=dark, name=name + "_lips")
