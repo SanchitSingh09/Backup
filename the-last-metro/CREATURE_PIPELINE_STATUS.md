@@ -5302,3 +5302,25 @@ The general lesson, third time this session: **a thing that cannot be seen is no
 better.** s01's camera was outside the set, §142's was inside an unlit bore, and this one was behind
 a train — three different ways for the camera to be the bug, all found by rendering rather than by
 reading the code.
+
+## §144 — The film reviewed as a film
+
+`FILM_REVIEW.md` — the whole reel read as a sequence rather than 25 shots judged one at a time.
+
+Headline: **2 minutes 1 second, 2,904 frames, 25 cuts, and a 5.7× exposure range** (22.0 at s09 to
+125.4 at s04). That range, not any single shot, is the largest quality problem in the film: s03 → s04
+is a 2.5× jump across one cut and s08 → s09 is a 2.8× drop. Every shot was designed to look right on
+its own, which is exactly how a reel acquires no through-line.
+
+Shots that work: s01/s03/s06/s07 (the station with a crowd in it), s13, s17, s22, s08.
+Shots that do not: s05 (the creature on a white studio table, the brightest thing in a film that
+sits at 35), s09/s10 (22 and 25 — the two shots that are supposed to be tense), s19 (two blank
+panels and a creature), s23 (clean, bright, empty), s24 (7 s at 27).
+
+Continuity, worst first: the creature has **no consistent size** (human-scale in s08, a giant in s18,
+bench-sized in s20, on a 3.5 m roof in s22 — each defensible alone, none together); the station
+appears twice at 34–49 and at 94; the crowd and the creature are not the same kind of image.
+
+The review's own answer to "what next" is one grade pass to a 1.5× neighbour ratio, then s05's
+restaging, then pinning the creature's height. Recorded here rather than acted on: it is the user's
+call which of those to spend a turn on.
