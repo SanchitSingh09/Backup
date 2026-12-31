@@ -165,7 +165,21 @@ def skin_mat(name, tone=(0.46, 0.31, 0.24), eye_z=1.573, mouth_z=1.492,
     nt.links.new(scale.outputs[0], tint.inputs[0])
     nt.links.new(blotch.outputs[2], tint.inputs[6])
     tint.inputs[7].default_value = (1.20, 0.76, 0.70, 1.0)
-    nt.links.new(tint.outputs[2], bsdf.inputs["Base Color"])
+
+    # --- socket shadow, as its own attribute.
+    # `redness` above is a *factor* into a multiply, i.e. a weight in 0..1, so writing a value
+    # below 1 into it does not darken anything -- it just removes reddening.  The first version
+    # of add_socket_shadow did exactly that.  Shading needs a multiply of its own, so `shade`
+    # is a colour that defaults to white and goes darker where a socket is deep.
+    shade = nt.nodes.new("ShaderNodeAttribute")
+    shade.attribute_name = "shade"
+    shade_mix = nt.nodes.new("ShaderNodeMix")
+    shade_mix.data_type = "RGBA"
+    shade_mix.blend_type = "MULTIPLY"
+    shade_mix.inputs[0].default_value = 1.0
+    nt.links.new(tint.outputs[2], shade_mix.inputs[6])
+    nt.links.new(shade.outputs["Color"], shade_mix.inputs[7])
+    nt.links.new(shade_mix.outputs[2], bsdf.inputs["Base Color"])
 
     # Lips and brows are NOT masks here.  Two attempts at object-space masks both failed --
     # one inverted in Y (no lips ever appeared), one whose measured centre landed on the nose
@@ -352,3 +366,68 @@ def nail_mat(name="mh_nail", tone=(0.34, 0.24, 0.22), rough=0.26):
             node.inputs["Subsurface Scale"].default_value = 0.004
     m.diffuse_color = (tone[0], tone[1], tone[2], 1.0)
     return m
+
+
+def audit_shader_contracts(obj, arm=None, strict=True, label=""):
+    """Check that what the materials read is what the mesh actually has.
+
+    Section 121's bug was invisible: `spawn_makehuman` wrote attributes named `mh_pax_red` and
+    `mh_pax_gloss` while `skin_mat` reads `redness` and `gloss`.  Nothing raised, nothing
+    warned, and the figure rendered -- just without reddening or knuckle specular, in the film
+    only.  A shader contract fails as an *absence*, so it has to be asserted.
+
+    Checks, in order of how silently each one fails:
+      1. a ShaderNodeAttribute whose name the mesh does not have (the section 121 bug);
+      2. an image texture node pointing at a file that is not on disk (the Rocketbox avatars log
+         this per frame and render grey);
+      3. a vertex group whose name is not a bone on the armature, which deforms nothing;
+      4. a mesh attribute that no material reads -- a zone written into a name nothing uses.
+    """
+    import os as _os
+    problems, warnings = [], []
+    tag = label or obj.name
+    me = obj.data if obj.type == "MESH" else None
+    have = {a.name for a in me.attributes} if me is not None else set()
+    reads = set()
+    for mat in (me.materials if me is not None else []):
+        if mat is None or not mat.use_nodes:
+            continue
+        for node in mat.node_tree.nodes:
+            if node.bl_idname == "ShaderNodeAttribute":
+                nm = node.attribute_name
+                if nm:
+                    reads.add(nm)
+                    if nm not in have:
+                        problems.append("%s: material '%s' reads attribute '%s' -- the mesh has "
+                                        "no such attribute (%s)"
+                                        % (tag, mat.name, nm, ", ".join(sorted(have)) or "none"))
+            elif node.bl_idname == "ShaderNodeTexImage":
+                img = node.image
+                if img is None:
+                    problems.append("%s: material '%s' has an image node with no image"
+                                    % (tag, mat.name))
+                elif img.packed_file is None and not _os.path.exists(
+                        bpy.path.abspath(img.filepath)):
+                    warnings.append("%s: material '%s' texture missing on disk: %s"
+                                    % (tag, mat.name, img.filepath))
+    for nm in sorted(have - reads):
+        at = me.attributes.get(nm)
+        if at is None or at.name.startswith("."):
+            continue
+        if at.data_type in ("FLOAT_COLOR", "FLOAT") and at.domain in ("POINT", "CORNER"):
+            warnings.append("%s: attribute '%s' is written but no material reads it" % (tag, nm))
+    if arm is not None and getattr(arm, "type", "") == "ARMATURE":
+        bones = {b.name for b in arm.data.bones}
+        for vg in obj.vertex_groups:
+            if vg.name not in bones:
+                problems.append("%s: vertex group '%s' is not a bone on '%s'"
+                                % (tag, vg.name, arm.name))
+    for w in warnings:
+        print("[audit] warn  %s" % w)
+    for pr in problems:
+        print("[audit] FAIL  %s" % pr)
+    if not problems and not warnings:
+        print("[audit] ok    %s" % tag)
+    if strict and problems:
+        raise RuntimeError("shader contract broken: " + "; ".join(problems))
+    return problems, warnings

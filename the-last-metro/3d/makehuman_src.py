@@ -449,6 +449,19 @@ def add_lids(eye_centre, sign, skin_mat, lash_mat, r=0.0130, name="mh_lid",
         me.update()
         if mat is not None:
             me.materials.append(mat)
+            if mat is skin_mat:
+                # the lid patches carry the skin material, which reads these three attributes;
+                # without them Cycles has nothing to read and the lid does not match the face
+                for nm, val in (("redness", (0.0, 0.0, 0.0, 1.0)),
+                                ("gloss", (0.0, 0.0, 0.0, 1.0)),
+                                ("shade", (1.0, 1.0, 1.0, 1.0))):
+                    me.attributes.new(nm, "FLOAT_COLOR", "POINT")
+                for nm, val in (("redness", (0.0, 0.0, 0.0, 1.0)),
+                                ("gloss", (0.0, 0.0, 0.0, 1.0)),
+                                ("shade", (1.0, 1.0, 1.0, 1.0))):
+                    a = me.attributes.get(nm)      # re-fetch: see the note in add_red_zones
+                    for d in a.data:
+                        d.color = val
         ob = bpy.data.objects.new(me.name, me)
         bpy.context.scene.collection.objects.link(ob)
         made.append(ob)
@@ -966,14 +979,15 @@ def add_lips(obj, mouth_pos=None, lip_mat=None, half_x=0.0194, front_y=-0.130,
     print('[lips] nostrils at %s' % ', '.join('x %+.4f z %.4f' % t for t in nostrils))
     return n_lip, z_m, n_faces
 
-def add_socket_shadow(obj, eye_centres, name="redness", strength=0.28,
+def add_socket_shadow(obj, eye_centres, name="shade", strength=0.30,
                       rx=0.021, rz=0.012):
     """Darken the skin around each eye socket.
 
-    `add_red_zones` *multiplies* the skin's colour by a per-vertex tint, so a shadow is just a
-    tint below 1.  Without one the face reads flat: the lids are there but the socket has no
-    depth, which is most of why the eyes looked painted on.  The falloff is elliptical and
-    centred a little above the eye, where a real socket is deepest.
+    The `shade` attribute is a colour the skin material multiplies its base colour by, so a
+    shadow is just a value below 1.  (The first version of this wrote into `redness`, which is a
+    *weight* -- it removed reddening instead of shading, and the audit in section 122 is what
+    turned that up.)  The falloff is elliptical and centred a little above the eye, where a real
+    socket is deepest.
     """
     me = obj.data
     at = me.attributes.get(name)
@@ -1062,8 +1076,14 @@ def add_red_zones(obj, arm=None, name="redness", gloss_name="gloss"):
             a = me.color_attributes.new(name=nm, type="FLOAT_COLOR", domain="POINT")
         return a
 
-    red_attr = _attr(name)
-    gl_attr = _attr(gloss_name)
+    _attr(name)
+    _attr(gloss_name)
+    _attr("shade")
+    # re-fetch after all three exist: creating an attribute invalidates the `data` handles of
+    # the ones created before it (they come back empty and every write raises IndexError)
+    red_attr = me.color_attributes.get(name)
+    gl_attr = me.color_attributes.get(gloss_name)
+    sh_attr = me.color_attributes.get("shade")
     for i, p in enumerate(co):
         w_red = w_gl = 0.0
         for zx, zy, zz, rad, amp_r, amp_g in zones:
@@ -1076,6 +1096,7 @@ def add_red_zones(obj, arm=None, name="redness", gloss_name="gloss"):
         w_gl = min(1.0, w_gl)
         red_attr.data[i].color = (w_red, w_red, w_red, 1.0)
         gl_attr.data[i].color = (w_gl, w_gl, w_gl, 1.0)
+        sh_attr.data[i].color = (1.0, 1.0, 1.0, 1.0)
     return len(zones), n_knuckle
 
 def _palm_normal(points):

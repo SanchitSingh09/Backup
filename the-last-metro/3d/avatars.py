@@ -1185,7 +1185,8 @@ def spawn_makehuman(location=(0, 0, 0), yaw=0.0, seated=False, name="mh_pax",
         o.parent = arm
         o.modifiers.new("Armature", "ARMATURE").object = arm
 
-    mhs.add_hair(obj, arm, style="short", colour=(0.045, 0.032, 0.026), brow_z=lm["brow"].z)
+    hair = mhs.add_hair(obj, arm, style="short", colour=(0.045, 0.032, 0.026),
+                       brow_z=lm["brow"].z)
     mhs.add_brows(obj, arm, lm["eye"].x, lm["eye"].z,
                   colour_mat=mm.hair_mat(name + "_brow", colour=(0.038, 0.028, 0.022)))
     mhs.add_hand_details(obj, arm, mm.nail_mat(name + "_nail"), skin, name=name + "_hand")
@@ -1211,6 +1212,17 @@ def spawn_makehuman(location=(0, 0, 0), yaw=0.0, seated=False, name="mh_pax",
             shoes = "%d" % sum(len([o for o in v if o]) for v in sh.values())
         except Exception as exc:
             print("[mh] shoes failed (%s)" % exc)
+
+    # Assert the shader contracts before anything renders.  A broken one fails as an absence --
+    # section 121's misnamed attributes rendered fine and silently dropped the reddening -- so
+    # the film path checks rather than trusts.
+    mm.audit_shader_contracts(obj, arm, strict=True, label=name)
+    mm.audit_shader_contracts(hair, arm, strict=True, label=name + "_hair")
+    # The rest of the build is reported, not fatal: a garment or shoe that skinned to a name
+    # that is not a bone still renders, it just does not follow the rig.
+    for o in parts:
+        if o is not None and getattr(o, "type", "") == "MESH":
+            mm.audit_shader_contracts(o, arm, strict=False, label=name + ":" + o.name)
 
     if seated:
         mp.sit(arm, lean=4.0, head_turn=0.0, hand_lift=0.0, hand_forward=0.0)

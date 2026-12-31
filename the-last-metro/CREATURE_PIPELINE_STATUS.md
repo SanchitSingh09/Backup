@@ -4615,3 +4615,50 @@ now left at their defaults; they are the shader's contract, not a per-object lab
 
 Verified in s25 (720p, 302 s and 185 s): darker irises with readable pupils, thin lids, socket
 depth, and a red nose tip.
+
+## §122 — A check for the failure that renders nothing and says nothing
+
+§121's bug was that `spawn_makehuman` wrote attributes named `mh_pax_red` while `skin_mat` reads
+`redness`. Nothing raised, nothing warned, and the figure rendered — without reddening. A shader
+contract fails as an **absence**, so `mh_materials.audit_shader_contracts(obj, arm, strict, label)`
+now asserts it, in four passes ordered by how silently each fails:
+
+1. a `ShaderNodeAttribute` whose name the mesh does not have — the §121 bug;
+2. an image texture node with no image, or a file not on disk (the Rocketbox avatars log exactly
+   this every frame and render grey);
+3. a vertex group whose name is not a bone on the armature — deforms nothing;
+4. an attribute written but read by no material — the orphan half of the same bug.
+
+It is wired **strict** for the body and hair in `spawn_makehuman` and in `mh_poses_test.py`, and
+**report-only** for the lids, eyes, garments and shoes, so a bad bone name surfaces without
+stopping a render.
+
+**A check is only a check if it fails on the bug it was written for.** Tested both ways: the
+correct build prints `[audit] ok`; renaming `redness` → `mh_pax_red` produces
+
+```
+[audit] warn  broken: attribute 'mh_pax_red' is written but no material reads it
+[audit] FAIL  broken: material 'skin' reads attribute 'redness' -- the mesh has no such attribute
+```
+
+**It found two real bugs on its first run.**
+
+*The lid patches were homeless.* `mh_pax_lid1_skin_L` and its mirror carry the **skin material**
+and had none of the three attributes it reads. They now get neutral ones (`redness` 0, `gloss` 0,
+`shade` 1), so the lid skin matches the face instead of whatever Cycles defaults a missing
+attribute to.
+
+*My own socket shadow was wrong.* The audit forced `shade` into the material's contract, and
+looking at how the other two attributes are used showed that **`redness` is a Mix factor — a
+weight in 0..1, not a tint**. Writing 0.72 into it did not darken a socket; it *removed
+reddening* from one. §121's shadow therefore never shaded anything. There is now a real `shade`
+attribute multiplied into the base colour after the reddening tint, defaulting to white, and
+`add_socket_shadow` writes into that.
+
+Also recorded because it cost three `IndexError`s: **creating a mesh attribute invalidates the
+`data` handles of the attributes created before it** (they come back size 0). Create them all,
+then re-fetch by name.
+
+Verified: the film path prints `[audit] ok mh_pax`, `ok mh_pax_hair` and ok for every garment,
+shoe and lid; `MH_POSES4.png` re-renders with `[audit] ok poses_body`, `RED ZONES 17`, `HAND
+parts 20`, `[socket] shadowed 4222 vertices`.

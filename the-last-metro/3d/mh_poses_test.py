@@ -59,7 +59,10 @@ skin = mm.skin_mat("mh_skin", eye_z=lm["eye"].z, mouth_z=lm["mouth"].z,
                    brow_z=lm["brow"].z)
 obj.data.materials.append(skin)
 n_zones, n_knuckles = mhs.add_red_zones(obj, arm)
+mhs.add_socket_shadow(obj, [tuple(lm["eye"]),
+                            (-lm["eye"].x, lm["eye"].y, lm["eye"].z)])
 hands = mhs.add_hand_details(obj, arm, mm.nail_mat("mh_nail"), skin)
+mm.audit_shader_contracts(obj, arm, strict=True, label="poses_body")
 print("HAND parts", len(hands))
 print("RED ZONES", n_zones, "knuckles", n_knuckles)
 dark_face = mm.lash_mat("mh_dark_face", colour=(0.006, 0.004, 0.004), rough=0.90)
