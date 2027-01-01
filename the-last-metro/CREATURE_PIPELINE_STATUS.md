@@ -5700,3 +5700,44 @@ Recorded and deliberately not acted on: s01 is mid-render, so its 108 frames car
 windows while s02 onward carry the glazed ones. Interrupting s01 to fix that would throw away six frames,
 which the instructions forbid; if the difference is ever worth a re-render, s01 is one shot and sixteen
 hours, and that is a decision to take at the end, not in the middle.
+
+## §156 — How long the film takes: 278 hours, measured where it could be, bounded where it could not
+
+Asked for an honest estimate from the live pass rather than from an earlier promise. `3d/render_estimate.py`
+now derives it from three things and nothing else: the shot list in `film4.py`, the parts on disk, and the
+pass's **own frame intervals** read from the mtimes in `/tmp/frames_final`. It can be re-run at any time;
+it tightens as shots of each kind finish.
+
+**State at 2027-01-01 13:10 UTC.** Supervisor `sh render_final.sh` alive since 11:15; `film4.py -- s01`
+at 139 % CPU, 1.1 GB RSS; **12 of 108 frames of s01**, no shot finished, so no parts yet. The pass was
+restarted twice by its supervisor (09:50, 11:15) and lost nothing: frames resume, parts are cached.
+
+**The intervals tell the story of the last three hours:** 2681, 441, 698, 421, 1266, 431, 416, 431 s.
+Median **436 s**. The 1266 and 2681 are mine — the two-core probes of §150–§155. The clean intervals
+since the guard went in are 421, 416, 431 s, so **one-core probing costs the film about 2 %**, and
+two-core probing cost it an hour.
+
+| bucket | shots | frames | s/frame | rate | hours lo / mid / hi |
+|---|---|---|---|---|---|
+| crowd (station + crowd) | 8 | 888 | 430 | **measured** | 106.1 / 106.1 / 106.1 |
+| carriage interior | 8 | 912 | 400 | bounded | 76.0 / 101.3 / 126.7 |
+| exterior (city / tunnel) | 8 | 996 | 200 | bounded | 33.2 / 55.3 / 96.8 |
+| station close-up (s25) | 1 | 96 | 300 | bounded | 6.7 / 8.0 / 10.7 |
+| scene builds (25 shots) | 25 | – | – | mixed | 3.4 / 5.5 / 9.7 |
+
+**Total: 227 h best / 278 h expected / 351 h worst — 9.4 / 11.6 / 14.6 days.** Completion **best
+2027-01-10 23:56, expected 2027-01-13 02:50, worst 2027-01-16 04:32 UTC**.
+
+The crowd rate is the only one of the four that is *measured* at 1080p, and it is the one that matters
+most (888 frames). The other three are bounded, not guessed: a carriage build plus one frame did not
+finish inside 25 minutes on a single core, which is what makes the carriage floor 300 s on two; s24's
+1080p probe measured the tunnel at 117 s, which is the exterior floor; the city's towers, wrecks and
+fires put it above the tunnel and below the crowd.
+
+**What would change the number.** Each completed shot of a new kind replaces a bound with a measurement —
+s05 (first fast exterior) and s09 (first carriage) are the two that will move it. Nothing pending
+*adds* time: improvements only touch unrendered shots. One thing *would* add time and has not been done:
+s01 is rendering with the pre-§153 carriage windows, and re-rendering it for consistency is **12.9 hours**
+on top of everything above. That is a decision for the end of the pass, not the middle.
+
+`python3 3d/render_estimate.py` prints this table; `--json` emits it machine-readably.
