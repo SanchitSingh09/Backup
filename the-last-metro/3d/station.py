@@ -371,10 +371,36 @@ def build_station(length=70.0, detailed=True):
     box("vend", (3.55, 24.5, 0.95), (0.95, 1.95, 1.90), P["steel_dark"], bevel=0.02)
     box("vend_face", (3.06, 24.5, 1.10), (0.08, 1.70, 1.30),
         M2.sign("vend_m", (0.66, 0.74, 0.88), 1.0, 0.35))
+    # A machine full of crisps, not a lightbox.  The face above is the glass; behind it
+    # there has to be stock, or at HD the vending bank is one more uniform emissive
+    # rectangle (§136's lesson, and §149's -- a plain emissive slab reads as a blank card
+    # at every resolution above 400 px).
+    _prod = [(0.86, 0.34, 0.30), (0.90, 0.72, 0.30), (0.35, 0.58, 0.86),
+             (0.52, 0.80, 0.44), (0.80, 0.55, 0.74), (0.72, 0.70, 0.66)]
+    for _r in range(3):
+        for _c in range(5):
+            box("vend_p%d_%d" % (_r, _c),
+                (3.00, 23.80 + _c * 0.33, 1.50 - _r * 0.30),
+                (0.035, 0.24, 0.22),
+                mat_basic("vend_pm%d_%d" % (_r % 2, _c % 3),
+                          _prod[(_r * 5 + _c) % len(_prod)], rough=0.55))
+    box("vend_band", (3.02, 24.5, 0.62), (0.03, 1.70, 0.34), P["steel_dark"])
+    box("vend_flap", (2.99, 24.5, 0.56), (0.04, 0.44, 0.20), P["steel"])
+    box("vend_pay", (2.99, 25.14, 0.98), (0.04, 0.15, 0.26),
+        M2.sign("vend_pay_m", (0.55, 0.85, 0.65), 1.2, 0.3))
     box("vend_base", (3.55, 24.5, 0.05), (1.00, 2.00, 0.10), P["steel_dark"])
     box("tvm", (3.50, 30.0, 0.80), (0.62, 1.05, 1.60), P["steel_dark"], bevel=0.02)
     box("tvm_face", (3.18, 30.0, 1.05), (0.06, 0.72, 0.62),
         M2.sign("tvm_m", (0.30, 0.42, 0.58), 1.4, 0.3))
+    # the same object problem: a lit card where a screen, a keypad and a slot should be
+    box("tvm_scr", (3.14, 30.0, 1.22), (0.02, 0.54, 0.26),
+        M2.sign("tvm_scr_m", (0.14, 0.22, 0.30), 0.85, 0.25))
+    _text3d("tvm_txt", "TICKETS", (3.126, 30.0, 1.22), 0.075,
+            M2.sign("tvm_ink", (0.72, 0.84, 0.96), 0.85, 0.2),
+            rot=(math.pi / 2, 0, -math.pi / 2))
+    box("tvm_keys", (3.15, 30.0, 0.92), (0.02, 0.46, 0.16), P["steel"])
+    box("tvm_slot", (3.14, 30.0, 0.76), (0.02, 0.22, 0.035),
+        M2.sign("tvm_slot_m", (0.90, 0.76, 0.34), 0.6, 0.4))
     for i in range(3):
         y = 15.0 + i * 9.5
         box("tt_%d" % i, (WALL_X + 0.28, y, 3.05), (0.10, 1.5, 0.90), P["steel_dark"])

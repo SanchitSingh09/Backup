@@ -5529,3 +5529,32 @@ high enough to see what is missing.**
 
 The 1080p pass restarted at 09:50 with the fixed station; s01 re-renders from frame 0 rather than
 resuming, because every frame of it would otherwise show the lid.
+
+## §150 — Sweeping the station for what only 1080p shows
+
+`3d/set_sweep.py` builds a set once and renders it from each shot's own frame-0 pose, at 960×540 with
+that shot's grade. Five station poses cost one 6.5-minute build plus ~40 s a frame — less than one 1080p
+frame of the real pass — and they can be run while the pass grinds, because they answer the only question
+that matters before the renderer arrives: *what is missing from this set at HD?*
+
+What it found, in `MH_SET_SWEEP_s07.png` and the crops:
+
+- **The vending bank was a lightbox.** Its face was a single 1.70 × 1.30 emissive rectangle — the same
+  object failure as §136's white panels and §149's bezel, one prop over. It now has three rows of five
+  product blocks behind the glass, a dark band and delivery flap at the bottom, and a green pay panel.
+  In s02 and s03, where it sat in the right third of the frame as a glowing blank card, it now reads as
+  a machine with stock in it (`MH_STATION_VEND_after.png`).
+- **The ticket machine had the same problem**, smaller: a lit card where a screen, keypad and slot
+  should be. It has a dark screen with "TICKETS" on it, a keypad block above the slot, and the slot
+  itself lit amber.
+- **Unconfirmed, not fixed:** s07's floor carries scattered bright patches that read as sheets of paper
+  at 1080p. They are consistent with lit floor tiles catching a fixture, but "consistent with" is not a
+  measurement, so they are recorded here rather than changed on a guess.
+
+The pattern across §136, §149 and §150 is the same defect three times: **an emissive rectangle standing
+in for an object.** A blank card is what a lightbox looks like; a bezel that is a plate is what a lid
+looks like; and neither is visible at 400 px, which is why the blocking pass could not find them.
+
+The 1080p pass is unaffected and still on s01 (2 of 108 frames at 10:28, sharing the cores with the
+sweep). The station fixes land in s02, s03, s06, s07 and s23, all of which are still ahead of the
+renderer — s02 does not start for hours.
