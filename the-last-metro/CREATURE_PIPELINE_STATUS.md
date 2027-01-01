@@ -5741,3 +5741,46 @@ s01 is rendering with the pre-§153 carriage windows, and re-rendering it for co
 on top of everything above. That is a decision for the end of the pass, not the middle.
 
 `python3 3d/render_estimate.py` prints this table; `--json` emits it machine-readably.
+
+## §157 — The carriage end was open, and its doorway light faced outward
+
+§156 left one bucket unmeasured: the carriage interior (8 shots, 912 frames, the second-largest block of
+time in the film) had never been seen. Two probes were killed by the guard before it produced anything,
+so the first job was the guard itself.
+
+**The guard was reading the wrong number.** `frame_gap` returned the *last* interval between frames of the
+pass. One stretched interval — from a probe that had already stopped, or s01 spending 14 minutes on a
+frame — held the guard shut for as long as the pass took to write a clean frame, and two probes were
+refused for a reason that had nothing to do with them. It now returns the **median of the last three
+intervals**, so one bad sample out of three cannot shut the door. Measured after the change: 431, 438,
+447, 455 s — the pass is steady, the guard reads it.
+
+**The carriage as it stands** (`--set=carriage`, no passengers, 640x360/8 spp, 3 m 20 s for three poses —
+affordable, unlike the `--shots=` probe). Evidence: `MH_CARRIAGE_s13_before.png`. The shell is sound: seat
+moquette, window band with rubber seals and mullions, stanchions with brackets, twin ceiling rails, the
+yellow waist line. Two defects, both at the end of the car, which is where every interior camera looks:
+
+1. **The ends were open.** The car is 3.0 m wide; the door pair in the end is 1.94 m. Nothing was built
+   either side of the doorway or above it, so the far end had no wall of its own and the black outside
+   the car showed through as a rectangle across the middle of the frame. Now `ew_side%d_*` (0.53 m panels
+   each side) and `ew_head%d` (0.50 m over the doorway) close it.
+2. **The doorway light was outside the car, aimed out of it.** `dr_area` sat at `ny + sgn*0.45` with
+   rotation `+pi/2*sgn`, which points *away* from the car, and the emissive `dr_light` strip was behind
+   the end wall. The one surface every interior shot lands on was the only surface lit from behind. Both
+   now sit inside the car; `dr_area` is 34 W aimed at the doors (the last ceiling fitting is 2 m short of
+   the end, so the whole end is inside its falloff), with a 6 W sill bounce under it.
+
+After (`MH_CARRIAGE_s13_endwall.png`, `MH_CARRIAGE_s16_endwall.png`): the doorway reads as a lit door with
+vision panels and a glow over it instead of a hole. It is still the darkest part of the car, which is
+right — a metro car ends in a dark connecting doorway — but it now has depth and hardware rather than
+being a void. No layout change, no new `rnd()` draws, so no shot drifts.
+
+**Not changed, and why.** The ceiling stays as it is: the pale wedges at the top of frame are the diffusers
+plus the upward wash that stops the ceiling reading black, and the probe is running at `EXPOSURE` for
+s09/s13/s16, not at film grade. The ad posters above the windows are built and lit (`ad_poster`, 4 per
+side, 0.75 emissive, a 3.2 W frame light each) but the carriage cameras sit low enough that the header is
+above the frame — they are not missing, they are out of shot. The windows' `outside` card is still a flat
+emissive band; at film grade with haze in the tunnel shots it reads as motion past the glass, and a
+textured tunnel wall behind the glass costs more than it returns.
+
+Carriage shots (s09-s16) are all unrendered, so this lands only in front of cameras that have not fired.

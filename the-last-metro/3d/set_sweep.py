@@ -86,6 +86,13 @@ POSES = {
     "tunnel": {
         "s24": {"loc": (0.55, 0.6, 2.10), "tgt": (0.0, 9.2, 1.05), "lens": 42},
     },
+    # the carriage interior, built without its passengers: the set is what has to read at HD,
+    # and adding ten avatars is what made a carriage probe cost more than the pass could spare
+    "carriage": {
+        "s09": {"loc": (1.1, -2.0, 1.45), "tgt": (0.0, 8.0, 1.25), "lens": 30},
+        "s13": {"loc": (0.2, 0.5, 1.55), "tgt": (0.0, 9.0, 1.2), "lens": 27},
+        "s16": {"loc": (0.0, 3.0, 1.5), "tgt": (0.0, 8.0, 0.9), "lens": 34},
+    },
 }
 
 
@@ -106,6 +113,8 @@ def build(which):
         sets3.build_city_street(120.0)
     elif which == "tunnel":
         sets3.build_tunnel(40.0)
+    elif which == "carriage":
+        sets3.build_carriage(origin=(0, 0, 0), city_outside=("tunnel", (0.10, 0.14, 0.20)))
     else:
         raise SystemExit("unknown set %r; known: %s" % (which, ", ".join(POSES)))
 

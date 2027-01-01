@@ -275,6 +275,19 @@ def build_carriage(length=18.0, origin=(0.0, 0.0, 0.0), clear_glass=False,
         sgn = -1 if end == 0 else 1
         o.append(box("dr_frame%d" % end, (ox, ny, oz + H / 2), (1.94, 0.10, H),
                      P["steel_paint"], bevel=0.01))
+        # The car is 3.0 m wide and the door pair only 1.94, so the ends were open
+        # either side of the doorway and above it: the far end had no wall of its own
+        # and read as a black rectangle across the middle of the frame.  Probe
+        # evidence: /tmp/probe_car2/carriage_s13.png (§157), same in s09 and s16.
+        dw = 1.94 / 2.0
+        sw = (W / 2.0 - dw)
+        for side in (-1, 1):
+            o.append(box("ew_side%d_%d" % (end, side),
+                         (ox + side * (dw + sw / 2.0), ny, oz + H / 2),
+                         (sw, T, H), P["steel_paint"], bevel=0.006))
+        # header panel above the doorway (door leaves top out at 2.05 m)
+        o.append(box("ew_head%d" % end, (ox, ny, oz + 2.30), (1.94, T, 0.50),
+                     P["steel_paint"], bevel=0.006))
         for leaf in (-1, 1):
             lx = ox + leaf * 0.48
             o.append(box("dr_leaf%d%d" % (end, leaf), (lx, ny + sgn * 0.02, oz + 1.05),
@@ -320,11 +333,22 @@ def build_carriage(length=18.0, origin=(0.0, 0.0, 0.0), clear_glass=False,
                      (0.10, 0.02, 0.07), M2.sign("er_%d" % end, (0.9, 0.35, 0.3),
                                                  0.9, 0.3)))
         # glare-free ceiling light over each doorway
-        o.append(box("dr_light%d" % end, (ox, ny + sgn * 0.30, oz + H - 0.06),
+        # the doorway light sat *outside* the end wall and aimed out of the car, so the
+        # one place the eye lands (the far doorway) was the one place that was lit
+        # from behind.  It now sits inside the car and washes the doors (§157).
+        # the doorway light sat *outside* the end wall and aimed out of the car, so the
+        # one place the eye lands (the far doorway) was the only surface lit from behind.
+        # It now sits inside the car, 0.45 m off the end wall, and washes the doors: the
+        # last ceiling fitting is 2 m short of the end, so without this the whole end of
+        # the car is inside the falloff and reads as a black rectangle (§157).
+        o.append(box("dr_light%d" % end, (ox, ny - sgn * 0.06, oz + H - 0.06),
                      (1.1, 0.18, 0.03),
                      M2.sign("dl_%d" % end, (0.82, 0.90, 1.0), 1.4, 0.25)))
-        o.append(area("dr_area%d" % end, (ox, ny + sgn * 0.45, oz + H - 0.12),
-                      (math.pi / 2 * sgn, 0, 0), 14, 1.0, (0.62, 0.74, 0.92)))
+        o.append(area("dr_area%d" % end, (ox, ny - sgn * 0.45, oz + H - 0.10),
+                      (math.pi / 2 * sgn, 0, 0), 34, 1.3, (0.62, 0.74, 0.92)))
+        # and a floor bounce under it, so the threshold plate and kick plates read
+        o.append(area("dr_silll%d" % end, (ox, ny - sgn * 0.55, oz + 1.35),
+                      (0.0, math.pi, 0), 6.0, 0.9, (0.58, 0.68, 0.86)))
 
     # ------------------------------------------------ poles, straps, rails
     for i in range(5):

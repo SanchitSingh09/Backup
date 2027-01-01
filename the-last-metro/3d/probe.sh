@@ -22,8 +22,25 @@ BASE=${PROBE_BASELINE:-480}
 PY=python3
 
 frame_gap() {
-    # seconds between the two most recent frames of the shot in flight
-    ls -t "$TMP"/s*_*.png 2>/dev/null | head -2 | while read -r f; do stat -c %Y "$f"; done
+    # median of the last three intervals, not the last one: a single stretched interval --
+    # from a probe that has already stopped, or a GC pause -- kept the guard shut for as long
+    # as the pass took to write a clean frame.  Three intervals is one bad sample out of three.
+    times=$(ls -t "$TMP"/s*_*.png 2>/dev/null | head -4 | while read -r f; do stat -c %Y "$f"; done)
+    set -- $times
+    n=$#
+    [ "$n" -lt 3 ] && return 0
+    i1=$(( $1 - $2 )); i2=$(( $2 - $3 ))
+    if [ "$n" -ge 4 ]; then
+        i3=$(( $3 - $4 ))
+        # median of three, shell arithmetic only
+        a=$i1; b=$i2; c=$i3
+        [ "$a" -gt "$b" ] && { t=$a; a=$b; b=$t; }
+        [ "$b" -gt "$c" ] && { t=$b; b=$c; c=$t; }
+        [ "$a" -gt "$b" ] && { t=$a; a=$b; b=$t; }
+        echo "$a $b"
+    else
+        [ "$i1" -lt "$i2" ] && echo "$i1 $i2" || echo "$i2 $i1"
+    fi
 }
 
 report() {
@@ -32,8 +49,8 @@ report() {
         echo "  pass: fewer than two frames on disk, nothing to measure"
         return 0
     fi
-    gap=$(( $1 - $2 ))
-    echo "  pass: last frame interval ${gap}s (baseline ${BASE}s, limit ${SLOW}s)"
+    gap=$2
+    echo "  pass: median frame interval ${gap}s (baseline ${BASE}s, limit ${SLOW}s)"
     return 0
 }
 
@@ -45,7 +62,7 @@ echo "probe guard"
 report
 set -- $(frame_gap)
 if [ $# -ge 2 ]; then
-    gap=$(( $1 - $2 ))
+    gap=$2
     if [ "$gap" -gt "$SLOW" ]; then
         echo "  the pass is at ${gap}s a frame -- refusing to add load"
         exit 1
@@ -60,7 +77,7 @@ while kill -0 $pid 2>/dev/null; do
     sleep 60
     set -- $(frame_gap)
     if [ $# -ge 2 ]; then
-        gap=$(( $1 - $2 ))
+        gap=$2
         if [ "$gap" -gt "$BASE" ] && [ "$gap" -gt 0 ]; then
             echo "  the pass slipped to ${gap}s a frame -- stopping the probe"
             kill $pid 2>/dev/null
