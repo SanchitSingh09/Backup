@@ -5496,3 +5496,36 @@ What the first 1080p frame shows that 400×225 could not: the hanging sign over 
 grey slab with rivets**. It read as signage at 480 px and reads as an unfinished prop at 1080p. Noted,
 not yet fixed — it is one geometry change, and the pass is 2 frames into s01. `MH_FINAL_s01_1080p.png` is
 that frame, in the repo as the reference for what the full-resolution pass should look like.
+
+## §149 — The blank slab was a lid on the display
+
+§148 found the platform's most prominent object reading as an unfinished prop at 1080p. It was not
+the hanging sign: a ray cast from s01's camera at the slab's centre came back `sgn_bezel`'s neighbour
+`disp_bezel` at 6.57 m, and the geometry explains it. The next-train display is a housing at 6.06, an
+amber screen at 6.00, and a **bezel: one solid 2.28 × 0.58 steel plate at 5.93, one centimetre in front
+of the glass**. A lid, not a frame. The display has never rendered in any frame of this film; what the
+camera saw at 4.2 m was the back of the lid. At 400 px that reads as a sign board and nobody looked
+twice. At 1080p the eye goes straight to it.
+
+Two changes:
+
+- **The bezel is now a frame** — four bars around the glass, nothing across it, so the amber screen is
+  visible for the first time.
+- **The board carries type** — "NORTHBOUND 2 MIN" over "CITY LOOP PLATFORM 2" in dark ink on the amber,
+  sized to the glass. The first attempt at 0.15 clipped "ORTHBOUND" off the left edge; 0.100 and 0.062
+  sit inside it, measured on the render rather than guessed.
+- and while there, **the hanging platform signs are double-sided**. The camera pushes down the platform
+  at x ≈ 1.4, i.e. behind signs whose lettering is on the x = 1.19 face, so those were showing their
+  plain steel backs too. A hanging sign has two faces; it now does, with the mirror side lettered.
+
+Verified by rendering the station alone from s01's exact camera pose (960×540, 6 samples, station
+build ~6.5 min — cheaper than discovering it in the middle of a 3.5-hour shot): `MH_STATION_BOARD_before.png`
+is the empty slab, `MH_STATION_BOARD_after.png` is the lit board. Both are the same camera, the same
+frame, the same grade, so they are a real A/B.
+
+The lesson is the one §148 already earned, now with a name: **a prop that is a box in front of the thing
+it is supposed to frame hides that thing completely, and the loss is invisible until the resolution is
+high enough to see what is missing.**
+
+The 1080p pass restarted at 09:50 with the fixed station; s01 re-renders from frame 0 rather than
+resuming, because every frame of it would otherwise show the lid.

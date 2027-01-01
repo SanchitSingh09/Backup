@@ -312,6 +312,18 @@ def build_station(length=70.0, detailed=True):
         _text3d("sgn_sub_%d" % i, "NORTHBOUND  -  CITY LOOP", (1.184, y, 3.94),
                 0.095, M2.sign("sgn_ink2_%d" % i, (0.72, 0.76, 0.82), 0.7, 0.2),
                 rot=(math.pi / 2, 0, -math.pi / 2))
+        # The other side.  The camera pushes down the platform at x ~ 1.4, i.e. *behind*
+        # these signs, so single-sided lettering meant the establishing shot was a large
+        # blank steel slab with a rod through it -- invisible at 400 px, the first thing
+        # the eye lands on at 1080p (§148).  Hanging signs are two-sided anyway.
+        box("sgn_face_b_%d" % i, (1.31, y, 4.05), (0.006, 2.5, 0.54),
+            M2.sign("sgn_mb_%d" % i, (0.60, 0.66, 0.74), 0.55, 0.3))
+        _text3d("sgn_txt_b_%d" % i, "PLATFORM 2", (1.316, y, 4.12), 0.20,
+                M2.sign("sgn_inkb_%d" % i, (0.92, 0.94, 0.97), 0.9, 0.2),
+                rot=(math.pi / 2, 0, math.pi / 2))
+        _text3d("sgn_sub_b_%d" % i, "NORTHBOUND  -  CITY LOOP", (1.316, y, 3.94),
+                0.095, M2.sign("sgn_ink2b_%d" % i, (0.72, 0.76, 0.82), 0.7, 0.2),
+                rot=(math.pi / 2, 0, math.pi / 2))
     for y in (0.5, length - 8.0):
         box("exit_%d" % int(y), (-1.15, y, 4.55), (0.9, 0.16, 0.34),
             P["steel_dark"])
@@ -375,8 +387,25 @@ def build_station(length=70.0, detailed=True):
         bevel=0.012)
     box("disp", (2.0, 6.0, 4.2), (2.2, 0.12, 0.5),
         M2.sign("disp_m", (0.9, 0.6, 0.1), 1.6, 0.3))
-    box("disp_bezel", (2.0, 5.93, 4.2), (2.28, 0.02, 0.58), P["steel"],
-        bevel=0.008)
+    # The bezel was one solid 2.28 x 0.58 plate 1 cm in front of the screen -- a lid on it,
+    # not a frame around it.  The next-train display therefore never rendered: what the
+    # platform actually showed at 4.2 m was a blank steel slab, which read as signage at
+    # 400 px and as an unfinished prop at 1080p (§148, found at full resolution).
+    # A bezel is a frame.  Four bars, nothing across the glass.
+    _bz = 0.04
+    box("disp_bezel_t", (2.0, 5.93, 4.2 + 0.25 + _bz / 2), (2.28, 0.03, _bz),
+        P["steel"], bevel=0.006)
+    box("disp_bezel_b", (2.0, 5.93, 4.2 - 0.25 - _bz / 2), (2.28, 0.03, _bz),
+        P["steel"], bevel=0.006)
+    for _sx in (-1, 1):
+        box("disp_bezel_%d" % _sx, (2.0 + _sx * (1.1 + _bz / 2), 5.93, 4.2),
+            (_bz, 0.03, 0.58), P["steel"], bevel=0.006)
+    # and the board is a board: two lines of dark ink on the amber glass, so at 1080p it
+    # reads as a service display rather than a lit rectangle
+    _text3d("disp_txt", "NORTHBOUND   2 MIN", (2.0, 5.935, 4.28), 0.100,
+            M2.sign("disp_ink", (0.05, 0.045, 0.03), 0.05, 0.4), rot=(math.pi / 2, 0, 0))
+    _text3d("disp_sub", "CITY LOOP   PLATFORM 2", (2.0, 5.935, 4.10), 0.062,
+            M2.sign("disp_ink2", (0.08, 0.07, 0.05), 0.05, 0.4), rot=(math.pi / 2, 0, 0))
     for dx in (-0.85, 0.85):
         box("disp_hang%d" % int(dx * 10), (2.0 + dx, 6.06, 4.62),
             (0.035, 0.035, 0.52), P["steel"])
