@@ -20,6 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 from sound_bed import SHOTS  # noqa: E402
+import grade_post  # noqa: E402
 
 FF = imageio_ffmpeg.get_ffmpeg_exe()
 PARTS = os.environ.get("FINAL_PARTS") or os.path.join(HERE, "film_final/parts")
@@ -55,10 +56,23 @@ def main():
     if missing and not allow_missing:
         raise SystemExit("refusing to assemble an incomplete film (use --allow-missing)")
 
+    # Final exposure is calibrated on the delivered pixels: the render-time table was
+    # solved at 400x225 and comes out ~11 % bright at 1080p.  --no-post-grade skips it.
+    src_dir = PARTS
+    if "--no-post-grade" not in sys.argv:
+        graded = os.path.join(PARTS, "graded")
+        print("post-grade:", subprocess.run(
+            [sys.executable, os.path.join(HERE, "grade_post.py"), PARTS, graded],
+            capture_output=True, text=True).stdout.strip().splitlines()[-2:])
+        have_graded = [sid for sid in have
+                       if os.path.exists(os.path.join(graded, sid + ".mp4"))]
+        if len(have_graded) == len(have):
+            src_dir = graded
+
     listfile = os.path.join(PARTS, "_concat.txt")
     with open(listfile, "w") as f:
         for sid in have:
-            f.write("file '%s'\n" % os.path.join(PARTS, sid + ".mp4"))
+            f.write("file '%s'\n" % os.path.join(src_dir, sid + ".mp4"))
 
     rough = os.path.join(PARTS, "_picture.mp4")
     run([FF, "-y", "-loglevel", "error", "-f", "concat", "-safe", "0",

@@ -5461,3 +5461,38 @@ film lands in ~4 days of wall clock; the parts make that resumable rather than a
 
 `SOUND_BED.m4a` (2.4 MB, 121 s) is the soundtrack alone, so it can be judged before the picture is
 finished — it is the same file the assembly muxes.
+
+## §148 — The 1080p pass, measured at 1080p
+
+Two numbers changed once the real pass started, and both change what was promised.
+
+**The cost was measured on the cheapest shot in the film.** s24 is an empty tunnel: 117 s a frame.
+s01 has the Rocketbox crowd in it, and it costs **360 s a frame — 6 minutes — after 14 minutes of scene
+build**. Counting nine crowd shots at that rate and the other sixteen at the tunnel's, the pass is
+**~170 hours (7.1 days)**, not the 94 hours the probe suggested. `3d/render_progress.py` now carries both
+rates and prints the remaining time from what is actually on disk, so the ETA is arithmetic on this
+film's own measurements rather than on one lucky shot.
+
+**The grade does not transfer to delivery resolution.** s01's first 1080p frame measures **58.1**; the
+same shot measured **52.4** at 400×225 with 3 samples. The `EXPOSURE` table was solved at blocking
+resolution, and 16 samples comes out ~11 % brighter, because most of what the blocking pass smoothed
+away was noise sitting in the shoulder of the curve. Correcting that at render time would mean
+re-rendering four days of picture for one stop. So the correction moved to the pixels that will
+actually be delivered: `3d/grade_post.py` decodes a sample of each part's frames, measures the mean,
+and scales luma by target/measured — one lookup per frame, one re-encode, no re-render.
+
+Two things the post pass had to be taught, both by measuring rather than reasoning:
+
+- **The pedestal.** Scaling raw Y by k also scales the 16-count black level: a 0.846 gain on s01 landed
+  at 45.7 against a 49.2 target. The LUT is `(val-16)*k+16`, and the same gain lands at 48.6.
+- **Measure the correction, not the intent.** Each part is measured again after grading and re-graded
+  from the original if it is more than 2 % off. On the smoke pass all three shots land **within 1 %**
+  of target (48.6, 47.9, 50.3 against 49.2, 48.5, 50.8).
+
+`3d/assemble_final.py` runs the post grade by default before concat, so the delivered film is
+calibrated on its own frames; `--no-post-grade` shows the parts as rendered.
+
+What the first 1080p frame shows that 400×225 could not: the hanging sign over the platform is **a blank
+grey slab with rivets**. It read as signage at 480 px and reads as an unfinished prop at 1080p. Noted,
+not yet fixed — it is one geometry change, and the pass is 2 frames into s01. `MH_FINAL_s01_1080p.png` is
+that frame, in the repo as the reference for what the full-resolution pass should look like.
