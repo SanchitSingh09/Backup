@@ -4,6 +4,12 @@ Written from the current frames (`3d/frames4`, 400×225, 3 samples, two frames p
 shot list in `film4.py`. Every number below is measured from those frames; every judgement is mine
 and is grounded in a specific frame rather than in the intent of the shot's docstring.
 
+**Note added after the fact (§146):** the per-shot means in this review are the mean of *frame 1
+of each shot*, not of the whole shot -- the two-frame blocking pass varies by up to 3.8x within a
+single shot. The grade that followed re-measured over both frames, and the reel now sits at 43-68
+(1.57x) against this review's 5.7x spread. The judgements below stand; the exact figures are
+superseded by `CREATURE_PIPELINE_STATUS.md` §146.
+
 **What this is:** 25 shots, 2,904 frames, **2 minutes 1 second at 24 fps**. It is a short, not a
 feature. Three samples and 400×225 means noise and softness are not evidence of anything — I am not
 judging image quality, only shot content, exposure and continuity.

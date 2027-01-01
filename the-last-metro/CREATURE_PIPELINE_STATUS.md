@@ -5355,3 +5355,64 @@ compresses mid-tones. s17 and s24 overshot by 10 and 15 counts; s09 undershot by
 So the table was corrected from each shot's **own measured response** (s17 +1.22 → +0.77, s24
 +1.25 → +0.68, s09 +1.65 → +2.04) rather than from more arithmetic on the linear model, and the whole
 reel re-rendered. `LMM_EXPOSURE=0` renders it without the curve for comparison.
+
+## §146 — The grade, measured on all 25 shots
+
+§145's table was built from a statistic that was not the one it claimed. Each shot's "mean" in §144's
+review was the mean of **frame 1 alone**; two-frame shots give up to a 3.8× spread between their own
+frames (s08 16.6 → 62.4, s09 63.1 → 22.0), so grading a shot on one of its frames graded a fraction of
+the shot. s09 is the clean demonstration: its frame 1 read 22.0, its frame 0 read 63.1, and the +2.04 EV
+that "22.0" earned drove frame 0 to 118. The fix is not more arithmetic, it is one statistic used by
+both the targets and the checker: **the mean of every frame the shot has**.
+
+The second error was arithmetic on a model that does not hold. `view_settings.exposure` is not linear in
+mean counts, and it does not have one slope either — measured from each shot's own paid-for pair,
+
+| level | shots | counts per EV | k in mean = base·2^(kE) |
+|---|---|---|---|
+| shoulder (base 90–124) | s04, s05, s13–s15, s19, s23 | ~10 | **0.50–0.53** |
+| mid (base 65–80) | s11, s12, s16, s20–s22 | ~12 | 0.60 |
+| toe (base 24–44) | s01, s02, s10, s17, s24 | ~18 | **0.87–0.90** |
+
+A single k = 0.85 left every bright shot 14–26 % high, which is exactly what the first corrected pass
+measured. Each shot is now solved from its own pair, or from its shoulder/toe group where it had none.
+
+Targets are computed, not typed: `3d/grade_targets.py` holds the measured blocking means and derives
+`target = 65 · (base / 123.8) ** 0.2365`. The two brightest shots in the film (s04, s05) are adjacent,
+so the top of the curve is a step rather than a jump: targets span 44–65 (1.48×), worst cut in shot
+order **1.32× at s05 → s06**.
+
+All 25 shots re-rendered at 400×225 and measured (`3d/grade_check.py 3d/frames4`):
+
+| shot | before | after | target | | shot | before | after | target |
+|---|---|---|---|---|---|---|---|---|
+| s01 | 38.2 | 52.4 | 49 | | s14 | 88.4 | 59.0 | 60 |
+| s02 | 35.9 | 51.6 | 48 | | s15 | 96.6 | 59.7 | 61 |
+| s03 | 43.6 | 52.1 | 51 | | s16 | 72.8 | 62.1 | 57 |
+| s04 | **123.6** | 67.1 | 65 | | s17 | 25.8 | 44.4 | 45 |
+| s05 | **123.8** | 68.1 | 65 | | s18 | 50.0 | 56.1 | 52 |
+| s06 | 37.8 | 53.7 | 49 | | s19 | 93.7 | 58.3 | 61 |
+| s07 | 38.3 | 53.1 | 49 | | s20 | 68.4 | 56.0 | 56 |
+| s08 | 39.5 | 53.4 | 50 | | s21 | 70.7 | 55.1 | 57 |
+| s09 | 42.6 | 49.2 | 50 | | s22 | 61.1 | 59.0 | 55 |
+| s10 | **23.8** | 43.3 | 44 | | s23 | 89.9 | 60.6 | 60 |
+| s11 | 67.2 | 60.0 | 56 | | s24 | 28.8 | 46.2 | 46 |
+| s12 | 65.9 | 57.0 | 56 | | s25 | 37.6 | 50.1 | 49 |
+| s13 | 80.3 | 58.0 | 59 | | | | | |
+
+**Result: 25 of 25 within ±10 % of target, spread 5.2× → 1.57×** (43.3 at s10 to 68.1 at s05), mean 55.4
+against a mean target of 54.6. The worst remaining cut in the measured order is s10 → s11 at 1.39×
+rather than the designed 1.28×, because the mid group (s11, s16, s18, s22) landed ~6 % high as a group;
+chasing that costs another full crowd pass for 0.07 of a stop, so it is recorded and not chased.
+
+Two things the measurement makes clear that the grade cannot fix: **within-shot** frame spread is large
+(s08 3.8×, s09 3.1×, s13 1.6×), because those are shots where a light or a window sweeps past — content,
+not exposure, and per-shot grading cannot touch it. And the film's brightness is now uniform but its
+*content* still is not: s05 is a white studio table at 68 next to a 45-count tunnel, which is a staging
+problem that §146 has made more visible rather than less.
+
+Tooling left behind, so the next pass does not re-derive any of this: `3d/grade_targets.py` (measured
+bases → targets), `3d/grade_check.py <dir>` (measures a render against them, exit code = shots out of
+tolerance), `3d/grade_sheet.py` (writes `MH_SHOTLIST_480p.png` and `MH_GRADE_PLOT.png` from whatever is
+in the frames directory). `3d/frames4` now holds the graded blocking pass; `LMM_EXPOSURE=0` renders the
+reel ungraded for comparison.

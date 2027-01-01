@@ -857,37 +857,48 @@ json.dump([{"id": s, "frames": n, "seconds": round(n / FPS, 2)} for s, _, n in S
 
 
 # ---------------------------------------------------------------- the reel's exposure curve
-# Measured, not authored: every entry is log2(linear(target) / linear(measured mean)) over the
-# blocking pass (§144), so this is exactly the correction the 5.7x spread needed.  The targets keep
-# the film's own shape -- s09/s10 stay the darkest, the arrival stays the brightest beat -- while
-# bringing every cut within 1.38x of its neighbour, which is where the eye stops re-adapting.
+# Measured, not authored.  Two corrections live here, both forced by measurement:
+#
+#  1. the STATISTIC.  The first pass graded against frame 1 of each pair; s09 shipped at "22.0"
+#     when its own frame 0 was 63.1, so the EV it received pushed frame 0 to 118.  The statistic
+#     is now the mean of both frames of a shot, and it is the same statistic the targets use.
+#  2. the SLOPE.  `view_settings.exposure` is not linear in mean pixel value: AgX answers ~1.8x
+#     mean counts per EV, not 2x, and near the toe it answers half that.  Each shot's EV is
+#     therefore solved from each shot's own measured pair (0 EV -> previous EV), in
+#     mean = base * 2**(k*E).  k is not one number either: the render measured 0.50-0.53 in
+#     the shoulder (s04, s05, s13-s15, s19, s23 all sit there) and 0.87-0.90 in the toe
+#     (s01, s02, s17).  Solving with a single k=0.85 left every bright shot 14-26 % high.
+#
+# Targets (3d/grade_targets.py) are a power law through the measured blocking means,
+# t = 65 * (base / 123.8) ** 0.2365: the film keeps its own shape, top and bottom come in from
+# 5.2x to 1.48x, and the worst cut in shot order is 1.33x.  Checked by 3d/grade_check.py.
 # Set LMM_EXPOSURE=0 to see the reel without it.
 EXPOSURE = {
-    "s01": +0.75,
-    "s02": +0.89,
-    "s03": +0.16,
-    "s04": -2.10,
-    "s05": -2.23,
-    "s06": +0.78,
-    "s07": +0.57,
-    "s08": -0.35,
-    "s09": +2.04,
-    "s10": +1.47,
-    "s11": -0.34,
-    "s12": -0.43,
-    "s13": -0.23,
-    "s14": -0.96,
-    "s15": -1.21,
-    "s16": -0.69,
-    "s17": +0.77,
-    "s18": +0.25,
-    "s19": -1.53,
-    "s20": -0.39,
-    "s21": -0.59,
-    "s22": -0.46,
-    "s23": -1.21,
-    "s24": +0.68,
-    "s25": +0.79,
+    "s01": +0.41,
+    "s02": +0.50,
+    "s03": +0.12,
+    "s04": -1.80,
+    "s05": -1.77,
+    "s06": +0.45,
+    "s07": +0.43,
+    "s08": +0.39,
+    "s09": +0.54,
+    "s10": +1.37,
+    "s11": -0.30,
+    "s12": -0.27,
+    "s13": -0.90,
+    "s14": -1.11,
+    "s15": -1.33,
+    "s16": -0.41,
+    "s17": +0.90,
+    "s18": +0.08,
+    "s19": -1.30,
+    "s20": -0.32,
+    "s21": -0.66,
+    "s22": -0.18,
+    "s23": -1.19,
+    "s24": +0.61,
+    "s25": +0.45,
 }
 
 HERO = os.environ.get("LMM_HERO") == "1"
