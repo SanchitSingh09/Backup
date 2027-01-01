@@ -2,3 +2,6 @@
 # (section 140). Kept out of the repo; regenerate only if a closer test ever justifies them.
 creature_asset/avatars/*/*_normal.png
 creature_asset/avatars/*/*_rough.png
+3d/film_final/
+3d/frames_final/
+sound_bed.wav

@@ -5416,3 +5416,48 @@ bases → targets), `3d/grade_check.py <dir>` (measures a render against them, e
 tolerance), `3d/grade_sheet.py` (writes `MH_SHOTLIST_480p.png` and `MH_GRADE_PLOT.png` from whatever is
 in the frames directory). `3d/frames4` now holds the graded blocking pass; `LMM_EXPOSURE=0` renders the
 reel ungraded for comparison.
+
+## §147 — The finished film: 1920×1080, every shot, with sound
+
+The ask was the complete film in Full HD, every shot and every change so far, assembled with
+synchronised audio. Three facts had to be established before anything could be promised.
+
+**Cost, measured rather than assumed.** One 1080p frame of s24 at 16 samples: **117.4 s of CPU**,
+plus ~117 s of scene build. The film is 2,904 frames, so the picture alone is **~94 hours** (3.9 days
+of continuous rendering) on this 2-core sandbox, and 2,904 PNGs at 1080p would be ~7 GB. 16 samples is
+what the project's own `render_film3.sh` used at 720p, and a crop of the probe frame shows it holds up
+at 1080p — the grain reads as film, not as noise. OpenImageDenoise is stubbed in this environment, so
+samples cannot simply be dropped without the noise showing.
+
+**There is no audio in the project** — not one wav, mp3 or ogg anywhere in the repo, and no ffmpeg on
+the box. So "synchronised audio" could not be assembled from assets that do not exist; it is
+*synthesised to the cut* instead, which is what makes it synchronised: `3d/sound_bed.py` reads the shot
+list out of `film4.py`, generates a 48 kHz bed as long as the picture (121.00 s), and places every cue
+on the frame the picture cuts. Platform = crowd murmur + low rumble; carriage = 50 Hz electrical hum +
+rattle; tunnel = sub-bass rumble; city/roof = wind. Onto that: the train arriving on s04, doors on s06,
+the blackout thump on s11, glass letting go on s12, the door tearing on s14, the bore on s17, wind
+taking over on s22, a breath and a knock under the close-up on s25, and a growl under every creature
+beat. Peak 0.89, no clipped samples, per-shot RMS 0.038 (s23) to 0.152 (s05) — the tunnel is the
+loudest room, the station is the quietest, which is the film's own shape.
+
+**A render that can be interrupted.** `3d/render_final.sh` renders one shot into `/tmp` (never into the
+workspace — 7 GB of PNGs), encodes it immediately to a small H.264 part in `3d/film_final/parts/`, and
+deletes the PNGs. Parts are 1–3 MB and are workspace files, so a reset costs at most the shot that was
+in flight; a restarted pass skips every shot that already has a part. `FINAL_RES`, `FINAL_SAMPLES`,
+`FINAL_FRAMES` and `FINAL_SHOTS` override resolution, samples, frame count and shot selection.
+
+`3d/assemble_final.py` cuts the parts together in shot order with the concat demuxer (stream copy — no
+re-encode, no generation loss), writes a bed exactly as long as the assembled picture, and muxes it as
+AAC. It refuses to assemble an incomplete film unless told `--allow-missing`, and names every missing
+shot rather than dropping it quietly.
+
+The pipeline is proven end to end, not assumed: a 640×360 smoke pass of s01–s03 (two frames each) went
+frames → parts → concat → bed → MP4, and the result probes as H.264 640×360 progressive at 24 fps with
+AAC 48 kHz stereo. `ffmpeg` itself comes from `pip install --break-system-packages imageio-ffmpeg`
+(nothing else on the box provides one).
+
+**Started:** the full pass at 1920×1080, 16 samples, all 25 shots, s01 rendering. At 117 s a frame the
+film lands in ~4 days of wall clock; the parts make that resumable rather than all-or-nothing.
+
+`SOUND_BED.m4a` (2.4 MB, 121 s) is the soundtrack alone, so it can be judged before the picture is
+finished — it is the same file the assembly muxes.
