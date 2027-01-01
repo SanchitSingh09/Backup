@@ -5622,3 +5622,29 @@ and perfectly uniform. It is not in s22's dressing and it is not one of the shop
 street lamps also still bloom into white blobs under the haze, as §151 recorded.
 
 s19 and s22 are five days from the renderer, which is the point of probing at all.
+
+## §153 — The white card was a train window, and the ray cast found it in one minute
+
+§152 left a bright white card standing open on s22's "parapet". The look was wrong about what it was:
+a ray cast grid through that patch of frame, fired from s22's *own* camera after driving the shot's
+setup, came back 174 hits of `train_body`, 46 of `win0` and 4 of `train_roof`. It is not a wall panel at
+all — the camera is looking at the flank of the parked city train, and the card is one of its windows.
+
+`build_train` glazes its carriages with 2.2 × 1.0 emissive boxes, alternating two brightnesses (a
+deliberate §136 improvement: a row of identical white cards reads as a strip light). Seen side-on from
+outside the train, one of those boxes is exactly a white card — 2.2 m wide, hovering over a dark flank,
+with nothing to say it is a window.
+
+Fixed at the source, for every train in the film: each carriage window now has glazing bars — a frame
+top, bottom and both sides, plus a centre mullion, all in `metal`, proud of the glass. The window keeps
+its brightness and gains a shadow line to sit in: `MH_SHOT_s22_window.png` is the same crop as the card
+in `MH_SHOT_s22_probe.png`, and it now reads as two panes.
+
+Two things worth keeping from this:
+
+- **A ray cast is cheaper than an opinion.** The "parapet" was a guess from the picture and it was
+  wrong; twelve lines of `ray_cast` from the probe's own camera named the object in a minute.
+- **The §136 lesson travels.** It was learned on the inside of a carriage, and the same defect was
+  waiting on the outside of one, four acts later, invisible at 400 px.
+
+s17, s21 and s22 all carry city trains, and all three are still ahead of the renderer.

@@ -251,6 +251,14 @@ def build_train(length=26.0, x=-5.2, city=False):
     for i in range(9):
         y = -length / 2 + 1.6 + i * 2.9
         objs.append(box(f"win{i}", (x + 1.47, y, 2.35), (0.06, 2.2, 1.0), win_ms[i % 2]))
+        # Glazing bars.  A 2.2 x 1.0 emissive box seen side-on is a floating white card at HD --
+        # the §136 lesson, applied to the outside of the train (found on s22's parked train, §153).
+        for ob_ in (box(f"winf{i}t", (x + 1.52, y, 2.87), (0.04, 2.20, 0.08), M["metal"]),
+                    box(f"winf{i}b", (x + 1.52, y, 1.83), (0.04, 2.20, 0.08), M["metal"]),
+                    box(f"winf{i}l", (x + 1.52, y - 1.13, 2.35), (0.04, 0.08, 1.00), M["metal"]),
+                    box(f"winf{i}r", (x + 1.52, y + 1.13, 2.35), (0.04, 0.08, 1.00), M["metal"]),
+                    box(f"winf{i}m", (x + 1.52, y, 2.35), (0.04, 0.10, 1.00), M["metal"])):
+            objs.append(ob_)
     objs.append(box("train_face", (x, -length / 2 - 0.1, 2.05), (2.9, 0.2, 3.0), body_m))
     objs.append(add_point((x - 0.85, -length / 2 - 0.4, 1.05), 700, (1.0, 0.96, 0.86), 0.16))
     objs.append(add_point((x + 0.85, -length / 2 - 0.4, 1.05), 700, (1.0, 0.96, 0.86), 0.16))
