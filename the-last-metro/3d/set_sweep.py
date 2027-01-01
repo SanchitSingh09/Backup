@@ -1,18 +1,22 @@
 """Render a set alone, from each shot's own camera pose, at HD -- and look at it.
 
 The 1080p pass costs 6 minutes a frame and 14 minutes a build, so a defect discovered
-inside a shot is expensive.  The station costs one build for every camera that looks at
-it, and six probes at 960x540 cost less than one 1080p frame.  That is how §149 found
-the display bezel that was a lid: render the set, look at it, fix it, and only then let
-the expensive pass arrive.
+inside a shot is expensive.  A set costs one build for every camera that points at it, and
+probes at 960x540 cost less than one 1080p frame.  That is how §149 found the display
+bezel that was a lid, and how §150 found the vending bank that was a lightbox: render the
+set, look at it, fix it, and only then let the expensive pass arrive.
 
 usage:
-  python3 3d/set_sweep.py [--outdir /tmp/set_sweep] [--samples 8] [--res 960x540]
+  python3 3d/set_sweep.py --set=station [--outdir=/tmp/set_sweep] [--samples=8] [--res=960x540]
+  python3 3d/set_sweep.py --set=city
+  python3 3d/set_sweep.py --set=street
+  python3 3d/set_sweep.py --set=tunnel
 
 Poses are the frame-0 camera of each shot, copied from `film4.py`; the grade is that
 shot's entry in `film4.EXPOSURE`, so the probe is lit and graded like the frame it stands
-in for.  Fog is not replicated (each shot sets its own), so the probe reads *clearer* than
-the film -- a prop missing here is missing everywhere.
+in for.  Fog is not replicated (each shot sets its own), so a probe reads *clearer* than
+the film -- a prop missing here is missing everywhere.  Characters are not built either:
+this is a set sweep, and the sets are what the pass has to spend hours on.
 """
 import math
 import os
@@ -38,14 +42,34 @@ def arg(name, default):
 OUTDIR = arg("outdir", "/tmp/set_sweep")
 SAMPLES = int(arg("samples", "8"))
 RES = tuple(int(v) for v in arg("res", "960x540").split("x"))
+WHICH = arg("set", "station")
 
-# shot -> (camera location at frame 0, look-at target, lens, exposure)
-STATION_POSES = {
-    "s01": ((1.4, -0.6, 3.2), (0.2, 24.0, 2.3), 32),
-    "s02": ((2.6, 8.0, 0.75), (1.6, 15.0, 1.15), 55),
-    "s03": ((2.4, 8.0, 1.9), (-1.4, 32.0, 2.0), 48),
-    "s07": ((1.5, 16.0, 1.65), (0.2, 22.0, 1.55), 52),
-    "s23": ((2.6, 4.0, 1.85), (-1.5, 22.0, 1.7), 36),
+# shot -> (camera location at frame 0, look-at target, lens)
+POSES = {
+    "station": {
+        "s01": {"loc": (1.4, -0.6, 3.2), "tgt": (0.2, 24.0, 2.3), "lens": 32},
+        "s02": {"loc": (2.6, 8.0, 0.75), "tgt": (1.6, 15.0, 1.15), "lens": 55},
+        "s03": {"loc": (2.4, 8.0, 1.9), "tgt": (-1.4, 32.0, 2.0), "lens": 48},
+        "s07": {"loc": (1.5, 16.0, 1.65), "tgt": (0.2, 22.0, 1.55), "lens": 52},
+        "s23": {"loc": (2.6, 4.0, 1.85), "tgt": (-1.5, 22.0, 1.7), "lens": 36},
+    },
+    # s17's target is (0, ty + 14, 4.6) with ty = -14 at u = 0; s18 aims at a giant that is
+    # not built here, so its target is the giant's frame-0 rig position plus the same offsets
+    "city": {
+        "s17": {"loc": (7.0, 14.0, 8.2), "tgt": (0.0, 0.0, 4.6), "lens": 32},
+        "s18": {"loc": (3.0, 44.0, 2.10), "tgt": (-8.0, 69.0, 3.2), "lens": 45},
+    },
+    "street": {
+        "s19": {"loc": (2.0, 24.0, 3.0), "tgt": (12.0, 40.0, 7.6), "lens": 52,
+                "areas": [((3.5, 38.0, 9.0), (0.9, 0.0, -0.9), 1200, 6.0, (0.42, 0.58, 0.90))]},
+        "s20": {"loc": (3.6, 37.0, 2.35), "tgt": (0.0, 57.0, 1.35), "lens": 44},
+        "s21": {"loc": (2.1, 22.0, 2.35), "tgt": (5.6, 33.0, 2.7), "lens": 40},
+        "s22": {"loc": (7.4, 26.0, 2.6), "tgt": (0.0, 46.6, 4.9), "lens": 34,
+                "areas": [((7.0, 34.0, 5.0), (-1.2, -0.3, 0.3), 900, 4.0, (0.60, 0.74, 1.0))]},
+    },
+    "tunnel": {
+        "s24": {"loc": (0.55, 0.6, 2.10), "tgt": (0.0, 9.2, 1.05), "lens": 42},
+    },
 }
 
 
@@ -55,9 +79,23 @@ def exposure_table():
     return {m[0]: float(m[1]) for m in re.findall(r'"(s\d\d)":\s*([+-][\d.]+)', block)}
 
 
+def build(which):
+    import sets3
+    import station
+    if which == "station":
+        station.build_station(length=70.0)
+    elif which == "city":
+        sets3.build_city(200.0)
+    elif which == "street":
+        sets3.build_city_street(120.0)
+    elif which == "tunnel":
+        sets3.build_tunnel(40.0)
+    else:
+        raise SystemExit("unknown set %r; known: %s" % (which, ", ".join(POSES)))
+
+
 def main():
     os.makedirs(OUTDIR, exist_ok=True)
-    import station
     import lookdev
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -70,7 +108,8 @@ def main():
     sc.render.resolution_percentage = 100
     sc.render.image_settings.file_format = 'PNG'
     lookdev.grade_world((0.005, 0.007, 0.012), 1.0, -0.25)
-    station.build_station(length=70.0)
+    print("SET", WHICH, "building...", flush=True)
+    build(WHICH)
 
     cd = bpy.data.cameras.new("probe")
     cam = bpy.data.objects.new("probe", cd)
@@ -78,14 +117,26 @@ def main():
     sc.camera = cam
     expo = exposure_table()
 
-    for sid, (loc, tgt, lens) in STATION_POSES.items():
+    import sets3
+    for sid, pose in POSES[WHICH].items():
+        loc, tgt, lens = pose["loc"], pose["tgt"], pose["lens"]
+        # The street set ships no lights of its own -- each shot brings its own key.  A probe
+        # without them is a black frame (s19 measured mean 6), which says nothing about the set.
+        made = []
+        for area in pose.get("areas", ()):
+            made.append(sets3.add_area(*area))
         cd.lens = lens
         cam.location = loc
         cam.rotation_euler = (Vector(tgt) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler()
         sc.view_settings.exposure = expo.get(sid, 0.0)
-        sc.render.filepath = os.path.join(OUTDIR, sid + ".png")
+        sc.render.filepath = os.path.join(OUTDIR, "%s_%s.png" % (WHICH, sid))
         bpy.ops.render.render(write_still=True)
         print("PROBE", sid, sc.render.filepath, flush=True)
+        for ob in made:
+            try:
+                bpy.data.objects.remove(ob, do_unlink=True)
+            except Exception:
+                pass
 
 
 main()

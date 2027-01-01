@@ -5558,3 +5558,35 @@ looks like; and neither is visible at 400 px, which is why the blocking pass cou
 The 1080p pass is unaffected and still on s01 (2 of 108 frames at 10:28, sharing the cores with the
 sweep). The station fixes land in s02, s03, s06, s07 and s23, all of which are still ahead of the
 renderer — s02 does not start for hours.
+
+## §151 — The sweep meets its own limit: the street does not light itself
+
+`3d/set_sweep.py` now takes `--set=station|city|street|tunnel`. Sweeping the street (s19–s22), the city
+(s17, s18) and keeping the station poses produced a result about the *tool*, not the sets, and it is
+worth writing down before it is used again.
+
+**The station sweep works because the station lights itself.** Thirteen ceiling fixtures, three warm
+practicals and its own signage live in `station.build_station`. Build it, point a camera at it, and the
+frame is the shot minus the crowd. That is why §149 and §150 could find a lid and a lightbox.
+
+**The street and city do not.** `build_city_street()` creates no lights at all — each shot brings its
+own: s19 adds a 1200 W area light plus three emissive shop windows and a 2000 W rim on the creature,
+s22 adds a 900 W area light, s17 brings a 420 W warm practical. The first street probe measured **mean
+6** and the second, with the area light replicated, still framed a dark wall: `MH_SET_SWEEP_s19.png`. The
+probe was right and useless at the same time — the set is unlit until a shot dresses it, and the
+dressing is the shot.
+
+What the probes could still say, unambiguously, in `MH_SET_SWEEP_s22.png`:
+
+- The street's windows are white cards with a frame grid — the same shape of prop as §136's panels,
+  acceptable at 400 px, flat at HD.
+- The street lamps render as **blown white blobs**. Recorded, not changed: those blobs are the film's
+  only light on a night street, §135 already ruled once on what counts as a "glowing blob" versus a
+  practical, and I am not going to re-light twenty seconds of the film on the strength of one probe.
+
+**The lesson for the tool:** a sweep is only worth its build when the set carries its own light. For
+street, city and tunnel, the honest judge is the 1080p frame itself — which is exactly what the pass is
+producing, at six minutes a frame. The station sweep earned its keep; the street sweep has told us it
+cannot, and that is a result too.
+
+The pass, meanwhile, is on s01 and unaffected.
