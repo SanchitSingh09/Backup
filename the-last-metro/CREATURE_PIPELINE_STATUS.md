@@ -5858,3 +5858,42 @@ honest price of never losing a frame and never wedging for hours again.
 
 **Restarted.** `sh 3d/render_final.sh` from 20/108 of s01 at 1920x1080/16 spp, chunk 24, watchdog 40/45.
 Frames 0000-0019 were already on disk and were resumed, not re-rendered.
+
+## §159 — A live monitor that answers "is it moving?" without being asked to guess
+
+§158 fixed the render's ability to survive a wedge; this makes the wedge visible. Two pieces, both
+read-only — they never touch the renderer, and cost a few file reads every ten seconds:
+
+  `python3 3d/status.py`            one status block, right now (works even if nothing else is running)
+  `python3 3d/status.py --json`     the same snapshot, machine-readable
+  `python3 3d/status.py --watch`    redraws it every 10 s in a terminal
+  `python3 3d/monitor.py`           the dashboard, http://0.0.0.0:8787/ (PORT=8787, override MONITOR_PORT)
+
+**Where the numbers come from.** Nothing is inferred from CPU. The snapshot is built from the
+artefacts the pass already writes: `progress.json` (shot, frame, Blender's own stage string, sample
+counter, timestamps), the frame PNGs on disk, `parts/*.json` sidecars, `/proc` for CPU/RSS/threads,
+`render.log` for the watchdog's kills and repairs, and `render_estimate.py --json` for the estimate.
+
+**The five statuses, and what decides them.**
+
+  RUNNING    the stage string, the frame count or a part changed within the stall limit
+  SLOW       still advancing, but this frame has outrun its bucket expectation by 1.6x (min 15 min)
+  STALLED    no stage change, no new frame, no new part for 15 min (35 min during a scene build)
+  STOPPED    no renderer process is alive and the film is not finished
+  COMPLETED  all 25 parts complete *and* `THE_LAST_METRO_1080p.mp4` exists
+
+The limits are deliberately tighter than the watchdog's (which kills at 40 min): the dashboard says
+STALLED before anything is killed, so a stall is something you see, not something you discover.
+
+**Heartbeats.** `status.json` is rewritten every 10 s and `heartbeat.json` at least every 30 s, from
+the monitor's own sampler thread — so "the monitor is alive" and "the renderer is moving" are two
+separate facts and can be checked separately during a frame that takes an hour.
+
+**History.** `film_final/status_history.jsonl` records every change of status (with the reason, shot,
+frame and counts) plus the pass's own log events — watchdog kills, dropped half-written frames,
+encoded parts, chunk starts, incomplete reports. That is the record of interruptions and recoveries.
+
+**First thing it caught.** s01 frame 0021 is genuinely slow: 16 samples at ~3 min each (~28 min for
+the frame) against 7.2 min for the twenty frames before it, with the stage string advancing the whole
+time. The monitor calls it SLOW, not STALLED, and it is right to: the frame finishes. The old code
+had no way to tell those two apart, which is exactly how a 2 h 56 m wedge went unnoticed.
