@@ -5648,3 +5648,29 @@ Two things worth keeping from this:
   waiting on the outside of one, four acts later, invisible at 400 px.
 
 s17, s21 and s22 all carry city trains, and all three are still ahead of the renderer.
+
+## §154 — What the pass is actually doing, and what probing costs it
+
+Asked whether the render was running. It was, and the honest answer came with a correction.
+
+**Running:** `film4.py -- s01` at 120–126 % CPU, 1.1 GB RSS, under `render_final.sh`; six frames of s01
+written at 10:22, 10:33, 10:44, 11:12, 11:57 and 12:06. Nothing is cached as a part yet, because no shot
+has finished — s01 is 108 frames.
+
+**What the frames say about the cost.** Two of those gaps are 45 minutes and 27 minutes; the clean
+interval is **9 minutes a frame**. The long gaps are mine: every probe render in §150–§153 took both
+cores, and a probe is not free just because it is small. A 1080p crowd frame is slower than the 6 minutes
+§148 measured on top of that.
+
+**So the estimate moves again, and for the last time from me:** 984 crowd frames at 9 min plus 1,920
+other frames at 2 min is **~211 hours, about 8.8 days**, not 7.1. Every number in this document has been
+measured rather than assumed, and the pattern in the last four of them is that measuring at the real
+resolution and the real settings always costs more than measuring at the cheap one.
+
+**The rule this buys:** probes get `nice -n 15 taskset -c 0`, one core and low priority, so the pass keeps
+its own. Documented in `set_sweep.py`'s usage. A probe that stalls the film for 45 minutes to save a
+5-minute fix is a net loss.
+
+Nothing is lost to an interruption: finished shots are H.264 parts in the workspace, the shot in flight
+keeps its frames in `/tmp` and resumes at the next one, and the supervisor restarts the pass by itself —
+which is how the 10:56 instance came back without help.

@@ -11,6 +11,11 @@ usage:
   python3 3d/set_sweep.py --set=city | street | tunnel
   python3 3d/set_sweep.py --set=shots --shots=s19,s20,s22
 
+While the 1080p pass is running, pin a probe to one core and lower its priority, or it will take
+both and stretch a 9-minute frame into 45 (measured, §154):
+
+  nice -n 15 taskset -c 0 python3 3d/set_sweep.py -- --set=shots --shots=s19
+
 Two kinds of probe, because two kinds of set:
 
   --set=station|city|street|tunnel   builds the *set* and puts a camera at each shot's frame-0
