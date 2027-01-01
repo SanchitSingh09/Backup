@@ -5590,3 +5590,35 @@ producing, at six minutes a frame. The station sweep earned its keep; the street
 cannot, and that is a result too.
 
 The pass, meanwhile, is on s01 and unaffected.
+
+## §152 — Honest probes: drive the shot, do not imitate it
+
+§151 ended with a tool that could sweep a self-lit set and nothing else. Fixed: `set_sweep.py` now has
+two modes.
+
+- `--set=station|city|street|tunnel` builds the set and points a camera at each shot's frame-0 pose.
+- `--set=shots --shots=s19,s20,s22` **imports `film4` and drives each shot's own generator one step**.
+  The generator body *is* the shot's setup — its lights, its emissive windows, its rim, its dressing, its
+  camera — so the probe is that shot's frame 0 at 960×540. Nothing is copied, so nothing can drift.
+
+Two things had to be true for that to work, and both were found by running it:
+
+- **Importing `film4` had to stop rendering.** Its dispatch was module-level, so `import film4` ran
+  shot s01. The dispatch now sits behind `if __name__ == "__main__":` — same behaviour for
+  `python3 3d/film4.py -- s01`, no behaviour at all on import.
+- **One process per shot.** Resetting the scene between shots in one process dies with
+  `ReferenceError: StructRNA of type Material has been removed` — s22 proved it after s19 and s20 had
+  rendered. The tool now shells out per shot.
+
+With the dressing in place, the street is finally sweepable, and s19's frame 0 immediately showed the
+defect the set probe could never have found: **three flat tan rectangles in dark frames**, coloured paper
+rather than shop windows, with the creature crawling over one of them. The windows are now four panes of
+alternating brightness behind a mullion cross, which reads as separate rooms (`MH_SHOT_s19_windows.png`).
+
+s22's probe (`MH_SHOT_s22_probe.png`) shows the same class of failure still present and unfixed: **a
+bright white card on the parapet** below the creature, in the city street set, about half a metre square
+and perfectly uniform. It is not in s22's dressing and it is not one of the shop bands, so it is in
+`build_city_street`; it is recorded here as an open 1080p defect rather than changed on a guess. The
+street lamps also still bloom into white blobs under the haze, as §151 recorded.
+
+s19 and s22 are five days from the renderer, which is the point of probing at all.

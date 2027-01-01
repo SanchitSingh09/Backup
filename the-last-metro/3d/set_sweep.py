@@ -8,9 +8,20 @@ set, look at it, fix it, and only then let the expensive pass arrive.
 
 usage:
   python3 3d/set_sweep.py --set=station [--outdir=/tmp/set_sweep] [--samples=8] [--res=960x540]
-  python3 3d/set_sweep.py --set=city
-  python3 3d/set_sweep.py --set=street
-  python3 3d/set_sweep.py --set=tunnel
+  python3 3d/set_sweep.py --set=city | street | tunnel
+  python3 3d/set_sweep.py --set=shots --shots=s19,s20,s22
+
+Two kinds of probe, because two kinds of set:
+
+  --set=station|city|street|tunnel   builds the *set* and puts a camera at each shot's frame-0
+      pose.  Cheap, and honest for a set that lights itself (the station).  Dishonest for the
+      street and the city, which carry no lights of their own -- §151 measured a street probe
+      at mean 6 because the shot had not dressed it yet.
+
+  --set=shots --shots=...            imports `film4` and drives each shot's *own* generator one
+      step, so the scene is that shot's frame 0: its lights, its emissive windows, its rim, its
+      dressing, its camera.  Nothing is duplicated, so nothing can drift out of sync.  This is
+      the honest probe for street, city and tunnel, and it costs the shot's build time.
 
 Poses are the frame-0 camera of each shot, copied from `film4.py`; the grade is that
 shot's entry in `film4.EXPOSURE`, so the probe is lit and graded like the frame it stands
@@ -94,7 +105,54 @@ def build(which):
         raise SystemExit("unknown set %r; known: %s" % (which, ", ".join(POSES)))
 
 
+def probe_shots(sids):
+    """Drive each shot's own setup, then render its frame 0 small."""
+    os.environ["LMM_RES"] = "%dx%d" % RES
+    os.environ["LMM_SAMPLES"] = str(SAMPLES)
+    os.environ.setdefault("LMM_EXPOSURE", "1")
+    import film4
+
+    os.makedirs(OUTDIR, exist_ok=True)
+    for sid in sids:
+        fn, _nominal = film4.BY_ID[sid]
+        film4.SC = film4.scene_init()
+        sc = film4.SC
+        gen = fn(2)                        # the generator body *is* the shot's setup
+        try:
+            next(gen)
+        finally:
+            gen.close()
+        sc = film4.SC
+        sc.render.resolution_x, sc.render.resolution_y = RES
+        sc.render.resolution_percentage = 100
+        sc.render.image_settings.file_format = 'PNG'
+        sc.cycles.samples = SAMPLES
+        if os.environ.get("LMM_EXPOSURE", "1") == "1":
+            sc.view_settings.exposure = film4.EXPOSURE.get(sid, 0.0)
+        sc.render.filepath = os.path.join(OUTDIR, "shot_%s.png" % sid)
+        bpy.ops.render.render(write_still=True)
+        print("PROBE", sid, sc.render.filepath, flush=True)
+
+
 def main():
+    one = arg("probe-one", "")
+    if one:                                  # one shot, one process: no cross-shot state
+        probe_shots([one])
+        return
+    if WHICH == "shots":
+        sids = [s for s in arg("shots", "").split(",") if s]
+        if not sids:
+            raise SystemExit("--set=shots needs --shots=s01,s02,...")
+        # One process per shot.  Resetting the scene between shots inside one process leaves
+        # stale RNA references in camera/material caches and dies with a ReferenceError
+        # ("StructRNA of type Material has been removed") -- s22 proved it.
+        import subprocess
+        for sid in sids:
+            cmd = [sys.executable, os.path.abspath(__file__), "--", "--probe-one=" + sid,
+                   "--outdir=" + OUTDIR, "--samples=%d" % SAMPLES,
+                   "--res=%dx%d" % RES]
+            subprocess.run(cmd, check=False)
+        return
     os.makedirs(OUTDIR, exist_ok=True)
     import lookdev
 

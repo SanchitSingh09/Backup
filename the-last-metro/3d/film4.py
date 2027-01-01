@@ -644,14 +644,26 @@ def s19_facade_watch(n):
     L = sets3.build_city_street(120.0)
     setup_fog((0.012, 0.028, 0.058), 20.0, 105.0, fog_max=0.56)
     # dress the wall the clinger is on: lit shop windows + a cool street fill
+    # Each shop window was one emissive card in a dark frame.  At 400 px that is a lit window;
+    # at 1080p it is coloured paper, and the probe (§152) showed three tan rectangles on a black
+    # wall with the creature crawling over one of them.  Four panes of different brightness and
+    # a mullion cross in front of the glass cost a dozen boxes and read as separate rooms.
+    _mull = mat_basic("wallmullm", (0.018, 0.018, 0.022), rough=0.85)
     for i, (yy, zz, w, hh, col, pw) in enumerate([
             (35.0, 6.6, 4.2, 2.2, (1.0, 0.62, 0.30), 0.9),
             (40.5, 7.4, 3.0, 2.6, (0.55, 0.72, 1.00), 0.7),
             (45.5, 5.9, 3.6, 1.9, (1.0, 0.55, 0.26), 0.8)]):
-        sets3.box(f"wallwin{i}", (12.86, yy, zz), (0.06, w, hh),
-                  mat_emit(f"wallwinm{i}", col, pw))
-        sets3.box(f"wallframe{i}", (12.90, yy, zz), (0.05, w + 0.24, hh + 0.24),
+        sets3.box(f"wallframe{i}", (12.92, yy, zz), (0.05, w + 0.26, hh + 0.26),
                   mat_basic(f"wallframem{i}", (0.02, 0.02, 0.024), rough=0.8))
+        for sx in (-1, 1):
+            for sz in (-1, 1):
+                sets3.box(f"wallwin{i}_{sx}_{sz}",
+                          (12.86, yy + sx * w / 4.0, zz + sz * hh / 4.0),
+                          (0.05, w / 2.0 - 0.10, hh / 2.0 - 0.10),
+                          mat_emit(f"wallwinm{i}_{sx}_{sz}", col,
+                                   pw * (0.55 if sx * sz > 0 else 1.0)))
+        sets3.box(f"wallmull{i}_v", (12.80, yy, zz), (0.05, 0.07, hh + 0.10), _mull)
+        sets3.box(f"wallmull{i}_h", (12.80, yy, zz), (0.05, w + 0.10, 0.07), _mull)
     sets3.add_area((3.5, 38.0, 9.0), (0.9, 0.0, -0.9), 1200, 6.0, (0.42, 0.58, 0.90))
     cre = Creature(location=(11.5, 40.0, 6.2), yaw=math.pi * 1.5, scale=1.1)
     rim = creep_rim(cre, power=2000, offset=(1.6, 2.0, 1.2), color=(0.60, 0.75, 1.0))
@@ -932,12 +944,16 @@ def run(sid):
     print("SHOT DONE", sid, round(time.time() - t0, 1))
 
 
-if SHOT == "all":
-    for sid, _, _ in SHOTS:
-        print("=== starting", sid, flush=True)
-        os.system(f'python3 "{os.path.abspath(__file__)}" -- {sid}')
-        print("=== done", sid, flush=True)
-elif SHOT in BY_ID:
-    run(SHOT)
-else:
-    raise SystemExit(f"unknown shot {SHOT}; known: all, {', '.join(BY_ID)}")
+# Importing this module must not render anything: `3d/set_sweep.py --set=shots` imports it to drive
+# a shot's own setup -- and therefore its own lights and dressing -- for an HD probe, and that only
+# works if this dispatch is behind __main__.
+if __name__ == "__main__":
+    if SHOT == "all":
+        for sid, _, _ in SHOTS:
+            print("=== starting", sid, flush=True)
+            os.system(f'python3 "{os.path.abspath(__file__)}" -- {sid}')
+            print("=== done", sid, flush=True)
+    elif SHOT in BY_ID:
+        run(SHOT)
+    else:
+        raise SystemExit(f"unknown shot {SHOT}; known: all, {', '.join(BY_ID)}")
