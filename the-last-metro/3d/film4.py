@@ -916,6 +916,54 @@ EXPOSURE = {
 HERO = os.environ.get("LMM_HERO") == "1"
 RESUME = os.environ.get("LMM_RESUME") == "1"
 
+# --------------------------------------------------------------- progress
+# A 1080p frame is minutes of work with no output at all: Cycles writes nothing until the
+# PNG lands, so a frame that hangs and a frame that is merely slow are indistinguishable
+# from outside the process -- which is exactly how s01 frame 0020 sat on both cores for
+# 2 h 56 m before anyone could say which it was (§158).  Blender does hand out its stage
+# string through `render_stats` ("Updating Objects", "Synchronizing object | X",
+# "Sample 12/16"), so every change of stage is written to a small JSON file with a
+# timestamp.  A watchdog reads that file; a human reads the last stage to see what the
+# frame was doing when it stopped moving.
+PROGRESS = os.environ.get("LMM_PROGRESS") or os.path.join(OUTDIR, "progress.json")
+_STATE = {"shot": SHOT, "frame": -1, "of": -1, "stage": "starting",
+          "ts": time.time(), "started": time.time(), "elapsed": 0.0,
+          "pid": os.getpid(), "res": "%dx%d" % RES, "samples": SAMPLES}
+
+
+def _write_progress(**kw):
+    _STATE.update(kw)
+    try:
+        tmp = PROGRESS + ".tmp"
+        with open(tmp, "w") as fh:
+            json.dump(_STATE, fh)
+        os.replace(tmp, PROGRESS)      # atomic: the watchdog never reads half a file
+    except Exception:
+        pass
+
+
+def _on_stats(*a):
+    try:
+        stage = str(a[0]).strip()
+        if stage and stage != _STATE.get("stage"):
+            _write_progress(stage=stage, ts=time.time())
+    except Exception:
+        pass
+
+
+try:
+    bpy.app.handlers.render_stats.append(_on_stats)
+except Exception as exc:
+    print("[progress] render_stats handler unavailable (%s)" % exc, flush=True)
+
+# The scene build is minutes of silence *before* the first render stage exists.  Say so at
+# import, or a watchdog reading the file left by the previous frame would see a timestamp
+# hours old and kill a perfectly healthy build.
+_write_progress(stage="building scene", ts=time.time(), started=time.time(), frame=-1)
+
+
+MAXR = int(os.environ.get("LMM_MAX_RENDERED", "0"))
+
 
 def run(sid):
     fn, nominal = BY_ID[sid]
@@ -923,6 +971,8 @@ def run(sid):
     if TEST:
         n = 2
     t0 = time.time()
+    only = os.environ.get("LMM_ONLY_FRAME", "")
+    _done = 0
     for i, f in enumerate(fn(n)):
         SC.frame_set(f)
         if os.environ.get("LMM_PAX_MOTION", "on") != "off":
@@ -936,18 +986,46 @@ def run(sid):
         SC.render.filepath = os.path.join(OUTDIR, f"{sid}_{f:04d}.png")
         if HERO and i == 0:
             continue                      # hero mode: one frame per shot
+        if only and str(f) != only:
+            continue
         if RESUME and os.path.exists(SC.render.filepath):
             print(f"FRAME {f+1}/{n} skipped (exists)", flush=True)
             continue
+        _write_progress(shot=sid, frame=f, of=n, stage="frame start",
+                        ts=time.time(), started=time.time(), elapsed=0.0,
+                        file=SC.render.filepath)
+        print(f"FRAME_START {sid} {f} {f+1}/{n} {time.strftime('%H:%M:%S', time.gmtime())}",
+              flush=True)
+        tf = time.time()
         bpy.ops.render.render(write_still=True)
-        print(f"FRAME {f+1}/{n} {(time.time()-t0)/(i+1):.1f}s/f", flush=True)
-    print("SHOT DONE", sid, round(time.time() - t0, 1))
+        _write_progress(shot=sid, frame=f, of=n, stage="frame done",
+                        ts=time.time(), elapsed=time.time() - tf)
+        print(f"FRAME {f+1}/{n} {(time.time()-t0)/(i+1):.1f}s/f  frame={time.time()-tf:.1f}s",
+              flush=True)
+        _done += 1
+        if MAXR and _done >= MAXR:
+            print("CHUNK DONE %s %d frames -- exiting for a fresh process" % (sid, _done),
+                  flush=True)
+            _write_progress(stage="chunk done", ts=time.time(), elapsed=time.time() - t0)
+            return
+    _write_progress(shot=sid, frame=-1, of=n, stage="shot done", ts=time.time(),
+                    elapsed=time.time() - t0)
+    print("SHOT DONE", sid, round(time.time() - t0, 1), flush=True)
 
 
 # Importing this module must not render anything: `3d/set_sweep.py --set=shots` imports it to drive
 # a shot's own setup -- and therefore its own lights and dressing -- for an HD probe, and that only
 # works if this dispatch is behind __main__.
 if __name__ == "__main__":
+    # `--nominal` prints how many frames this shot has, without building the scene, so the
+    # shell can tell a complete shot from a half-rendered one before deciding to skip it.
+    if "--nominal" in ARGS:
+        fn, nominal = BY_ID[SHOT]
+        n = FORCE if FORCE else max(2, int(nominal * SCALE))
+        if TEST:
+            n = 2
+        print(n)
+        raise SystemExit(0)
     if SHOT == "all":
         for sid, _, _ in SHOTS:
             print("=== starting", sid, flush=True)
