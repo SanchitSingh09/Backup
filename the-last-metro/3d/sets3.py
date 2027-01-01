@@ -379,6 +379,19 @@ def build_tunnel(length=90.0):
     box("walk", (2.9, length / 2, 0.55), (1.8, length, 0.5),
         lookdev.concrete("walkm", (0.10, 0.10, 0.11), bump_scale=16))
     box("rail_bar", (3.75, length / 2, 1.35), (0.07, length, 0.07), M["metal"])
+    # The walkway was one 1.8 m slab under a handrail with no posts.  At 400 px that is a
+    # maintenance walk; at 1080p it is a pale plinth, and a creature standing on it looks
+    # pasted onto a studio table -- which is exactly what s05 read as (§155).  Kerb, expansion
+    # joints, grime along the track edge and posts under the rail cost thirty boxes and give
+    # the thing a scale and a surface.  No rnd() draws here, so the tunnel is otherwise unchanged.
+    _joint = lookdev.concrete("walkjoint", (0.030, 0.031, 0.034), bump_scale=24)
+    for i in range(int(length / 3.0)):
+        box("walkj%d" % i, (2.9, i * 3.0 + 1.0, 0.802), (1.8, 0.05, 0.008), _joint)
+    box("walk_kerb", (2.05, length / 2, 0.83), (0.10, length, 0.06), _joint)
+    box("walk_grime", (2.28, length / 2, 0.801), (0.34, length, 0.006),
+        lookdev.concrete("walkgrime", (0.044, 0.042, 0.041), bump_scale=30))
+    for i in range(int(length / 4.0)):
+        box("railpost%d" % i, (3.75, i * 4.0 + 2.0, 1.07), (0.05, 0.05, 0.56), M["metal"])
     for k in range(4):
         pts = [(4.9, y, 1.9 + k * 0.16) for y in range(0, int(length), 3)]
         v, f = tube(pts, [0.045] * len(pts), sides=5)

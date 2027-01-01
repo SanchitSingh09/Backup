@@ -5674,3 +5674,29 @@ its own. Documented in `set_sweep.py`'s usage. A probe that stalls the film for 
 Nothing is lost to an interruption: finished shots are H.264 parts in the workspace, the shot in flight
 keeps its frames in `/tmp` and resumes at the next one, and the supervisor restarts the pass by itself —
 which is how the 10:56 instance came back without help.
+
+## §155 — s05 was never a studio table; it was an undressed walkway
+
+The review called s05 "the creature on a white studio table". Probed honestly — the shot's own setup,
+960×540, one core — it is not a table and not a studio: it is a quadruped on a tunnel **maintenance
+walkway**, lit blue by a 600 W rake, and the review was reading a 123-count blocking frame.
+
+What made it read as a plinth was one thing: the walkway was **one 1.80 m slab under a handrail with no
+posts**. No joints, no kerb, no grime, nothing to give it a scale. A creature standing on an
+undifferentiated pale surface is a creature standing on a table, whatever the surface is called.
+
+`build_tunnel` now dresses it: expansion joints every 3 m, a kerb along the track edge, a grime strip
+where boots go, and posts under the rail. Thirty boxes, no `rnd()` draws, so the tunnel's layout — and
+everything seeded downstream of it — is untouched. `MH_SHOT_s05_walkway.png` is s05's frame 0 after the
+change: same camera, same light, same grade, but the animal now has a surface with a scale.
+
+**The pass comes first, and now the tooling enforces it.** `3d/probe.sh` runs probes on one core at
+`nice -n 15`, refuses to start if the pass's last frame interval is over 900 s, and **kills the probe** if
+the interval climbs past 480 s while it runs. Measured while writing this section: the interval went from
+**441 s to 698 s** during a probe, which is exactly the interference the instruction names — so the probe
+was the thing that stopped, not the film.
+
+Recorded and deliberately not acted on: s01 is mid-render, so its 108 frames carry the pre-§153 carriage
+windows while s02 onward carry the glazed ones. Interrupting s01 to fix that would throw away six frames,
+which the instructions forbid; if the difference is ever worth a re-render, s01 is one shot and sixteen
+hours, and that is a decision to take at the end, not in the middle.
