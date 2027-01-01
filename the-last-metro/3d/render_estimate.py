@@ -39,8 +39,10 @@ TMP = os.environ.get("FINAL_TMP") or "/tmp/frames_final"
 FPS = 24
 
 BUCKETS = {
+    # 430 s is measured over s01's frames (392-482 s); 380/520 bound the spread that the
+    # crowd count and the camera distance actually produce.
     "crowd (station + crowd)": (["s01", "s02", "s03", "s04", "s06", "s07", "s08", "s23"],
-                                430, 430, 430, "measured"),
+                                430, 380, 520, "measured"),
     "carriage interior": (["s09", "s10", "s11", "s12", "s13", "s14", "s15", "s16"],
                           400, 300, 500, "bounded"),
     "exterior (city / tunnel)": (["s05", "s17", "s18", "s19", "s20", "s21", "s22", "s24"],
@@ -49,6 +51,13 @@ BUCKETS = {
 }
 BUILD_HOURS = {"mid": 5.5, "best": 3.4, "worst": 9.7}
 
+# Since §158 the pass renders in bounded chunks of FINAL_CHUNK frames (§158), and every chunk
+# rebuilds its shot's scene: measured on s01, a build is ~600 s (10 min) at any resolution,
+# because it is geometry, not pixels.  With 24-frame chunks that is ~5 % of wall time, and it
+# has to appear in the estimate or the number is optimistic by most of a day.
+CHUNK = int(os.environ.get("FINAL_CHUNK", "24"))
+BUILD_S = {"mid": 600, "best": 420, "worst": 900}
+
 
 def shots():
     src = open(os.path.join(HERE, "film4.py")).read()
@@ -56,8 +65,24 @@ def shots():
 
 
 def done_shots():
-    return {os.path.basename(p)[:-4] for p in glob.glob(os.path.join(PARTS, "s*.mp4"))
-            if os.path.getsize(p) > 0}
+    """A shot counts as finished only when its part **and** its completeness sidecar agree.
+
+    `render_final.sh` writes `parts/sNN.json` with the frame count it encoded; a bare .mp4 is
+    either a partial safety copy or a part from the days when a shot could be encoded with 20
+    of its 108 frames.  Counting those as done is how an estimate turns into a lie."""
+    out = set()
+    for p in glob.glob(os.path.join(PARTS, "s[0-9][0-9].mp4")):
+        shot = os.path.basename(p)[:-4]
+        side = os.path.join(PARTS, shot + ".json")
+        if not os.path.getsize(p) or not os.path.exists(side):
+            continue
+        try:
+            info = json.load(open(side))
+        except Exception:
+            continue
+        if info.get("complete") and info.get("frames"):
+            out.add(shot)
+    return out
 
 
 def intervals():
@@ -91,14 +116,18 @@ def main():
         tot["best"] += frames * lo / 3600
         tot["mid"] += frames * mid / 3600
         tot["worst"] += frames * hi / 3600
+    chunks = int(-(-remaining // CHUNK)) if remaining > 0 else 0
     for k in tot:
-        tot[k] += BUILD_HOURS[k]
+        tot[k] += BUILD_HOURS[k] + chunks * BUILD_S[k] / 3600.0
+    rows.append(("chunk rebuilds (%d-frame)" % CHUNK, "-", chunks,
+                 BUILD_S["best"], BUILD_S["mid"], BUILD_S["worst"], "measured"))
+    rebuild_hours = {k: chunks * BUILD_S[k] / 3600.0 for k in tot}
 
     out = {
         "now_utc": datetime.datetime.utcnow().strftime("%Y-%m-%d %H:%M"),
         "total_frames": total, "finished_frames": finished_frames,
         "frames_remaining": remaining, "in_flight_frames": inflight_frames,
-        "shots_done": sorted(done),
+        "shots_done": sorted(done), "chunks_remaining": chunks,
         "in_flight": in_flight, "recent_intervals_s": gaps[-8:],
         "measured_interval_s": measured,
         "eta_hours": {k: round(v, 1) for k, v in tot.items()},
@@ -124,8 +153,14 @@ def main():
     print()
     print("  %-26s %5s %6s %8s %-8s %18s" % ("bucket", "shots", "frames", "s/frame", "rate", "hours lo/mid/hi"))
     for name, nshot, frames, lo, mid, hi, how in rows:
-        print("  %-26s %5d %6d %8d %-8s %6.1f %6.1f %6.1f"
-              % (name, nshot, frames, mid, how, frames * lo / 3600,
+        nshot_s = "%5d" % nshot if isinstance(nshot, int) else "%5s" % nshot
+        if name.startswith("chunk rebuilds"):
+            print("  %-26s %s %6d %8s %-8s %6.1f %6.1f %6.1f"
+                  % (name, nshot_s, frames, "-", how, rebuild_hours["best"],
+                     rebuild_hours["mid"], rebuild_hours["worst"]))
+            continue
+        print("  %-26s %s %6d %8d %-8s %6.1f %6.1f %6.1f"
+              % (name, nshot_s, frames, mid, how, frames * lo / 3600,
                  frames * mid / 3600, frames * hi / 3600))
     print("  %-26s %5d %6s %8s %-8s %6.1f %6.1f %6.1f"
           % ("scene builds (25 shots)", 25, "-", "-", "mixed",

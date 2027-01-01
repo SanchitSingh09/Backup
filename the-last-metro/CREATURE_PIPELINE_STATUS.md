@@ -5784,3 +5784,77 @@ emissive band; at film grade with haze in the tunnel shots it reads as motion pa
 textured tunnel wall behind the glass costs more than it returns.
 
 Carriage shots (s09-s16) are all unrendered, so this lands only in front of cameras that have not fired.
+
+## §158 — s01 frame 0020 was not a bad frame, it was a wedged process; and the pass could lose work silently
+
+**What was seen.** The pass had rendered frames 0000-0019 of s01 in 7 m 22 s to 8 m 06 s each (last frame
+14:13:02Z). Frame 0020 then produced nothing for **2 h 56 m** while the process sat on both cores:
+`/proc/4951/io` frozen at 51,204,096 bytes written, `write_bytes` unchanged across repeated samples,
+`utime+stime` rising at exactly 199 % of one core, RSS steady at 1.108 GB, no swap, no disk I/O, no PNG.
+Alive, busy, and producing nothing.
+
+**What it was not.** Not the frame. The same frame, same settings — 1920x1080, 16 samples, the same
+`film4.py` shot generator, `LMM_PAX_MH=1`, the same exposure — rendered in a **fresh process in 392.0 s**
+(`FRAME 21/108 … frame=392.0s`, build 600 s, whole process 999.7 s), and again at 320x180/8 spp in 10 s.
+No NaN geometry, no exploding modifiers, no pathological shader: `3d/scene_audit.py` (written for this)
+found nothing non-finite; the frame before it (0019) and the frame after it (0020 from the fresh run) are
+ordinary. So the scene is innocent and the *process* was the problem: after 4 h 23 m and 20 frames of the
+same Cycles session, something inside the renderer stopped making progress while still spinning.
+
+**Why it could not be diagnosed further.** Cycles writes nothing until the PNG lands, and this bpy build
+does not print its sample counter, so a wedged frame and a slow frame are identical from outside. There is
+no gdb, perf or strace in this sandbox. The one real signal Blender offers is `bpy.app.handlers.render_stats`,
+whose first argument is the live stage string ("Updating Objects", "Synchronizing object | plinth",
+"Remaining: 01:57.84 | Mem: 355M | Sample 11/16"). That is now recorded — see below — so the next wedge
+will name the stage it died in instead of costing three hours of guesswork.
+
+**A worse bug found on the way.** `render_final.sh` encoded a shot once it had **at least two** frames and
+then deleted the PNGs. Killing the wedged renderer would have made the shell encode s01 as a 20-frame part
+(0.8 s of a 4.5 s shot) and delete the 20 good frames — silent, permanent loss, and the shot would then be
+counted as finished for ever. The stalled process was therefore stopped only after
+`film_final/attic/s01.partial-20frames.mp4` had been written as a safety copy, and the rule is now
+complete-or-nothing.
+
+**What changed (all of it about finishing, none of it about speed).**
+
+1. `film4.py`
+   - registers a `render_stats` handler that writes `progress.json` (atomic replace) on every change of
+     stage, with shot, frame, stage, timestamp and frame age; writes `building scene` at import so a
+     build is never mistaken for a stall;
+   - prints `FRAME_START <shot> <frame> <i>/<n> <time>` and `FRAME i/n <avg>s/f frame=<s>s` with
+     `flush=True` — per-frame lines, not per-shot;
+   - `LMM_ONLY_FRAME=k` renders exactly one frame index (this is what proved the frame innocent);
+   - `LMM_MAX_RENDERED=k` exits after k rendered frames, so a process never lives long enough to inherit
+     whatever wedged the old one;
+   - `--nominal` prints a shot's frame count without building the scene, so the shell can tell a finished
+     shot from a half-rendered one before deciding to skip it. Render settings are untouched.
+2. `3d/watchdog.py` (new) — watches `progress.json`. If the stage string has not changed for
+   `--stall-min` (default 40) *and* the frame is older than `--grace-min` (default 45), the frame is
+   wedged, not slow: it SIGKILLs the renderer and writes `stall.json`. Slow frames keep changing stage and
+   are never touched. Tested against a synthetic stalled frame (exit 3, victim killed).
+3. `3d/render_final.sh` (rewritten)
+   - renders in **bounded chunks** (`FINAL_CHUNK`, default 24 frames ≈ 3 h) and restarts the process
+     between chunks; every frame is a file checkpoint, so a chunk boundary costs only the rebuild;
+   - encodes a shot **only when its frame count is complete**, and records frames/res/samples in
+     `parts/<shot>.json`; a part without a matching sidecar is re-rendered, not trusted;
+   - deletes frames that do not end in an IEND chunk (a frame killed mid-write would otherwise be skipped
+     by `LMM_RESUME=1` for ever, and break the encode);
+   - refuses to mix resolutions in one frame directory (`.spec` guard);
+   - logs unbuffered and unfiltered to `3d/film_final/render.log` — the old `grep` pipeline
+     block-buffered the renderer's output into nothing, which is why 2 h 56 m of silence looked like
+     silence rather than a stall;
+   - tries every shot in up to three rounds, so one bad shot cannot stop the other 24, and ends by naming
+     exactly which shots are complete and which are not.
+4. `3d/scene_audit.py` (new) — builds a shot at one frame and reports non-finite matrices/vertices,
+   degenerate scales, empty meshes, suspect light energies. Renders nothing.
+5. `3d/render_estimate.py` — a shot now counts as finished only if its part *and* its sidecar agree (a bare
+   `.mp4` was counted as done before: the partial safety copy alone broke the tool), and the estimate
+   finally includes the chunk rebuilds it was ignoring.
+
+**Measured cost of the reliability work.** Rebuild per chunk ≈ 600 s on s01 (geometry-bound, resolution
+independent): 121 chunks remaining → 14-30 h of rebuilds, i.e. the estimate moves from 275 h to
+**226 / 295 / 401 h (9.4 / 12.3 / 16.7 days), expected completion 2027-01-14 01:08 UTC**. That is the
+honest price of never losing a frame and never wedging for hours again.
+
+**Restarted.** `sh 3d/render_final.sh` from 20/108 of s01 at 1920x1080/16 spp, chunk 24, watchdog 40/45.
+Frames 0000-0019 were already on disk and were resumed, not re-rendered.
