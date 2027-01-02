@@ -135,6 +135,9 @@ def main():
         "this frame %s" % dur(c.get("frame_age_s")),
         "since progress %s" % dur(c.get("since_progress_s")),
         "%d / %d frames" % (c.get("shot_frames_done") or 0, c.get("shot_frames_total") or 0),
+        "renderer pid %s" % (c.get("renderer_pid") or "—"),
+        ("source blender process ✓" if c.get("shot_agrees")
+         else "process %s vs progress %s" % (c.get("shot_from_process"), c.get("shot_from_progress"))),
     ]
     x = 54
     for s_ in chips:
@@ -205,6 +208,14 @@ def main():
                                                        ",".join(map(str, l.get("watchdog_pids") or [])) or "—")),
         ("cpu / memory", "%s%%   %s MB   %s threads" % (l.get("cpu_pct"), l.get("rss_mb"), l.get("threads"))),
         ("rendering / paused-or-stalled", "%s  /  %s" % (dur(t.get("active_s")), dur(t.get("stalled_s")))),
+        ("interruptions (>15 min)",
+         "%s   %s in total   last %s" % (t.get("pause_count"),
+                                         dur(t.get("paused_s")),
+                                         dur((t.get("pauses") or [{}])[-1].get("minutes", 0) * 60)
+                                         if t.get("pauses") else "—")),
+        ("renderer / watchdog health",
+         "%s / %s" % ("renderer alive" if l.get("renderer_ok") else "renderer gone",
+                      "watchdog armed" if l.get("watchdog_ok") else "watchdog off")),
     ]
     for k, v in rows:
         dr.text((34, y), k, font=F(13), fill=DIM)
