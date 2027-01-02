@@ -27,6 +27,7 @@ import glob
 import json
 import os
 import re
+import statistics
 import subprocess
 import sys
 import time
@@ -200,17 +201,134 @@ def eta():
 
 
 # ------------------------------------------------------------------ snapshot
+# ------------------------------------------------- shot catalogue and timeline
+FRAME_LOG = os.path.join(LOGDIR, "frames_log.jsonl")
+IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
+FPS = 24.0
+
+
+def shot_meta():
+    """id, number, slug and the film's own one-line brief for every shot, from film4.py."""
+    try:
+        src = open(os.path.join(HERE, "film4.py")).read()
+        order = re.findall(r'\("(s\d\d)",\s*(\w+),\s*(\d+)\)', src[src.index("SHOTS = ["):])
+    except Exception:
+        return []
+    brief = {}
+    for m in re.finditer(r'def (s\d\d)_(\w+)\(n\):\s*\n\s*"""(.*?)"""', src, re.S):
+        brief[m.group(1)] = " ".join(m.group(3).split()).split(". ")[0]
+    out = []
+    for i, (sid, fn, n) in enumerate(order, start=1):
+        slug = fn.split("_", 1)[1] if "_" in fn else fn
+        out.append({"id": sid, "num": i, "slug": slug.replace("_", " "),
+                    "brief": brief.get(sid, ""), "frames": int(n)})
+    return out
+
+
+def scan_procs():
+    """Every film4 renderer and every watchdog currently alive, in one pass over /proc."""
+    rend, watch = [], []
+    for name in os.listdir("/proc"):
+        if not name.isdigit():
+            continue
+        info = proc_info(int(name))
+        if not info:
+            continue
+        if "film4.py" in info["cmd"]:
+            m = re.search(r"film4\.py -- (s\d\d)", info["cmd"])
+            info["shot"] = m.group(1) if m else ""
+            rend.append(info)
+        elif "watchdog.py" in info["cmd"]:
+            watch.append(info["pid"])
+    return sorted(rend, key=lambda d: d["pid"]), sorted(watch)
+
+
+def update_frame_log(png_files):
+    """Durable record of every frame ever completed.
+
+    PNGs are deleted the moment their shot is encoded, so counting files on disk undercounts
+    the film for ever once the first shot finishes.  This log is appended as frames appear and
+    is never truncated: it is the evidence behind the percentages, the timeline and the timing
+    statistics.  On first run it backfills from the frames already on disk."""
+    seen = {}
+    try:
+        with open(FRAME_LOG) as fh:
+            for ln in fh:
+                try:
+                    r = json.loads(ln)
+                    seen[r["f"]] = r
+                except Exception:
+                    pass
+    except FileNotFoundError:
+        pass
+    added = 0
+    for f in png_files:
+        b = os.path.basename(f)
+        m = re.match(r"(s\d\d)_(\d{4})\.png$", b)
+        if not m or b in seen:
+            continue
+        rec = {"f": b, "shot": m.group(1), "i": int(m.group(2)), "t": os.path.getmtime(f)}
+        seen[b] = rec
+        added += 1
+        try:
+            with open(FRAME_LOG, "a") as fh:
+                fh.write(json.dumps(rec) + "\n")
+        except Exception:
+            pass
+    return sorted(seen.values(), key=lambda r: r["t"]), added
+
+
+def timeline_stats(recs):
+    """Render time versus stall/recovery time, from the gaps between completed frames.
+
+    A gap longer than twice the median frame time is not a frame being rendered, it is
+    something else happening: the old wedge, a chunk rebuild, a recovery.  Only the excess
+    above that line counts as stalled, so a legitimately slow frame is not called a stall."""
+    times = [r["t"] for r in recs]
+    if len(times) < 2:
+        return {"frames": len(times), "first": times[0] if times else None, "last": None,
+                "median_s": None, "active_s": 0.0, "stalled_s": 0.0, "gaps": []}
+    gaps = [b - a for a, b in zip(times, times[1:])]
+    clean = [g for g in gaps if g < 3600]
+    med = statistics.median(clean) if clean else None
+    lim = (med * 2.0) if med else 900.0
+    return {"frames": len(times), "first": times[0], "last": times[-1],
+            "median_s": med, "gaps": gaps,
+            "active_s": sum(min(g, lim) for g in gaps),
+            "stalled_s": sum(max(0.0, g - lim) for g in gaps),
+            "limit_s": lim}
+
+
+def shot_durations(recs):
+    """Measured rendering seconds per shot, from its own consecutive frame gaps."""
+    out, last = {}, {}
+    for r in recs:
+        s, t = r["shot"], r["t"]
+        if s in last and 0 < t - last[s] < 3600:
+            out[s] = out.get(s, 0.0) + (t - last[s])
+        last[s] = t
+    return out
+
+
+def ist(t):
+    return datetime.datetime.fromtimestamp(t, IST).strftime("%a %d %b %Y %H:%M IST") if t else None
+
+
+# ------------------------------------------------------------------ snapshot
 def snapshot(prev=None):
-    shots = shot_list()
-    total = sum(int(v) for v in shots.values()) or 2904
+    meta = shot_meta()
+    shots = {m["id"]: m for m in meta}
+    total = sum(m["frames"] for m in meta) or 2904
     png = pngs()
     part = parts()
-    done_shots = sorted(s for s, d in part.items() if d["complete"])
-    done_frames = sum(int(d["frames"] or 0) for d in part.values() if d["complete"]) + len(png)
-
-    procs = renderers()
-    ticks = sum(p["ticks"] for p in procs)
     now = time.time()
+
+    recs, new_recs = update_frame_log(png)
+    tl = timeline_stats(recs)
+    per_shot_time = shot_durations(recs)
+
+    procs, watchdogs = scan_procs()
+    ticks = sum(p["ticks"] for p in procs)
     cpu_pct = None
     if procs:
         if prev and prev.get("_ticks") is not None and prev.get("_ticks_ts"):
@@ -230,9 +348,7 @@ def snapshot(prev=None):
     frame_of = prog.get("of") if prog_live else None
     frame_started = float(prog.get("started") or 0.0) if prog_live else 0.0
 
-    shot = (procs[0]["shot"] if procs else
-            (prog.get("shot") if prog_live else None))
-    on_disk = len(png)
+    shot = (procs[0]["shot"] if procs else (prog.get("shot") if prog_live else None))
     newest_png = max(png, key=os.path.getmtime) if png else None
     png_mtime = os.path.getmtime(newest_png) if newest_png else 0.0
     newest_part = max(part.values(), key=lambda d: d["mtime"]) if part else None
@@ -242,11 +358,13 @@ def snapshot(prev=None):
     if m:
         sample = {"n": int(m.group(1)), "of": int(m.group(2))}
 
-    # ---- progress vs expectation
-    # Anchor on the newest *evidence of work*: a stage change, a frame on disk, a finished
-    # part, or -- for a process that has only just started and has not reached its first
-    # render stage -- the moment that process started.  Without the last term a fresh chunk
-    # read as "no progress for 0 s / stalled" during its first minute.
+    # CPU actually consumed since the previous sample.  A frozen stage with a hot CPU is a
+    # wedged renderer; a frozen stage with a cold CPU is the machine not running us at all
+    # (the sandbox is paused while the session is idle).  They need different words, and the
+    # watchdog needs different actions.
+    cpu_delta_s = None
+    if prev and prev.get("_ticks") is not None and prev.get("_ticks_ts") and procs:
+        cpu_delta_s = round((ticks - prev["_ticks"]) / float(CLK), 1)
     proc_start = (now - min(p["elapsed_s"] for p in procs)) if procs else 0.0
     last_progress = max(stage_ts, png_mtime,
                         newest_part["mtime"] if newest_part else 0.0, proc_start)
@@ -258,25 +376,36 @@ def snapshot(prev=None):
     starting = str(stage).startswith("starting")
     stall_limit = BUILD_STALL_S if building else STAGE_STALL_S
 
-    if len(done_shots) >= len(shots) and shots:
+    done_shots = sorted(s for s, d in part.items() if d["complete"])
+    frames_in_parts = sum(int(d["frames"] or 0) for d in part.values() if d["complete"])
+    frames_on_disk = len(png)
+    frames_done = frames_in_parts + frames_on_disk
+
+    if meta and len(done_shots) >= len(meta):
         if os.path.exists(FILM):
             status, reason = "COMPLETED", "all 25 parts complete and the film is assembled"
         elif procs:
             status, reason = "RUNNING", "all parts complete -- assembling the film"
         else:
             status, reason = "STOPPED", ("all 25 parts are complete; the film is not assembled "
-                                         "yet (run: python3 3d/assemble_final.py)")
+                                        "yet (run: python3 3d/assemble_final.py)")
     elif not procs:
         status = "STOPPED"
-        if last_progress:
-            reason = ("no renderer process; last progress %s ago (%s)"
-                      % (fmt_dur(now - last_progress), stage))
-        else:
-            reason = "no renderer process and no frames on disk"
+        reason = ("no renderer process; last progress %s ago (%s)"
+                  % (fmt_dur(now - last_progress), stage) if last_progress
+                  else "no renderer process and no frames on disk")
     elif since_progress is not None and since_progress > stall_limit:
         status = "STALLED"
-        reason = ("no stage change, new frame or new part for %s (limit %s); stage %r"
-                  % (fmt_dur(since_progress or 0), fmt_dur(stall_limit), stage))
+        cold = (cpu_delta_s is not None and cpu_delta_s < 5.0)
+        if cold:
+            reason = ("nothing has moved for %s and the renderer has used %s of CPU in that "
+                      "time -- the machine looks paused or throttled rather than stuck "
+                      "(stage %r)" % (fmt_dur(since_progress), fmt_dur(cpu_delta_s), stage))
+        else:
+            reason = ("no stage change, new frame or new part for %s (limit %s) while the "
+                      "renderer burned %s of CPU -- wedged; stage %r"
+                      % (fmt_dur(since_progress), fmt_dur(stall_limit),
+                         fmt_dur(cpu_delta_s) if cpu_delta_s is not None else "unknown", stage))
     elif frame_age and frame_age > max(SLOW_MIN_S, expect * SLOW_FACTOR):
         status = "SLOW"
         reason = ("frame %s has taken %s against an expected %s for this shot"
@@ -292,37 +421,147 @@ def snapshot(prev=None):
             reason = "stage advancing (%s since the last change)" % fmt_dur(since_progress or 0)
 
     e = eta()
+    hours = (e.get("hours") or {})
+
+    # ---- per-shot rows: what the film looks like shot by shot
+    rows = []
+    for m in meta:
+        sid = m["id"]
+        n = m["frames"]
+        d = part.get(sid)
+        done_now = int(d["frames"]) if (d and d["complete"]) else len(
+            [f for f in png if os.path.basename(f).startswith(sid + "_")])
+        if d and d["complete"]:
+            st_word = "COMPLETED"
+        elif sid == shot and procs:
+            st_word = status if status in ("SLOW", "STALLED") else "RENDERING"
+        elif done_now > 0:
+            st_word = "PARTIAL"
+        else:
+            st_word = "QUEUED"
+        rate = bucket_seconds(sid)
+        dur = per_shot_time.get(sid)
+        rows.append({
+            "id": sid, "num": m["num"], "slug": m["slug"], "brief": m["brief"],
+            "frames": n, "done": done_now,
+            "pct": round(100.0 * done_now / n, 1) if n else 0.0,
+            "status": st_word,
+            "duration_s": round(dur, 1) if dur else None,
+            "remaining_s": round(max(0, n - done_now) * rate, 0) if done_now < n else 0,
+        })
+
+    # ---- time
+    elapsed_s = (now - tl["first"]) if tl["first"] else None
+    active_s = tl.get("active_s")
+    stalled_s = tl.get("stalled_s")
+    med = tl.get("median_s")
+    done_for_avg = [r for r in recs]
+    avg_frame_s = med if med else (elapsed_s / len(done_for_avg) if elapsed_s and done_for_avg
+                                   else expect)
+    remaining_frames = max(0, total - frames_done)
+    chunks_left = int(-(-remaining_frames // 24)) if remaining_frames else 0
+    measured_eta_h = (remaining_frames * avg_frame_s + chunks_left * 600) / 3600.0 if avg_frame_s else None
+    complete_shots_with_time = [s for s in done_shots if per_shot_time.get(s)]
+    avg_shot_s = ((sum(per_shot_time[s] for s in complete_shots_with_time)
+                   / len(complete_shots_with_time)) if complete_shots_with_time else None)
+
     snap = {
         "generated": iso(now),
         "heartbeat": iso(now),
+        "now_ist": ist(now),
         "status": status,
         "reason": reason,
-        "shot": shot,
-        "frame": frame_i,
-        "frame_of": frame_of,
-        "stage": stage,
-        "sample": sample,
-        "frame_age_s": frame_age,
-        "frame_expected_s": expect,
-        "since_progress_s": since_progress,
-        "frames_done": done_frames,
-        "frames_total": total,
-        "frames_this_shot": on_disk,
-        "shots_done": len(done_shots),
-        "shots_total": len(shots) or 25,
+        # ---- overall
+        "overall": {
+            "pct": round(100.0 * frames_done / total, 2) if total else 0.0,
+            "frames_done": frames_done,
+            "frames_total": total,
+            "frames_remaining": remaining_frames,
+            "frames_in_parts": frames_in_parts,
+            "frames_on_disk": frames_on_disk,
+            "frames_in_flight": (1 if (procs and prog_live and frame_i is not None
+                                       and frame_i >= 0) else 0),
+            "shots_done": len(done_shots),
+            "shots_total": len(meta) or 25,
+            "shots_remaining": max(0, (len(meta) or 25) - len(done_shots)),
+            "seconds_done": round(frames_done / FPS, 1),
+            "seconds_total": round(total / FPS, 1),
+            "seconds_remaining": round(remaining_frames / FPS, 1),
+        },
+        # ---- current shot / frame
+        "current": {
+            "shot": shot,
+            "num": shots.get(shot, {}).get("num"),
+            "slug": shots.get(shot, {}).get("slug"),
+            "brief": shots.get(shot, {}).get("brief"),
+            "frame": frame_i,
+            "frame_of": frame_of or (shots.get(shot, {}).get("frames")),
+            "shot_frames_done": (len([f for f in png if os.path.basename(f).startswith(str(shot) + "_")])
+                                 if shot else 0),
+            "shot_frames_total": shots.get(shot, {}).get("frames"),
+            "sample": sample,
+            "stage": stage,
+            "frame_age_s": frame_age,
+            "frame_expected_s": expect,
+            "since_progress_s": since_progress,
+        },
+        # ---- time
+        "time": {
+            "elapsed_s": round(elapsed_s, 0) if elapsed_s else None,
+            "elapsed_ist": ist(tl["first"]) if tl["first"] else None,
+            "active_s": round(active_s, 0) if active_s is not None else None,
+            "stalled_s": round(stalled_s, 0) if stalled_s is not None else None,
+            "avg_frame_s": round(avg_frame_s, 0) if avg_frame_s else None,
+            "avg_shot_s": round(avg_shot_s, 0) if avg_shot_s else None,
+            "measured_eta_h": round(measured_eta_h, 1) if measured_eta_h else None,
+            "eta_hours": hours,
+            "completion_utc": e.get("completion") or {},
+            "completion_ist": ({k: ist(time.mktime(time.strptime(v + " UTC", "%Y-%m-%d %H:%M UTC"))
+                                       - time.timezone) for k, v in (e.get("completion") or {}).items()}),
+            "chunks_left": chunks_left,
+        },
+        # ---- shot by shot
+        "shots": rows,
+        # ---- live activity / health
+        "live": {
+            "latest_frame": os.path.basename(newest_png) if newest_png else None,
+            "latest_frame_age_s": round(now - png_mtime, 1) if newest_png else None,
+            "latest_part": os.path.basename(newest_part["path"]) if newest_part else None,
+            "latest_part_age_s": round(now - newest_part["mtime"], 1) if newest_part else None,
+            "part_count": len(part),
+            "last_progress": iso(last_progress) if last_progress else None,
+            "since_progress_s": since_progress,
+            "renderer_pids": [p["pid"] for p in procs],
+            "watchdog_pids": watchdogs,
+            "renderer_ok": bool(procs),
+            "cpu_delta_s": cpu_delta_s,
+            "machine_idle": bool(cpu_delta_s is not None and cpu_delta_s < 5.0),
+            "watchdog_ok": bool(watchdogs),
+            "cpu_pct": cpu_pct,
+            "rss_mb": round(sum(p["rss_mb"] for p in procs), 1),
+            "threads": sum(p["threads"] for p in procs),
+            "renderer_elapsed_s": (procs[0]["elapsed_s"] if procs else None),
+            "new_frames_this_sample": new_recs,
+        },
+        # ---- compatibility keys used by the CLI and older readers
+        "reason": reason, "shot": shot, "frame": frame_i, "frame_of": frame_of,
+        "stage": stage, "sample": sample, "frame_age_s": frame_age,
+        "frame_expected_s": expect, "since_progress_s": since_progress,
+        "frames_done": frames_done, "frames_total": total,
+        "frames_this_shot": (len([f for f in png
+                                  if os.path.basename(f).startswith(str(shot) + "_")])
+                             if shot else 0),
+        "shots_done": len(done_shots), "shots_total": len(meta) or 25,
         "shots_complete": done_shots,
-        "latest_frame": (os.path.basename(newest_png) if newest_png else None),
-        "latest_frame_age_s": (round(now - png_mtime, 1) if newest_png else None),
-        "latest_part": (os.path.basename(newest_part["path"]) if newest_part else None),
-        "latest_part_age_s": (round(now - newest_part["mtime"], 1) if newest_part else None),
-        "part_count": len(part),
-        "cpu_pct": cpu_pct,
+        "latest_frame": os.path.basename(newest_png) if newest_png else None,
+        "latest_frame_age_s": round(now - png_mtime, 1) if newest_png else None,
+        "latest_part": os.path.basename(newest_part["path"]) if newest_part else None,
+        "latest_part_age_s": round(now - newest_part["mtime"], 1) if newest_part else None,
+        "part_count": len(part), "cpu_pct": cpu_pct,
         "rss_mb": round(sum(p["rss_mb"] for p in procs), 1),
-        "threads": sum(p["threads"] for p in procs),
-        "pids": [p["pid"] for p in procs],
+        "threads": sum(p["threads"] for p in procs), "pids": [p["pid"] for p in procs],
         "renderer_elapsed_s": (procs[0]["elapsed_s"] if procs else None),
-        "eta": e,
-        "events": log_events(),
+        "eta": e, "events": log_events(),
         "_ticks": ticks, "_ticks_ts": now,
         "watchdog_limits": {"stage_stall_s": STAGE_STALL_S, "build_stall_s": BUILD_STALL_S,
                             "slow_factor": SLOW_FACTOR, "slow_min_s": SLOW_MIN_S},

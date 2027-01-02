@@ -5897,3 +5897,38 @@ encoded parts, chunk starts, incomplete reports. That is the record of interrupt
 the frame) against 7.2 min for the twenty frames before it, with the stage string advancing the whole
 time. The monitor calls it SLOW, not STALLED, and it is right to: the frame finishes. The old code
 had no way to tell those two apart, which is exactly how a 2 h 56 m wedge went unnoticed.
+
+## §160 — The dashboard grows up, and the watchdog learns the difference between paused and wedged
+
+**The dashboard.** `python3 3d/monitor.py` now serves a full progress tracker (port 8787): a large
+overall percentage, frames done/remaining with the film's own running time in seconds, completed and
+remaining shots, a proportional timeline of all 25 shots, a per-shot table (status, frames, percentage
+bar, measured rendering time, estimated time left), the current shot's frame/sample/stage and frame age,
+and a live panel for latest frame, latest part, last progress, renderer and watchdog health, CPU/RAM,
+and rendering-versus-paused time. `status.json` is rewritten every 10 s, `heartbeat.json` every 30 s,
+the page polls status at 10 s and history/log at 30 s.
+
+Counts are honest by construction: `frames_in_parts` (verified inside encoded video parts) +
+`frames_on_disk` (rendered, not yet encoded) = frames done. The frame in flight is never counted, and a
+shot is only COMPLETED when its part and its sidecar agree. `film_final/frames_log.jsonl` remembers
+every frame ever completed, because PNGs are deleted when a shot is encoded — without it the film's
+percentage would silently fall as shots finished.
+
+**The discovery behind the watchdog change.** Frame 0025 of s01 was killed at 23:56 after the watchdog
+saw 307 minutes of frozen stage. It was not wedged: the sandbox had been *paused* at 18:49 (the session
+went idle) and resumed when the session came back, so five hours of a frame's work were thrown away by a
+rule meant for wedges. A wedged renderer burns both cores; a paused machine burns none. The watchdog now
+measures CPU burned across the frozen window (at least a 5-minute window before judging) and:
+
+  * CPU burning (>2 % of a core across the window) → genuinely wedged → kill, as before;
+  * CPU cold → "FROZEN BUT COLD … the machine is paused, not the renderer wedged" → do not kill, write
+    `paused.json`, re-check in 10 minutes.
+
+Both branches were tested against synthetic victims: a CPU-spinning process is killed (exit 3), a
+sleeping one is left alone. The change takes effect at the next chunk, because the shell starts a fresh
+watchdog for every chunk.
+
+This also corrects §158's diagnosis: the 2 h 56 m "wedge" of s01 frame 0020 was almost certainly the
+same pause (14:16 → 16:47), not a Cycles defect — the frame was killed before it could finish, and the
+same frame renders in 392 s when the machine is running. The instrumented pipeline is what made the
+distinction visible at all.
