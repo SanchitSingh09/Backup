@@ -287,8 +287,11 @@ def timeline_stats(recs):
     times = [r["t"] for r in recs]
     if len(times) < 2:
         return {"frames": len(times), "first": times[0] if times else None, "last": None,
-                "median_s": None, "active_s": 0.0, "stalled_s": 0.0, "gaps": []}
+                "median_s": None, "active_s": 0.0, "stalled_s": 0.0, "gaps": [],
+                "pauses": [], "paused_s": 0.0}
     gaps = [b - a for a, b in zip(times, times[1:])]
+    pauses = [{"from": iso(a), "to": iso(b), "minutes": round((b - a) / 60.0, 1)}
+              for a, b in zip(times, times[1:]) if b - a > 900]
     clean = [g for g in gaps if g < 3600]
     med = statistics.median(clean) if clean else None
     lim = (med * 2.0) if med else 900.0
@@ -296,7 +299,8 @@ def timeline_stats(recs):
             "median_s": med, "gaps": gaps,
             "active_s": sum(min(g, lim) for g in gaps),
             "stalled_s": sum(max(0.0, g - lim) for g in gaps),
-            "limit_s": lim}
+            "limit_s": lim, "pauses": pauses,
+            "paused_s": sum(p["minutes"] * 60 for p in pauses)}
 
 
 def shot_durations(recs):
@@ -340,15 +344,27 @@ def snapshot(prev=None):
             cpu_pct = round(ticks / float(CLK) / busy * 100.0, 0)
 
     prog = read_json(os.path.join(TMP, "progress.json"), {}) or {}
-    pid_live = {p["pid"] for p in procs}
-    prog_live = prog.get("pid") in pid_live
+    # The authoritative renderer is the process the progress file *belongs to*; if the file
+    # names a dead pid (a chunk that was just replaced) the newest live process is the truth.
+    # Taking procs[0] -- the oldest pid -- could report the shot that just died instead of the
+    # one building, which is exactly the kind of mismatch this dashboard must never show.
+    live_pids = {p["pid"] for p in procs}
+    renderer = None
+    if prog.get("pid") in live_pids:
+        renderer = next(p for p in procs if p["pid"] == prog.get("pid"))
+    elif procs:
+        renderer = max(procs, key=lambda p: p["pid"])
+    prog_live = bool(renderer and prog.get("pid") == renderer["pid"])
     stage = prog.get("stage") if prog_live else ("no renderer" if not procs else "starting")
     stage_ts = float(prog.get("ts") or 0.0) if prog_live else 0.0
     frame_i = prog.get("frame") if prog_live else None
     frame_of = prog.get("of") if prog_live else None
     frame_started = float(prog.get("started") or 0.0) if prog_live else 0.0
 
-    shot = (procs[0]["shot"] if procs else (prog.get("shot") if prog_live else None))
+    shot_proc = renderer["shot"] if renderer else None
+    shot_prog = prog.get("shot") if prog_live else None
+    shot = shot_proc or shot_prog
+    shot_agrees = (not shot_proc or not shot_prog or shot_proc == shot_prog)
     newest_png = max(png, key=os.path.getmtime) if png else None
     png_mtime = os.path.getmtime(newest_png) if newest_png else 0.0
     newest_part = max(part.values(), key=lambda d: d["mtime"]) if part else None
@@ -419,6 +435,8 @@ def snapshot(prev=None):
                       % ",".join(str(p["pid"]) for p in procs))
         else:
             reason = "stage advancing (%s since the last change)" % fmt_dur(since_progress or 0)
+        if not shot_agrees:
+            reason += "  [process says %s, progress file says %s]" % (shot_proc, shot_prog)
 
     e = eta()
     hours = (e.get("hours") or {})
@@ -504,6 +522,12 @@ def snapshot(prev=None):
             "frame_age_s": frame_age,
             "frame_expected_s": expect,
             "since_progress_s": since_progress,
+            "renderer_pid": (renderer["pid"] if renderer else None),
+            "shot_from_process": shot_proc,
+            "shot_from_progress": shot_prog,
+            "shot_agrees": shot_agrees,
+            "stage_source": ("blender render_stats" if prog_live else
+                             ("process (no stage yet)" if renderer else "none")),
         },
         # ---- time
         "time": {
@@ -519,11 +543,15 @@ def snapshot(prev=None):
             "completion_ist": ({k: ist(time.mktime(time.strptime(v + " UTC", "%Y-%m-%d %H:%M UTC"))
                                        - time.timezone) for k, v in (e.get("completion") or {}).items()}),
             "chunks_left": chunks_left,
+            "pauses": tl.get("pauses", []),
+            "pause_count": len(tl.get("pauses", [])),
+            "paused_s": round(tl.get("paused_s", 0.0)),
         },
         # ---- shot by shot
         "shots": rows,
         # ---- live activity / health
         "live": {
+            "data_age_s": 0,
             "latest_frame": os.path.basename(newest_png) if newest_png else None,
             "latest_frame_age_s": round(now - png_mtime, 1) if newest_png else None,
             "latest_part": os.path.basename(newest_part["path"]) if newest_part else None,

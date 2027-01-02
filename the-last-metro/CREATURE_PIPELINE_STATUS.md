@@ -5932,3 +5932,38 @@ This also corrects §158's diagnosis: the 2 h 56 m "wedge" of s01 frame 0020 was
 same pause (14:16 → 16:47), not a Cycles defect — the frame was killed before it could finish, and the
 same frame renders in 392 s when the machine is running. The instrumented pipeline is what made the
 distinction visible at all.
+
+## §161 — What the sandbox actually does when nobody is watching, and a dashboard that cannot name the wrong shot
+
+**The pause, measured.** The renderer is a detached process (spawned through the platform's process
+supervisor, reparented to pid 1), so closing the browser does not stop it. The *sandbox* is a different
+matter: this is an E2B sandbox (`E2B_SANDBOX_ID` is set), and it is suspended when the session goes idle
+and resumed on the next interaction. Evidence, not inference:
+
+  * s02 frame 0000 landed at 00:11:57 and frame 0001 at 00:18:50 — up to ten minutes after the last
+    activity at ~00:09. Then nothing until this session resumed at 08:30:44, an 8 h 12 m hole.
+  * The watchdog watching that frame saw its stage string frozen for **485.8 minutes while the process
+    was still alive**, and `frames_log.jsonl` records the same holes (218 min on 2027-01-01 and
+    326 min overnight).
+  * On resume the process was intact and simply continued — a pause is a descheduling, not a crash.
+
+**What that costs, and what it no longer costs.** A pause used to cost the frame in flight: the old
+watchdog read "frozen > 40 min" on resume and killed it (that is how s01 lost frame 0025 after five hours
+and s02 lost frame 0002 after eight). Since §160 the watchdog measures CPU burned across the window and
+refuses to kill a cold process, so a pause costs **nothing at all**: the frame resumes where it stopped.
+S01 keeps 25 frames, S02 keeps 2, and the pass continues with S03. No frames were lost to today's pause.
+
+**What I will not do.** There is no supported keep-alive to call from inside the sandbox, and faking
+activity — a spinner, synthetic input, a heartbeat that pretends to be a user — would be circumventing
+the platform's idle policy. The honest options are: interact with the session more often than the idle
+timeout (measured at roughly ten minutes), or accept the pause/resume cycle, which is now lossless.
+
+**The dashboard mismatch.** The report said "S02" at 00:08 and the page said "S03" at 08:35 — both were
+true at their moment, because the watchdog had killed S02 in between. That ambiguity is now impossible to
+display: the snapshot picks the **authoritative renderer** (the process the progress file belongs to, or
+the newest live process if the file names a dead pid — not `procs[0]`, which could be the one that just
+died), takes the shot from that process's own command line, and cross-checks it against the shot in the
+progress file. The dashboard shows the renderer pid and `source: blender process ✓`; if the two ever
+disagree it says so in the status line — `[process says s03, progress file says s02]` — instead of
+quietly picking one. Tested with three synthetic cases: dead pid (ignored), wrong shot (flagged), agree
+(clean).

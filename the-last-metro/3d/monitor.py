@@ -287,7 +287,12 @@ function render(d){
      "<span class='chip'>samples <b>"+samp+"</b></span>"+
      "<span class='chip'>stage <b>"+(c.stage||"—")+"</b></span>"+
      "<span class='chip'>this frame <b>"+dur(c.frame_age_s)+"</b></span>"+
-     "<span class='chip'>since progress <b>"+dur(c.since_progress_s)+"</b></span>";
+     "<span class='chip'>since progress <b>"+dur(c.since_progress_s)+"</b></span>"+
+     "<span class='chip'>renderer <b>pid "+F(c.renderer_pid)+"</b></span>"+
+     "<span class='chip'>"+(c.shot_agrees
+        ? "source <b>blender process ✓</b>"
+        : "<b class='warn'>process says "+(c.shot_from_process||"?")+", progress says "+
+          (c.shot_from_progress||"?")+"</b>")+"</span>";
 
   // ---- timeline
   const tl=document.getElementById("tl");
@@ -328,7 +333,10 @@ function render(d){
     ["cpu / memory", F(l.cpu_pct)+"%  ·  "+F(l.rss_mb)+" MB  ·  "+F(l.threads)+" threads"],
     ["machine state", l.machine_idle ? "<span class='warn'>idle — sandbox appears paused</span>" : "<span class='ok'>scheduling normally</span>"],
     ["rendering / paused-stalled", dur(t.active_s)+"  /  "+dur(t.stalled_s)],
-    ["avg per completed shot", t.avg_shot_s?dur(t.avg_shot_s):"none finished yet"]
+    ["interruptions (>15 min)", F(t.pause_count)+"  ·  "+dur(t.paused_s)+" in total"+
+       (t.pauses&&t.pauses.length ? "  ·  last "+dur(t.pauses[t.pauses.length-1].minutes*60) : "")],
+    ["avg per completed shot", t.avg_shot_s?dur(t.avg_shot_s):"none finished yet"],
+    ["data age", dur(l.data_age_s)+"  (page refreshes every 10 s)"]
   ].map(function(r){return "<div class='row'><span>"+r[0]+"</span><span class='mono'>"+r[1]+"</span></div>";}).join("");
 
   document.getElementById("stamp").textContent =
@@ -399,6 +407,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                            "application/json")
             else:
                 payload = {k: v for k, v in snap.items() if not k.startswith("_")}
+                live = dict(payload.get("live") or {})
+                live["data_age_s"] = round(time.time() - float(snap.get("_ticks_ts") or time.time()), 1)
+                payload["live"] = live
                 self._send(200, json.dumps(payload), "application/json")
         elif path == "/api/history":
             rows = []
