@@ -5967,3 +5967,87 @@ progress file. The dashboard shows the renderer pid and `source: blender process
 disagree it says so in the status line — `[process says s03, progress file says s02]` — instead of
 quietly picking one. Tested with three synthetic cases: dead pid (ignored), wrong shot (flagged), agree
 (clean).
+
+## 162. Measured render speed: what the completed frames actually say
+
+Read-only analysis, 2027-01-02 ~08:40Z. Nothing was touched: renderer 14218 (`film4.py -- s03`)
+kept building, watchdog 14219 unchanged, no probe rendered, no setting altered. Sources: the seven
+`FRAME <shot> <n>: Blender … frame=NNN.Ns` lines in `3d/film_final/render.log` (the only frames where
+Blender timed itself), the 27 timestamped records in `film_final/frames_log.jsonl`, and the log's
+`=== date` headers used to date the `FRAME_START` lines.
+
+### The short answer
+
+The dashboard's 7m10s per frame is **right**: measured median 413 s (6m53s), clean-frame mean 409 s.
+The *mean* is 645 s only because **2 of 7 timed frames ran 915 s and 1554 s** — episodic outliers, not the
+cost of a frame. And the reason 12.4 days is optimistic has nothing to do with frame speed: **69 % of the
+elapsed time so far was the machine not rendering at all**. Budget ~14.5–22 days of *running* time.
+
+### Measured frame times (Blender's own timer)
+
+| frame | shot | render |
+|---|---|---|
+| 20 | s01 | 399.2 s |
+| 21 | s01 | 1554.0 s |
+| 22 | s01 | 914.8 s |
+| 23 | s01 | 395.0 s |
+| 24 | s01 | 411.0 s |
+| 0 | s02 | 429.1 s |
+| 1 | s02 | 412.9 s |
+
+median 413 s · mean 645 s · mean of the five clean frames 409 s · **no downward or upward trend**.
+
+### Last 10 / last 25 completed frames
+
+| window | wall-clock gaps | render-equivalent |
+|---|---|---|
+| last 10 | mean 62.9 min, median 468 s | mean 589 s (9m49s), median 436 s |
+| last 25 | mean 734 s, median 447 s (excluding the 218-min pause) | mean 509 s, median 444 s |
+
+The naive wall means are meaningless: two gaps in the last 10 span overnight sandbox pauses of 218 min
+and 326 min. Any mean over wall gaps must drop gaps > 1 h or subtract known pause time (§161).
+
+### Where the 22 h 13 m went
+
+| component | time | share |
+|---|---|---|
+| active rendering | 4.3 h | 31 % |
+| idle / paused (sandbox suspended, session idle) | 9.6 h | 69 % |
+| — of which pure measured render (7 timed frames) | 1.3 h | — |
+| — of which probe interference in the old pass (4 gaps) | 1.8 h | — |
+| chunk scene builds | 0.28 h | ~1.5 % (first cold build 33 min) |
+
+Builds are negligible: ~8 min per 12-frame chunk, 120 chunks ≈ 16.5 h out of the whole film.
+
+### Why S01 averaged 11m22s (and why that number was wrong)
+
+`s01` had 25 frames over 17,079 s of sub-hour gaps = 684 s per frame. Split:
+
+* 38 % — probe interference: four gaps of 21–45 min while two-core probes ran alongside the render.
+  Guards measured then that a second core stretches a ~9-min frame to 27–45 min; the gaps match.
+* 14 % — the two genuinely slow frames (1554 s, 915 s).
+* 47 % — 15 normal frames, mean 538 s (they include smaller stalls and part of the resume).
+
+Blender's own S01 timers: 399/1554/915/395/411 → median 411 s. So the shot is a ~7-minute-per-frame shot,
+exactly like S02's 429/413 s. **Fixed in the monitor**: `shot_durations()` now counts only gaps
+≤ 1.5 × global median and reports how many gaps it counted, so per-shot render time excludes
+interruptions instead of absorbing them. S01 now reads 2h03m over 16 frames = 461 s/frame, S02 413 s/frame.
+
+### Realistic completion from measured data
+
+Remaining 2,877 frames, ~120 chunk builds × 8.25 min ≈ 16.5 h of build.
+
+| scenario | per frame | frames | builds | total running time |
+|---|---|---|---|---|
+| optimistic (fast buckets like tunnel 117 s dominate the tail) | 413 s | 330 h | 16.5 h | ~347 h ≈ **14.5 days** |
+| honest central case | 450 s | 360 h | 16.5 h | ~376 h ≈ **15.7 days** |
+| outlier rate persists as measured | 645 s | 515 h | 16.5 h | ~532 h ≈ **22.2 days** |
+
+Plan on **~440–530 hours of running time**. Wall clock also divides by the duty cycle: at the 31 % observed
+since the first frame — and 19 % if the long post-00:18 pause is included — the same work needs **60–95 days**.
+The dominant lever is therefore *session activity*, not per-frame speed: interactive time renders at
+near-zero loss, suspended time renders nothing. At full duty the central case lands around Thu 14 Jan 2027
+23:41 IST, as the dashboard already shows; every suspended hour pushes that out one for one.
+
+Buckets with no production measurement yet (carriage interior, exterior city, tunnel) are still estimated
+from bounds, not from a rendered part — those bounds can only be narrowed once their first frames land.

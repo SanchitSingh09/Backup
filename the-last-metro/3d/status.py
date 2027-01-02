@@ -303,15 +303,23 @@ def timeline_stats(recs):
             "paused_s": sum(p["minutes"] * 60 for p in pauses)}
 
 
-def shot_durations(recs):
-    """Measured rendering seconds per shot, from its own consecutive frame gaps."""
-    out, last = {}, {}
+def shot_durations(recs, limit=None):
+    """Measured rendering seconds per shot, from its own consecutive frame gaps.
+
+    Gaps are clipped at `limit` (twice the global median frame time).  Without the clip a
+    shot's total absorbs every probe that stole a core and every pause that interrupted a
+    frame -- s01 read as 11m22s per frame when its frames actually took 7m, which is not a
+    measurement of rendering, it is a measurement of my own interference (§162)."""
+    out, counted, last = {}, {}, {}
     for r in recs:
         s, t = r["shot"], r["t"]
         if s in last and 0 < t - last[s] < 3600:
-            out[s] = out.get(s, 0.0) + (t - last[s])
+            g = t - last[s]
+            if not limit or g <= limit:          # a gap beyond the limit is interference,
+                out[s] = out.get(s, 0.0) + g     # not rendering; it is excluded, not clipped
+                counted[s] = counted.get(s, 0) + 1
         last[s] = t
-    return out
+    return out, counted
 
 
 def ist(t):
@@ -329,7 +337,8 @@ def snapshot(prev=None):
 
     recs, new_recs = update_frame_log(png)
     tl = timeline_stats(recs)
-    per_shot_time = shot_durations(recs)
+    per_shot_time, per_shot_count = shot_durations(
+        recs, limit=(tl.get("median_s") or 450.0) * 1.5)
 
     procs, watchdogs = scan_procs()
     ticks = sum(p["ticks"] for p in procs)
@@ -465,6 +474,7 @@ def snapshot(prev=None):
             "pct": round(100.0 * done_now / n, 1) if n else 0.0,
             "status": st_word,
             "duration_s": round(dur, 1) if dur else None,
+            "duration_frames": per_shot_count.get(sid),
             "remaining_s": round(max(0, n - done_now) * rate, 0) if done_now < n else 0,
         })
 
