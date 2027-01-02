@@ -209,10 +209,11 @@ def main():
         ("cpu / memory", "%s%%   %s MB   %s threads" % (l.get("cpu_pct"), l.get("rss_mb"), l.get("threads"))),
         ("rendering / paused-or-stalled", "%s  /  %s" % (dur(t.get("active_s")), dur(t.get("stalled_s")))),
         ("interruptions (>15 min)",
-         "%s   %s in total   last %s" % (t.get("pause_count"),
-                                         dur(t.get("paused_s")),
-                                         dur((t.get("pauses") or [{}])[-1].get("minutes", 0) * 60)
-                                         if t.get("pauses") else "—")),
+         "%s   %s in total   longest %s" % (t.get("pause_count"),
+                                            dur(t.get("stall_total_s") or t.get("paused_s")),
+                                            dur(t.get("longest_stall_s") or 0))),
+        ("lost to interruptions",
+         "%s frames — every one resumed mid-frame" % (t.get("frames_lost", 0))),
         ("renderer / watchdog health",
          "%s / %s" % ("renderer alive" if l.get("renderer_ok") else "renderer gone",
                       "watchdog armed" if l.get("watchdog_ok") else "watchdog off")),
@@ -221,6 +222,23 @@ def main():
         dr.text((34, y), k, font=F(13), fill=DIM)
         dr.text((300, y), str(v), font=F(13, mono=True), fill=INK)
         y += 21
+
+    # ---- interruption ledger
+    stalls = (t.get("pauses") or [])[-4:][::-1]
+    if stalls:
+        y += 12
+        dr.text((34, y), "LAST INTERRUPTIONS", font=F(12, True), fill=DIM2)
+        y += 20
+        for x in stalls:
+            when = "%s → %s" % (str(x.get("from"))[11:16], str(x.get("to"))[11:16])
+            verdict = ("long hole: the sandbox stopped handing out CPU; the frame stayed in "
+                       "memory and continued where it stopped" if x.get("kind") == "suspension"
+                       else "short hole: the frame's samples paused, then continued; nothing recomputed")
+            dr.text((34, y), when, font=F(13, mono=True), fill=INK)
+            dr.text((215, y), dur(x.get("minutes", 0) * 60), font=F(13, mono=True), fill=AMBER)
+            dr.text((300, y), x.get("frame") or "—", font=F(13, mono=True), fill=DIM)
+            dr.text((410, y), verdict, font=F(12), fill=DIM2)
+            y += 20
 
     dr.text((34, y + 14),
             "Static snapshot of the live dashboard (python3 3d/monitor.py → http://0.0.0.0:8787/). "

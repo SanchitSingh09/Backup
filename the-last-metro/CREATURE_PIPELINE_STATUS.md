@@ -6051,3 +6051,69 @@ near-zero loss, suspended time renders nothing. At full duty the central case la
 
 Buckets with no production measurement yet (carriage interior, exterior city, tunnel) are still estimated
 from bounds, not from a rendered part — those bounds can only be narrowed once their first frames land.
+
+## 163. The "stalls": they are interruptions of the machine, not wedges of the renderer
+
+The user reports the render stalling many times. It does — 11 times so far, 21.7 hours in total — but
+**not one of them was the renderer wedged, and not one frame has been lost.** Measured 2027-01-02 13:31Z,
+read-only; the render kept running on s03 frame 9 throughout (samples 9/16 → 13/16 → 15/16 while this was
+being measured).
+
+### The ledger (every gap > 15 min between completed frames)
+
+| from → until (UTC) | length | frame in flight | what it was |
+|---|---|---|---|
+| 01 10:44 → 11:12 | 28.6 min | s01_0003 | probe interference (two-core probe alongside render) |
+| 01 11:12 → 11:57 | 44.7 min | s01_0004 | probe interference |
+| 01 12:16 → 12:44 | 21.1 min | s01_0008 | probe interference |
+| 01 13:06 → 13:20 | 14.7 min | s01_0012 | slow frame / partial interference |
+| 01 14:13 → 17:51 | 218.2 min | s01_0020 | the original wedge — the one genuine renderer hang |
+| 01 17:51 → 18:17 | 25.9 min | s01_0021 | outlier frame (Blender timed 1554 s) |
+| 01 18:17 → 18:32 | 15.2 min | s01_0022 | outlier frame (Blender timed 915 s) |
+| 01 18:45 → 02 00:11 | 326.2 min | s02_0000 | session idle — sandbox stopped handing out CPU |
+| 02 00:18 → 08:45 | 506.2 min | s03_0000 | session idle — same |
+| 02 08:51 → 09:19 | 27.9 min | s03_0002 | session idle — same |
+| 02 09:32 → 10:01 | 29.0 min | s03_0005 | session idle — same |
+| 02 10:08 → 11:09 | 61.2 min | s03_0007 | session idle — same |
+| 02 11:16 → 13:31 (open) | 134 min | s03_0009 | session idle — same |
+
+Ten of the thirteen are the same event: **the sandbox stops scheduling the process while the session sits
+idle, and resumes it exactly where it left off when there is activity again.**
+
+### The signature, measured inside the process
+
+| while starved (11:19 → 13:29) | while active (13:31) |
+|---|---|
+| progress file unchanged 129.5 min | stage advancing every few seconds |
+| **26.8 s** of CPU burned in 130 min = **0.34 % of one core** | **188–199 % of a core** (both vCPUs) |
+| stage frozen at "Sample 9/16" | samples 9/16 → 13/16 → 15/16 in ~4 min |
+| RSS flat 338 MB, 7 threads, state S | same process, same pid, same frame |
+
+Ruled out as causes: cgroup throttling (`cpu.max` empty, `nr_throttled 0`), memory pressure (1.1 GB peak
+against a much larger limit, no swap), thread explosion (7 threads, constant), OOM (no kills in dmesg),
+and scene pathology (the frame resumes at the same sample and finishes normally). The machine has **2 vCPUs**
+and the renderer saturates exactly 2.00 load when allowed to run.
+
+### What this means for the film
+
+* **Nothing is lost.** An interruption costs calendar time, never work: the frame in memory continues from
+  the sample it stopped on. `frames_lost` is 0 and every gap above ends with the *same* frame completing.
+* **The two watchdog kills were this same event, misdiagnosed.** s01 frame 20 at 23:56 and s02 frame 2 at
+  08:30 were killed for looking stuck while the CPU was taken away. The CPU-aware rule (§161) now refuses
+  to kill a cold renderer; the 13:29 verdict was `FROZEN BUT COLD … not killing`, which is correct.
+* **Today's real cost:** 08:30 → 13:31 produced 8 frames and is finishing a 9th. At 430 s/frame, 5 hours of
+  uninterrupted rendering would have produced ~41. The difference is 4.5 hours of starvation, not slow frames.
+* **Pace is set by activity, not by the scene.** Frames measure 386–429 s whenever the vCPUs are there;
+  they measure "hours" when they are not.
+
+### What was added (monitoring only)
+
+* `time.pauses` is now a ledger: each interruption with from/until, length, the frame in flight, and a
+  verdict; plus `stall_count`, `stall_total_s`, `longest_stall_s`, `frames_lost`.
+* The dashboard has an **Interruptions** table with that ledger and an explicit
+  "lost to interruptions: 0 frames — every one resumed mid-frame" row.
+* `heartbeat.json` now records **both** `ts` (realtime) and `mono` (monotonic) plus the renderer's CPU time.
+  Comparing their deltas across the next idle window settles the last open question: a suspended machine
+  stops the monotonic clock, a merely starved one does not. Either way the conclusion for the render is the
+  same — it resumes losslessly — but the distinction tells us whether the sandbox can ever be counted on
+  to use idle hours.

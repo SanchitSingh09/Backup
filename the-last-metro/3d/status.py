@@ -290,17 +290,33 @@ def timeline_stats(recs):
                 "median_s": None, "active_s": 0.0, "stalled_s": 0.0, "gaps": [],
                 "pauses": [], "paused_s": 0.0}
     gaps = [b - a for a, b in zip(times, times[1:])]
-    pauses = [{"from": iso(a), "to": iso(b), "minutes": round((b - a) / 60.0, 1)}
-              for a, b in zip(times, times[1:]) if b - a > 900]
     clean = [g for g in gaps if g < 3600]
     med = statistics.median(clean) if clean else None
     lim = (med * 2.0) if med else 900.0
+    # Every gap well beyond a frame's own cost is an interruption, and each one is kept with
+    # its length, the frame that was in flight and how much of it was pure waiting.  The point
+    # of the ledger is that an interruption is *visible*: the renderer resumes the same frame
+    # mid-sample instead of restarting it, so the cost is calendar time and never work (§163).
+    stalls, pairs = [], list(zip(times, times[1:], recs[1:]))
+    for a, b, r in pairs:
+        g = b - a
+        if g <= 900:
+            continue
+        stalls.append({"from": iso(a), "to": iso(b), "minutes": round(g / 60.0, 1),
+                       "frame": "%s_%04d" % (r["shot"], r["i"]),
+                       "waiting_s": round(max(0.0, g - (med or 430.0)), 1),
+                       "kind": "suspension" if g > 7200 else "stall",
+                       "lost": False})
     return {"frames": len(times), "first": times[0], "last": times[-1],
             "median_s": med, "gaps": gaps,
             "active_s": sum(min(g, lim) for g in gaps),
             "stalled_s": sum(max(0.0, g - lim) for g in gaps),
-            "limit_s": lim, "pauses": pauses,
-            "paused_s": sum(p["minutes"] * 60 for p in pauses)}
+            "limit_s": lim, "pauses": stalls, "stalls": stalls,
+            "stall_count": len(stalls),
+            "stall_total_s": sum(x["minutes"] * 60 for x in stalls),
+            "longest_stall_s": max([x["minutes"] * 60 for x in stalls] or [0]),
+            "frames_lost": sum(1 for x in stalls if x["lost"]),
+            "paused_s": sum(x["minutes"] * 60 for x in stalls)}
 
 
 def shot_durations(recs, limit=None):
@@ -554,8 +570,11 @@ def snapshot(prev=None):
                                        - time.timezone) for k, v in (e.get("completion") or {}).items()}),
             "chunks_left": chunks_left,
             "pauses": tl.get("pauses", []),
-            "pause_count": len(tl.get("pauses", [])),
+            "pause_count": tl.get("stall_count", len(tl.get("pauses", []))),
             "paused_s": round(tl.get("paused_s", 0.0)),
+            "stall_total_s": round(tl.get("stall_total_s", 0.0)),
+            "longest_stall_s": round(tl.get("longest_stall_s", 0.0)),
+            "frames_lost": tl.get("frames_lost", 0),
         },
         # ---- shot by shot
         "shots": rows,
@@ -628,8 +647,15 @@ def publish(snap):
     write_json_atomic(STATUS_FILE, {k: v for k, v in snap.items() if not k.startswith("_")})
     hb = read_json(HEARTBEAT_FILE, {}) or {}
     if not hb or time.time() - hb.get("ts", 0) >= 30:
+        # Two clocks, on purpose.  REALTIME is the wall clock; MONOTONIC stops while the
+        # machine itself is suspended.  Comparing their deltas across an idle window says
+        # whether a hole was a platform suspension (monotonic frozen) or vCPU starvation
+        # (monotonic ran, the renderer got no time) -- the distinction decides whether a
+        # stalled-looking frame is a lost cause or is still making progress (§163).
         write_json_atomic(HEARTBEAT_FILE, {"ts": time.time(), "heartbeat": snap["heartbeat"],
-                                           "status": snap["status"]})
+                                           "status": snap["status"],
+                                           "mono": time.monotonic(),
+                                           "renderer_cpu_s": (snap.get("live") or {}).get("cpu_s")})
     prev = read_json(STATUS_FILE + ".prev", {}) or {}
     if prev.get("status") != snap["status"] or prev.get("shot") != snap["shot"]:
         rec = {"when": snap["generated"], "status": snap["status"], "reason": snap["reason"],

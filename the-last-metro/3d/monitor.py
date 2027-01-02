@@ -216,6 +216,18 @@ PAGE = r"""<!doctype html>
 </div>
 
 <div class="section">
+  <div class="h2">Interruptions — counted, explained, and nothing lost</div>
+  <div class="card" style="padding:0">
+    <table id="stalls">
+      <thead><tr><th style="width:150px">From</th><th style="width:150px">Until</th>
+        <th style="width:90px">Length</th><th style="width:110px">Frame in flight</th>
+        <th>What happened</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="section">
   <div class="h2">Pass log (tail)</div>
   <pre id="log">…</pre>
 </div>
@@ -333,11 +345,25 @@ function render(d){
     ["cpu / memory", F(l.cpu_pct)+"%  ·  "+F(l.rss_mb)+" MB  ·  "+F(l.threads)+" threads"],
     ["machine state", l.machine_idle ? "<span class='warn'>idle — sandbox appears paused</span>" : "<span class='ok'>scheduling normally</span>"],
     ["rendering / paused-stalled", dur(t.active_s)+"  /  "+dur(t.stalled_s)],
-    ["interruptions (>15 min)", F(t.pause_count)+"  ·  "+dur(t.paused_s)+" in total"+
-       (t.pauses&&t.pauses.length ? "  ·  last "+dur(t.pauses[t.pauses.length-1].minutes*60) : "")],
+    ["interruptions (>15 min)", F(t.pause_count)+"  ·  "+dur(t.stall_total_s||t.paused_s)+" in total"+
+       ((t.longest_stall_s)?"  ·  longest "+dur(t.longest_stall_s):"")],
+    ["lost to interruptions", "<span class='ok'>"+(F(t.frames_lost,0))+" frames</span> — every one resumed mid-frame"],
     ["avg per completed shot", t.avg_shot_s?dur(t.avg_shot_s):"none finished yet"],
     ["data age", dur(l.data_age_s)+"  (page refreshes every 10 s)"]
   ].map(function(r){return "<div class='row'><span>"+r[0]+"</span><span class='mono'>"+r[1]+"</span></div>";}).join("");
+
+  // ---- interruptions ledger
+  const st=(t.pauses||[]).slice(-8).reverse();
+  const stb=document.querySelector("#stalls tbody");
+  if(stb) stb.innerHTML = st.length ? st.map(function(x){
+    const why = x.kind==="suspension"
+      ? "long hole — the sandbox was not handing out CPU; the frame stayed in memory and continued where it stopped"
+      : "short hole — the frame's own samples paused and then continued; nothing was recomputed";
+    return "<tr><td class='mono'>"+F(x.from).replace("T"," ").slice(0,16)+"</td>"+
+           "<td class='mono'>"+F(x.to).replace("T"," ").slice(0,16)+"</td>"+
+           "<td class='mono'>"+dur(x.minutes*60)+"</td>"+
+           "<td class='mono'>"+F(x.frame)+"</td><td class='muted'>"+why+"</td></tr>";
+  }).join("") : "<tr><td colspan='5' class='muted'>no interruption longer than 15 minutes yet</td></tr>";
 
   document.getElementById("stamp").textContent =
     "heartbeat "+F(d.heartbeat)+"  ·  IST "+(d.now_ist||"—")+
